@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Dữ liệu giả lập, toạ độ gần Hà Nội; không phải dữ liệu OSM thật. -->
+<osm version="0.6" generator="handwritten">
+  <node id="1" lat="21.0000" lon="105.8400" version="1"/>
+  <node id="2" lat="21.0000" lon="105.8450" version="1"/>
+  <node id="3" lat="21.0000" lon="105.8500" version="1"/>
+  <node id="4" lat="20.9950" lon="105.8450" version="1"/>
+  <node id="5" lat="21.0050" lon="105.8450" version="1"/>
+  <node id="10" lat="21.0100" lon="105.8000" version="1"/>
+  <node id="11" lat="21.0102" lon="105.8000" version="1"/>
+  <node id="12" lat="21.0100" lon="105.7900" version="1"/>
+  <node id="13" lat="21.0102" lon="105.8100" version="1"/>
+  <node id="14" lat="21.0000" lon="105.8000" version="1"/>
+  <node id="15" lat="21.0200" lon="105.8000" version="1"/>
+  <node id="16" lat="21.0100" lon="105.8100" version="1"/>
+  <node id="17" lat="21.0102" lon="105.7900" version="1"/>
+  <node id="20" lat="20.9900" lon="105.8450" version="1"/>
+  <node id="30" lat="21.0001" lon="105.8420" version="1">
+    <tag k="highway" v="speed_camera"/>
+    <tag k="maxspeed" v="50"/>
+  </node>
+  <node id="40" lat="21.0300" lon="105.8000" version="1"/>
+  <node id="41" lat="21.0300" lon="105.8100" version="1"/>
+  <node id="50" lat="20.9000" lon="105.6000" version="1"/>
+  <node id="51" lat="20.9000" lon="105.6100" version="1"/>
+
+  <way id="100" version="1">
+    <nd ref="1"/><nd ref="2"/><nd ref="3"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Phố Nguyễn Thị Minh Khai"/>
+    <tag k="maxspeed" v="50"/>
+  </way>
+  <way id="101" version="1">
+    <nd ref="4"/><nd ref="2"/><nd ref="5"/>
+    <tag k="highway" v="tertiary"/>
+    <tag k="name" v="Phố Huế"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="1"/>
+  </way>
+  <way id="102" version="1">
+    <nd ref="12"/><nd ref="10"/><nd ref="16"/>
+    <tag k="highway" v="trunk"/>
+    <tag k="name" v="Đại lộ Thăng Long"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="3"/>
+    <tag k="maxspeed" v="80"/>
+  </way>
+  <way id="103" version="1">
+    <nd ref="13"/><nd ref="11"/><nd ref="17"/>
+    <tag k="highway" v="trunk"/>
+    <tag k="name" v="Đại lộ Thăng Long"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="maxspeed" v="VN:urban"/>
+  </way>
+  <way id="104" version="1">
+    <nd ref="14"/><nd ref="10"/><nd ref="11"/><nd ref="15"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Lê Văn Lương"/>
+    <tag k="alt_name" v="Đường Lê Văn Lương kéo dài"/>
+  </way>
+  <way id="105" version="1">
+    <nd ref="1"/><nd ref="20"/><nd ref="3"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Đường Láng"/>
+    <tag k="motorcycle" v="no"/>
+  </way>
+  <way id="106" version="1">
+    <nd ref="40"/><nd ref="41"/>
+    <tag k="highway" v="service"/>
+  </way>
+  <way id="107" version="1">
+    <nd ref="40"/><nd ref="15"/>
+    <tag k="highway" v="footway"/>
+    <tag k="name" v="Lối đi bộ"/>
+  </way>
+  <way id="108" version="1">
+    <nd ref="50"/><nd ref="51"/>
+    <tag k="highway" v="motorway"/>
+    <tag k="maxspeed" v="100"/>
+  </way>
+</osm>

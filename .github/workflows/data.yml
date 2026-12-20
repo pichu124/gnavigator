@@ -1,0 +1,86 @@
+name: data
+
+on:
+  push:
+    paths: ["tools/**", ".github/workflows/data.yml"]
+  pull_request:
+    paths: ["tools/**", ".github/workflows/data.yml"]
+  workflow_dispatch:
+
+env:
+  # Khung bao gần đúng; ranh giới hành chính để Giai đoạn 2.
+  HANOI_BBOX: "105.28,20.56,106.03,21.39"
+  INNER_BBOX: "105.74,20.95,105.92,21.10"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e '.[test]'
+      - name: pytest
+        run: |
+          set -o pipefail
+          python -m pytest -q 2>&1 | tee test.log
+      - if: failure()
+        run: ../.github/scripts/annotate-failure.sh test.log pytest
+
+  coverage:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e tools
+      - run: sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+
+      - name: Week key
+        id: week
+        run: echo "key=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+      - name: Cache Vietnam extract
+        uses: actions/cache@v4
+        with:
+          path: osm/vietnam-latest.osm.pbf
+          key: osm-vietnam-${{ steps.week.outputs.key }}
+
+      - name: Download and clip
+        run: |
+          set -euo pipefail
+          mkdir -p osm
+          if [ ! -f osm/vietnam-latest.osm.pbf ]; then
+            curl -fsSL -o osm/vietnam-latest.osm.pbf https://download.geofabrik.de/asia/vietnam-latest.osm.pbf
+          fi
+          osmium fileinfo -e -g header.option.osmosis_replication_timestamp osm/vietnam-latest.osm.pbf > osm/timestamp.txt || true
+          osmium extract -b "$HANOI_BBOX" -s smart osm/vietnam-latest.osm.pbf -o osm/hanoi.osm.pbf --overwrite
+          ls -la osm
+
+      - name: Coverage report
+        run: |
+          set -euo pipefail
+          ts=$(cat osm/timestamp.txt || echo "?")
+          python -m gnavtools.coverage osm/hanoi.osm.pbf \
+            --region "Nội đô (khung gần đúng)=$INNER_BBOX" \
+            --region "Hà Nội (khung bao)=$HANOI_BBOX" \
+            --source-note "Nguồn: © OpenStreetMap contributors (ODbL), bản trích Geofabrik Việt Nam, mốc dữ liệu $ts." \
+            --markdown osm/coverage.md --json osm/coverage.json
+          cat osm/coverage.md >> "$GITHUB_STEP_SUMMARY"
+          # Đưa báo cáo vào một annotation để đọc được qua API check-runs.
+          msg=$(sed -e 's/%/%25/g' osm/coverage.md | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=coverage::${msg}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hanoi-osm-coverage
+          path: |
+            osm/hanoi.osm.pbf
+            osm/coverage.md
+            osm/coverage.json
+            osm/timestamp.txt

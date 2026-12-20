@@ -1,0 +1,96 @@
+name: watch
+
+# Dựng app Connect IQ cho fr965. Cần (Settings → Secrets and variables → Actions):
+#   secrets.GARMIN_USERNAME, secrets.GARMIN_PASSWORD  tài khoản Garmin để tải SDK và tệp thiết bị
+#   vars.CIQ_AGREEMENT_HASH                           hash của thoả thuận SDK sau khi Bình đã đọc
+#   secrets.CIQ_DEVELOPER_KEY_B64 (tuỳ chọn)          khoá nhà phát triển (DER, base64); thiếu thì tạo khoá tạm
+# Thiếu tài khoản hoặc hash thì job bỏ qua bước dựng và báo rõ, không báo lỗi.
+
+on:
+  push:
+    paths: ["watch/**", ".github/workflows/watch.yml"]
+  pull_request:
+    paths: ["watch/**", ".github/workflows/watch.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GARMIN_USERNAME: ${{ secrets.GARMIN_USERNAME }}
+      GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
+      CIQ_AGREEMENT_HASH: ${{ vars.CIQ_AGREEMENT_HASH }}
+      CIQ_DEVELOPER_KEY_B64: ${{ secrets.CIQ_DEVELOPER_KEY_B64 }}
+      CIQ_SDK_VERSION: ${{ vars.CIQ_SDK_VERSION || '>=7.0.0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Check configuration
+        id: cfg
+        run: |
+          if [ -z "$GARMIN_USERNAME" ] || [ -z "$GARMIN_PASSWORD" ] || [ -z "$CIQ_AGREEMENT_HASH" ]; then
+            echo "::warning title=watch build skipped::Chưa có GARMIN_USERNAME, GARMIN_PASSWORD hoặc CIQ_AGREEMENT_HASH; xem issue #2."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install SDK manager CLI
+        if: steps.cfg.outputs.ready == 'true'
+        run: curl -fsSL https://raw.githubusercontent.com/lindell/connect-iq-sdk-manager-cli/master/install.sh | sh -s -- -b "$HOME/.local/bin"
+
+      - name: Cache Connect IQ SDK and devices
+        if: steps.cfg.outputs.ready == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.Garmin/ConnectIQ
+          key: ciq-${{ runner.os }}-${{ vars.CIQ_SDK_VERSION || 'latest' }}-${{ hashFiles('watch/manifest.xml') }}
+
+      - name: Download SDK and fr965 device
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          {
+            connect-iq-sdk-manager agreement accept --agreement-hash="$CIQ_AGREEMENT_HASH"
+            connect-iq-sdk-manager login
+            connect-iq-sdk-manager sdk set "$CIQ_SDK_VERSION"
+            connect-iq-sdk-manager device download --manifest=watch/manifest.xml
+            echo "SDK_BIN=$(connect-iq-sdk-manager sdk current-path --bin)" >> "$GITHUB_ENV"
+          } 2>&1 | tee sdk.log
+
+      - name: Developer key
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          if [ -n "$CIQ_DEVELOPER_KEY_B64" ]; then
+            echo "$CIQ_DEVELOPER_KEY_B64" | base64 -d > "$RUNNER_TEMP/developer_key.der"
+          else
+            echo "::notice::Không có CIQ_DEVELOPER_KEY_B64; dùng khoá tạm cho bản dựng này."
+            openssl genrsa -out "$RUNNER_TEMP/key.pem" 4096
+            openssl pkcs8 -topk8 -inform PEM -outform DER -in "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/developer_key.der" -nocrypt
+          fi
+
+      - name: Build fr965 .prg
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          mkdir -p build
+          "$SDK_BIN/monkeyc" -d fr965 -f watch/monkey.jungle -o build/gnavigator.prg \
+            -y "$RUNNER_TEMP/developer_key.der" -w 2>&1 | tee build.log
+
+      - name: Report failure
+        if: failure()
+        run: |
+          .github/scripts/annotate-failure.sh sdk.log "sdk"
+          .github/scripts/annotate-failure.sh build.log "monkeyc"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.cfg.outputs.ready == 'true'
+        with:
+          name: gnavigator-fr965-prg
+          path: build/gnavigator.prg
+          if-no-files-found: error

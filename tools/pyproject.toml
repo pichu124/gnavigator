@@ -1,0 +1,19 @@
+[project]
+name = "gnavtools"
+version = "0.0.1"
+description = "Công cụ dữ liệu Hà Nội cho gnavigator (bài thử 7)"
+requires-python = ">=3.11"
+dependencies = ["osmium>=4.0"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["gnavtools"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
