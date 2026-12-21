@@ -94,5 +94,9 @@ Dịch vụ tiền cảnh loại vị trí và quyền bỏ tối ưu pin không
 Điều kiện lần này: màn hình tắt suốt chuyến; **chưa** bật "Cho phép hoạt động nền", "Tự khởi chạy" và chưa khoá app
 trong đa nhiệm (chỉ có quyền bỏ tối ưu pin). Lần ghi sau bật đủ để biết các cài đặt này có đủ không.
 
+**Bộ đọc:** `android/app/.../gmaps/NavNotification.kt` (có kiểm thử), viết theo lần ghi 1: lọc thông báo dẫn đường đang chạy,
+tách khoảng cách bước kế tiếp, đường/hướng, thời gian và quãng còn lại, giờ đến. Dạng chữ tiếng Việt mới là đoán.
+Chưa có phân loại ảnh mũi tên (cần chuyến có rẽ).
+
 **Ngôn ngữ:** Bình dùng tiếng Anh hay tiếng Việt đều được. Giữ tiếng Anh (ngôn ngữ máy hiện tại); bộ đọc vẫn nên
 nhận cả hai dạng chữ, vì Maps có thể đổi theo ngôn ngữ máy.
