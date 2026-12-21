@@ -140,8 +140,9 @@ def main(argv: list[str] | None = None) -> None:
         w.writeheader()
         w.writerows(picked)
     for r in picked:
-        print(f"{r['stt']:>2} {r['nhom']:<5} {r['ten']} ({r['cap_duong']}, {r['dai_km']} km) "
-              f"OSM {r['osm_maxspeed'] or '-'} / mặc định {r['mac_dinh_mo_to']}")
+        print(f"{r['stt']:>2} {r['nhom']:<5} {r['ten']} ({r['cap_duong']}, {r['dai_km']} km, {r['loai_duong']}) "
+              f"OSM {r['osm_maxspeed'] or '-'} / mặc định {r['mac_dinh_mo_to']}/{r['mac_dinh_o_to']} "
+              f"@ {r['lat']},{r['lon']}")
 
 
 if __name__ == "__main__":
