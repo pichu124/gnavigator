@@ -24,6 +24,8 @@ Cách dựng trên máy (Windows):
    - Lần đầu, nếu trình giả lập trống hoặc chỉ hiện tam giác xanh, giữ trình giả lập mở và bấm Ctrl+F5 lần nữa.
 6. **Dựng cho đồng hồ:** Ctrl+Shift+P → **Monkey C: Build for Device**. Chép tệp `.prg` vào `GARMIN/APPS/` trên đồng hồ.
 
+App thử của Giai đoạn 0 nằm trong `watch-spikes/`; dựng y như trên nhưng mở bằng `code watch-spikes`.
+
 Về sau, máy của Bình có thể làm máy dựng cho GitHub (self-hosted runner), vì máy đó đã có SDK.
 
 ## Cài bản dựng

@@ -1,0 +1,49 @@
+# Bài thử 1, 2, 3: app thử trên đồng hồ
+
+Issue: #3 (liên kết), #4 (MapView), #5 (màn hình và rung).
+
+Cả ba bài dùng chung một app Connect IQ riêng trong `watch-spikes/` (tên "gnav thử", id `3fe0abe55e4246d58d9465d17ae41aa9`),
+tách khỏi app thật trong `watch/`. Code bài thử là code bỏ đi.
+
+Trên đồng hồ: nút **Lên/Xuống** đổi trang, **Start** làm hành động của trang, **giữ Lên** (menu) đổi chu kỳ
+ở trang 3, **Back** thoát.
+
+| Trang | Bài thử | Hiện gì | Start |
+|---|---|---|---|
+| 1/3 Liên kết | 1 | Số thông điệp nhận, số mất, số thứ tự cuối, độ dài phần đệm, số lần gửi lại thành công/lỗi | Đặt lại bộ đếm |
+| 2/3 Bản đồ | 2 | `MapView` quanh Hồ Gươm, tuyến 200 điểm, 20 điểm C1–C20, điểm "Xe" chạy dọc tuyến 3 giây một lần, chữ đè; góc trên là bộ nhớ đang dùng / tổng | - |
+| 3/3 Màn hình, rung | 3 | Chu kỳ đánh thức (tắt / 5 / 10 / 30 s), số lần gọi `Attention.backlight`, lỗi nếu có, kiểu rung vừa phát | Phát kiểu rung tiếp theo |
+
+Kiểu rung đang thử: rẽ trái 2 ngắn; rẽ phải 1 dài; quay đầu 3 ngắn; camera dài-ngắn-dài; quá tốc độ 4 rất ngắn.
+
+## Dựng
+
+Như app chính (xem `docs/ci.md`), nhưng mở thư mục `watch-spikes`: `code watch-spikes`, rồi Ctrl+F5.
+Code này chưa được dựng lần nào (máy cloud không có SDK Garmin). Nếu báo lỗi, chụp tab Problems gửi Claude.
+
+## Làm gì, ghi lại gì
+
+**Trên trình giả lập (làm được ngay, không cần cáp):**
+
+- Trang 2: bản đồ có hiện đường phố Hà Nội không, tuyến xanh và các ghim có đúng chỗ không, điểm "Xe" có
+  chạy không, có treo không. Ghi số bộ nhớ (vd. 85/768 kB) và số "nhịp … ms".
+- Trang 3: bấm Start qua 5 kiểu rung (giả lập không rung thật, chỉ xem có lỗi không).
+
+**Trên đồng hồ thật (khi có cáp):** chép `watch-spikes` bản dựng (`.prg`) vào `GARMIN/APPS/`.
+
+- Trang 2: như trên, thêm: bản đồ có hiện không (cần bản đồ Việt Nam đã cài trên đồng hồ), cuộn có giật không.
+- Trang 3, đánh thức: để chu kỳ 10 s, hạ tay; màn hình có tự sáng lại mỗi 10 s không; có báo lỗi không.
+  Thử thêm: bắt đầu một hoạt động "Đạp xe" có sẵn của đồng hồ, xem màn hình giữ sáng bao lâu.
+- Trang 3, rung: đeo đồng hồ, nhờ người khác bấm Start không cho xem màn hình; đoán từng kiểu. Ghi số lần đoán đúng
+  trái/phải. Nếu được, thử khi đang chạy xe chậm trong ngõ.
+- Trang 1 (cần cả app điện thoại "gnav thử liên kết"):
+  1. Cài APK `gnav-linktest-debug-apk` (artifact của workflow `android`) lên điện thoại.
+  2. Mở app "gnav thử" trên đồng hồ, để ở trang 1.
+  3. Trên điện thoại: **1. Kết nối Garmin Connect** (phải thấy tên đồng hồ và CONNECTED), **2. Đo 10 phút**.
+     Để yên 10 phút, đồng hồ để ở trang 1. Giữa chừng, thử tắt Bluetooth điện thoại 30 giây rồi bật lại.
+  4. Sau đó bấm **3. Thử kích thước thông điệp**, chờ hết danh sách.
+  5. **Xuất kết quả và gửi** tệp zip.
+
+## Kết quả
+
+Chưa chạy.
