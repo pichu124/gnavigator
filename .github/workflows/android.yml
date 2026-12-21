@@ -43,3 +43,8 @@ jobs:
           name: gnav-notiflog-debug-apk
           path: android/notiflog/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gnav-linktest-debug-apk
+          path: android/linktest/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
