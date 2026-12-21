@@ -59,6 +59,11 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad * 2, pad, pad)
         }
+        col.addView(TextView(this).apply {
+            text = getString(R.string.app_name)
+            textSize = 22f
+            setPadding(0, 0, 0, pad)
+        })
         fun button(text: String, onClick: () -> Unit) = Button(this).also {
             it.text = text
             it.isAllCaps = false
@@ -71,7 +76,7 @@ class MainActivity : Activity() {
         button("Xuất kết quả và gửi") { export() }
         status = TextView(this).apply { textSize = 15f; setPadding(0, pad, 0, 0) }
         col.addView(status)
-        setContentView(ScrollView(this).apply { addView(col) })
+        setContentView(Insets.fit(ScrollView(this).apply { addView(col) }))
         refresh()
     }
 
