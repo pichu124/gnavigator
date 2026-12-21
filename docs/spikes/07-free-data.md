@@ -76,3 +76,35 @@ OSM gần như không có camera ở Hà Nội. Nguồn camera thực tế phả
 - [x] Đối chiếu nguyên văn Thông tư 38 (Điều 6–8).
 - [ ] Bình kiểm chứng giới hạn tốc độ của khoảng 20 đoạn ngoài thực tế.
 - [ ] So 200 đoạn ngẫu nhiên với HERE, nếu điều khoản cho phép.
+
+## Kiểm tra biển tốc độ ngoài thực địa (việc của Bình)
+
+`python -m gnavtools.fieldcheck` chọn 20 tuyến trong khung nội đô (workflow `data`, bước *Pick field-check roads*).
+Tệp `fieldcheck.csv` trong artifact `hanoi-osm-coverage` có toạ độ, link bản đồ và các cột trống để điền.
+
+| # | Nhóm | Tuyến | OSM ghi (km/h) | Mặc định TT38 cho xe mô tô (km/h) |
+|---:|---|---|---|---:|
+| 1 | OSM khác mặc định | Đại lộ Thăng Long | 50/60/100 | 60 |
+| 2 | OSM khác mặc định | Đỗ Mười | 50 | 60 |
+| 3 | OSM khác mặc định | Vành đai 2 | 60/80 | 60 |
+| 4 | OSM khác mặc định | Trường Sa | 60/80/90 | 60 |
+| 5 | OSM khác mặc định | Phạm Tu | 50/60 | 60 |
+| 6 | OSM khác mặc định | Quang Trung | 50/60 | 60 |
+| 7 | OSM khác mặc định | Cầu Vĩnh Tuy | 40/60 | 60 |
+| 8 | OSM khác mặc định | Cầu Nhật Tân (làn xe máy) | 60 | 50 |
+| 9 | OSM khớp | Võ Chí Công | 60 | 60 |
+| 10 | OSM khớp | Nguyễn Văn Linh | 60 | 60 |
+| 11 | OSM khớp | Cầu Diễn | 60 | 60 |
+| 12 | OSM khớp | Ngọc Hồi | 60 | 60 |
+| 13 | OSM khớp | Hồ Tùng Mậu | 60 | 60 |
+| 14 | OSM khớp | Quốc lộ 3 | 50 | 50 |
+| 15 | OSM thiếu | Cầu Nhật Tân | - | 60 |
+| 16 | OSM thiếu | Giáp Hải | - | 60 |
+| 17 | OSM thiếu | Đường trục phía Nam | - | 60 |
+| 18 | OSM thiếu | ĐT.379 | - | 60 |
+| 19 | OSM thiếu | Cầu vượt nút giao Cầu Giấy | - | 60 |
+| 20 | OSM thiếu | Ba La | - | 50 |
+
+Khi đi qua mỗi tuyến, ghi: con số trên biển (nếu có), biển có riêng cho ô tô/xe máy không, vị trí biển
+(đầu tuyến, sau nút nào), ngày. Không có biển thì ghi "không thấy biển". Tuyến nào không tiện đi thì bỏ qua
+hoặc thay bằng tuyến hay đi; mục tiêu là khoảng 20 điểm đã kiểm.
