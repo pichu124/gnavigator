@@ -1,9 +1,14 @@
 """Giới hạn tốc độ mặc định theo loại xe và loại đường.
 
-Nguồn: Thông tư 38/2024/TT-BGTVT (Điều 6, 7, 8) theo bản tóm tắt trong docs/plan.md.
-CHƯA đối chiếu nguyên văn: theo quy tắc của spec, phiên Claude Code phải đọc nguyên văn
-thông tư trước khi dùng các giá trị này trong app (thuvienphapluat.vn đang bị chặn với
-phiên cloud). Hằng VERIFIED_AGAINST_TEXT phải đổi thành True sau khi đối chiếu.
+Nguồn: Thông tư 38/2024/TT-BGTVT, đã đối chiếu nguyên văn ngày 2026-12-21
+(bản trích: data/legal/tt38-2024-dieu6-8.md).
+
+- Điều 6, Bảng 1 (trong khu vực đông dân cư): mọi xe cơ giới trừ Điều 7, 8: 60 / 50.
+- Điều 6, Bảng 2 (ngoài khu vực đông dân cư): ô tô chở người đến 28 chỗ: 90 / 80;
+  xe mô tô: 70 / 60.
+- Điều 7: xe gắn máy: 40, không phân biệt loại đường.
+Cặp số theo thứ tự: đường đôi hoặc một chiều từ hai làn xe cơ giới / đường hai chiều
+hoặc một chiều một làn xe cơ giới. Không áp dụng cho đường cao tốc.
 """
 
 from __future__ import annotations
@@ -12,7 +17,7 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 
-VERIFIED_AGAINST_TEXT = False
+VERIFIED_AGAINST_TEXT = True
 SOURCE = "Thông tư 38/2024/TT-BGTVT"
 
 

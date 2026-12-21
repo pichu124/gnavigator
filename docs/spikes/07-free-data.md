@@ -66,13 +66,13 @@ OSM gần như không có camera ở Hà Nội. Nguồn camera thực tế phả
 
 ## Hạn chế
 
-- **Quy tắc tốc độ mặc định chưa đối chiếu nguyên văn** Thông tư 38/2024/TT-BGTVT (`VERIFIED_AGAINST_TEXT = False`). Ngày 2026-12-21: thuvienphapluat.vn chặn truy cập tự động bằng Cloudflare; các cổng vbpl.vn, vanban.chinhphu.vn, mt.gov.vn không vào được từ phiên cloud; Gemini không chạy được trong phiên này. Cần Bình gửi nguyên văn Điều 6–8 (dán chữ hoặc tệp PDF), hoặc giao Gemini trên máy của Bình.
+- Quy tắc tốc độ mặc định đã đối chiếu nguyên văn Điều 6–8 Thông tư 38/2024/TT-BGTVT ngày 2026-12-21; cả sáu giá trị khớp. Bản trích: `data/legal/tt38-2024-dieu6-8.md`. Chưa có định nghĩa “đường đôi”, “khu vực đông dân cư”.
 - Khung bao chưa phải ranh giới hành chính.
 - Chưa phân biệt maxspeed riêng cho xe máy (`maxspeed:motorcycle`).
 
 ## Còn lại
 
 - [ ] Nhập thử một đợt camera. Cần ảnh danh sách đợt 1; Gemini chép thành CSV theo `data/cameras/README.md`; chạy `python -m gnavtools.cameras` rồi rà các dòng không khớp.
-- [ ] Đối chiếu nguyên văn Thông tư 38.
+- [x] Đối chiếu nguyên văn Thông tư 38 (Điều 6–8).
 - [ ] Bình kiểm chứng giới hạn tốc độ của khoảng 20 đoạn ngoài thực tế.
 - [ ] So 200 đoạn ngẫu nhiên với HERE, nếu điều khoản cho phép.
