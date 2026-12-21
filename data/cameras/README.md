@@ -17,6 +17,8 @@ Danh sách gốc là ảnh đăng trên báo; bước chép ảnh thành CSV gia
 | `camera_count` | không | Số camera tại điểm nếu nguồn có nêu |
 | `source` | có | Tên nguồn và link bài báo |
 | `source_date` | có | Ngày công bố, `YYYY-MM-DD` |
+| `kind` | không | `point` (mặc định) hoặc `line` (camera theo cả tuyến `street_a`) |
+| `transcription_note` | không | Ghi chú khi chép từ ảnh: sửa chính tả tên đường, mốc, chữ đọc chưa chắc |
 
 ## Định vị
 
@@ -32,6 +34,9 @@ Cột `match` trong kết quả:
 - `ambiguous`: hai đường giao nhau ở nhiều chỗ xa nhau; cần rà tay.
 - `not_found`: có cả hai tên nhưng không có nút chung; cần rà tay.
 - `street_not_found`: không thấy tên đường trong OSM; sửa tên hoặc rà tay.
-- `line`: camera theo cả tuyến phố.
+- `manual`: điểm chỉ có một tên (mốc như "trụ sở Liên Hợp Quốc", nút mang tên riêng như "Ngã tư Sở"); rà tay.
+- `line`: camera theo cả tuyến phố (`kind=line`).
+
+Workflow `data` tự định vị mọi tệp trong thư mục này và đưa danh sách cần rà tay vào artifact `hanoi-osm-coverage`.
 
 `hanoi.osm.pbf` lấy từ artifact `hanoi-osm-coverage` của workflow `data`.

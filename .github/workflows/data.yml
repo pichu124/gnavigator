@@ -2,9 +2,9 @@ name: data
 
 on:
   push:
-    paths: ["tools/**", ".github/workflows/data.yml"]
+    paths: ["tools/**", "data/**", ".github/workflows/data.yml"]
   pull_request:
-    paths: ["tools/**", ".github/workflows/data.yml"]
+    paths: ["tools/**", "data/**", ".github/workflows/data.yml"]
   workflow_dispatch:
 
 env:
@@ -76,6 +76,20 @@ jobs:
           msg=$(sed -e 's/%/%25/g' osm/coverage.md | awk '{printf "%s%%0A", $0}')
           echo "::notice title=coverage::${msg}"
 
+      - name: Locate cameras
+        run: |
+          set -euo pipefail
+          mkdir -p osm/cameras
+          for f in data/cameras/*.csv; do
+            [ -e "$f" ] || continue
+            out="osm/cameras/$(basename "$f" .csv)-located.csv"
+            python -m gnavtools.cameras "$f" --osm osm/hanoi.osm.pbf --out "$out" | tee "$out.summary.txt"
+            python -m gnavtools.camera_report "$out" > "$out.review.md"
+            cat "$out.review.md" >> "$GITHUB_STEP_SUMMARY"
+            msg=$(sed -e 's/%/%25/g' "$out.review.md" | awk '{printf "%s%%0A", $0}')
+            echo "::notice title=cameras $(basename "$f")::${msg}"
+          done
+
       - uses: actions/upload-artifact@v7
         with:
           name: hanoi-osm-coverage
@@ -84,3 +98,4 @@ jobs:
             osm/coverage.md
             osm/coverage.json
             osm/timestamp.txt
+            osm/cameras/

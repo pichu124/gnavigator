@@ -24,7 +24,9 @@ INPUT_COLUMNS = [
     "site_id", "district", "location", "street_a", "street_b",
     "camera_type", "camera_count", "source", "source_date",
 ]
-OUTPUT_COLUMNS = INPUT_COLUMNS + ["site_kind", "lat", "lon", "match", "candidates", "note"]
+# Cột tuỳ chọn: kind = point (mặc định) | line; transcription_note = ghi chú khi chép từ ảnh.
+OPTIONAL_COLUMNS = ["kind", "transcription_note"]
+OUTPUT_COLUMNS = INPUT_COLUMNS + OPTIONAL_COLUMNS + ["site_kind", "lat", "lon", "match", "candidates", "note"]
 
 NAME_KEYS = ("name", "name:vi", "official_name", "alt_name", "old_name", "short_name")
 _PREFIXES = ("phố ", "đường ", "pho ", "duong ")
@@ -64,7 +66,7 @@ class StreetIndex:
 class Located:
     site_kind: str  # point | line
     lonlat: LonLat | None
-    match: str      # exact | clustered | ambiguous | not_found | street_not_found | line
+    match: str      # exact | clustered | ambiguous | not_found | street_not_found | line | manual
     candidates: int
     note: str = ""
 
@@ -81,11 +83,16 @@ def _clusters(points: list[LonLat]) -> list[list[LonLat]]:
     return clusters
 
 
-def locate(index: StreetIndex, street_a: str, street_b: str) -> Located:
+def locate(index: StreetIndex, street_a: str, street_b: str, kind: str = "") -> Located:
+    """kind="line": camera theo cả tuyến street_a. Mặc định là điểm; điểm chỉ có một tên
+    (nút mang tên riêng, mốc) thì trả về "manual" để rà tay."""
+    is_line = kind.strip() == "line"
+    if not is_line and not street_b.strip():
+        return Located("point", None, "manual", 0, "điểm chỉ có một tên; cần rà tay")
     ways_a = index.ways(street_a)
     if not ways_a:
-        return Located("point" if street_b else "line", None, "street_not_found", 0, f"không thấy: {street_a}")
-    if not street_b.strip():
+        return Located("line" if is_line else "point", None, "street_not_found", 0, f"không thấy: {street_a}")
+    if is_line:
         km = sum(line_length_m(w.coords) for w in ways_a) / 1000
         return Located("line", None, "line", len(ways_a), f"{km:.2f} km đường")
     ways_b = index.ways(street_b)
@@ -114,7 +121,7 @@ def locate_file(in_csv: Path, osm_file: Path, out_csv: Path) -> Counter[str]:
         writer = csv.DictWriter(fout, fieldnames=OUTPUT_COLUMNS, extrasaction="ignore")
         writer.writeheader()
         for row in reader:
-            loc = locate(index, row["street_a"], row.get("street_b", ""))
+            loc = locate(index, row["street_a"], row.get("street_b") or "", row.get("kind") or "")
             counts[loc.match] += 1
             row.update(
                 site_kind=loc.site_kind,
