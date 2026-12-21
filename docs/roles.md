@@ -8,7 +8,7 @@ Spec đi kèm: [`docs/plan.md`](plan.md). Việc được theo dõi bằng GitHu
 |---|---|---|---|
 | Chủ dự án | `role:binh` | Bình | Chốt ở cổng quyết định; giữ khoá API, tài khoản và thiết bị; chạy thử ngoài đường; chấm tuyến; xác nhận giới hạn tốc độ |
 | Kiến trúc sư và lập trình chính | `role:claude-cloud` | Phiên Claude Code trên cloud, repo `pichu124/gnavigator` | Code không cần thiết bị: giao thức, logic Kotlin thuần, công cụ Python, kiểm thử đơn vị, báo cáo bài thử, `docs/decisions.md`, kế hoạch từng giai đoạn, issues |
-| Máy dựng | `role:ci` | GitHub Actions | Dựng APK và `.prg`, chạy kiểm thử, tải SDK và bản trích OSM. Khoá nhà phát triển Garmin để trong GitHub Secrets |
+| Máy dựng | `role:ci` | GitHub Actions | Dựng APK, chạy kiểm thử, tải bản trích OSM. App đồng hồ dựng trên máy của Bình (xem `docs/ci.md`) |
 | Tay nối thiết bị | `role:device` | Phiên Claude Code trên máy của Bình (hoặc máy gắn vào qua Remote Control); nếu không có thì Bình làm theo script | `adb install`, chép `.prg` vào đồng hồ, chạy trình giả lập, lấy log |
 | Trợ lý khối lượng lớn | `role:gemini` | Gemini, qua plugin `gemini-delegate` | Chép ảnh danh sách camera thành CSV; đọc điều khoản dài và Thông tư 38 để đối chiếu chéo |
 
