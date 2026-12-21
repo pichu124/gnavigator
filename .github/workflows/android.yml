@@ -48,3 +48,51 @@ jobs:
           name: gnav-linktest-debug-apk
           path: android/linktest/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  # Đăng APK lên một bản phát hành cố định tên `dev`, để tải thẳng trên điện thoại
+  # (không cần đăng nhập, không phải giải nén). Chỉ chạy khi push, không chạy cho PR.
+  # APK là bản debug, không chứa khoá hay dữ liệu cá nhân.
+  release:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: android-dev-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+      - name: Rename APKs
+        run: |
+          set -euo pipefail
+          mkdir out
+          cp artifacts/gnavigator-debug-apk/*.apk out/gnavigator.apk
+          cp artifacts/gnav-notiflog-debug-apk/*.apk out/gnav-notiflog.apk
+          cp artifacts/gnav-linktest-debug-apk/*.apk out/gnav-linktest.apk
+          ls -l out
+      - name: Publish release `dev`
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          short="${GITHUB_SHA::7}"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          cat > notes.md <<NOTES
+          Bản debug dựng tự động từ commit $short (nhánh \`$GITHUB_REF_NAME\`). Lần dựng: $run_url
+
+          | Tệp | App |
+          |---|---|
+          | \`gnav-notiflog.apk\` | gnav ghi thông báo (bài thử 5) |
+          | \`gnav-linktest.apk\` | gnav thử liên kết (bài thử 1) |
+          | \`gnavigator.apk\` | app chính (chưa có tính năng) |
+
+          Mỗi lần dựng mới thay toàn bộ tệp ở đây. Cài đè lên bản cũ được, không mất tệp ghi.
+          NOTES
+          gh release delete dev --cleanup-tag --yes || true
+          gh release create dev out/*.apk \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Bản dựng mới nhất ($short)" --notes-file notes.md

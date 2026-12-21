@@ -25,10 +25,10 @@ chỉ đưa bản đã bỏ toạ độ hoặc làm tròn vào `tests/fixtures` 
 
 ## Cài trên OnePlus Ace 3 (ColorOS 16, Android 16)
 
-1. Trên máy tính, mở trang lần dựng mới nhất của workflow `android`, tải artifact `gnav-notiflog-debug-apk`
-   (cần đăng nhập GitHub), giải nén ra `notiflog-debug.apk`.
-2. Chép APK sang điện thoại (cáp USB của điện thoại, Zalo "Cloud của tôi", hoặc Google Drive), mở tệp để cài.
-   ColorOS hỏi cho phép cài từ nguồn này: cho phép. Nếu có màn quét bảo mật, chọn vẫn cài.
+1. Trên điện thoại, mở link https://github.com/pichu124/gnavigator/releases/download/dev/gnav-notiflog.apk
+   bằng trình duyệt. Tệp tải về luôn là bản mới nhất.
+2. Mở tệp vừa tải để cài. ColorOS hỏi cho phép trình duyệt cài ứng dụng: cho phép. Nếu có màn quét bảo mật,
+   chọn vẫn cài.
 3. Mở app, bấm **1. Cấp quyền đọc thông báo**, bật cho "gnav ghi thông báo".
    - Nếu công tắc bị khoá và báo **"Cài đặt bị hạn chế"**: vào Cài đặt → Ứng dụng → gnav ghi thông báo →
      nút ⋮ góc trên → **Cho phép cài đặt bị hạn chế**, rồi bật lại. Android chặn quyền này với app cài từ tệp.

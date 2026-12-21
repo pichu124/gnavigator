@@ -37,7 +37,7 @@ Code này chưa được dựng lần nào (máy cloud không có SDK Garmin). N
 - Trang 3, rung: đeo đồng hồ, nhờ người khác bấm Start không cho xem màn hình; đoán từng kiểu. Ghi số lần đoán đúng
   trái/phải. Nếu được, thử khi đang chạy xe chậm trong ngõ.
 - Trang 1 (cần cả app điện thoại "gnav thử liên kết"):
-  1. Cài APK `gnav-linktest-debug-apk` (artifact của workflow `android`) lên điện thoại.
+  1. Trên điện thoại, tải và cài https://github.com/pichu124/gnavigator/releases/download/dev/gnav-linktest.apk
   2. Mở app "gnav thử" trên đồng hồ, để ở trang 1.
   3. Trên điện thoại: **1. Kết nối Garmin Connect** (phải thấy tên đồng hồ và CONNECTED), **2. Đo 10 phút**.
      Để yên 10 phút, đồng hồ để ở trang 1. Giữa chừng, thử tắt Bluetooth điện thoại 30 giây rồi bật lại.

@@ -4,7 +4,7 @@ Ba workflow chạy mỗi lần push hoặc mở PR có thay đổi trong thư m�
 
 | Workflow | Thư mục | Kết quả (artifact) |
 |---|---|---|
-| `android` | `android/` | `gnavigator-debug-apk` |
+| `android` | `android/` | 3 APK debug; đồng thời đăng lên bản phát hành [`dev`](https://github.com/pichu124/gnavigator/releases/tag/dev) |
 | `watch` | `watch/` | Tạm không dùng; dựng trên máy (xem dưới) |
 | `data` | `tools/` | `hanoi-osm-coverage`: `hanoi.osm.pbf`, báo cáo độ phủ |
 
@@ -30,5 +30,16 @@ Về sau, máy của Bình có thể làm máy dựng cho GitHub (self-hosted ru
 
 ## Cài bản dựng
 
-1. Mở lần chạy workflow trong tab Actions và tải artifact (cần đăng nhập GitHub).
-2. **APK:** `adb install -r app-debug.apk`.
+**APK:** mỗi lần push có thay đổi trong `android/`, workflow `android` dựng xong thì thay các tệp trong bản phát hành
+`dev`. Link cố định, mở thẳng trên điện thoại được, không cần đăng nhập hay giải nén:
+
+| App | Link tải |
+|---|---|
+| gnav ghi thông báo (bài thử 5) | https://github.com/pichu124/gnavigator/releases/download/dev/gnav-notiflog.apk |
+| gnav thử liên kết (bài thử 1) | https://github.com/pichu124/gnavigator/releases/download/dev/gnav-linktest.apk |
+| gnavigator (app chính) | https://github.com/pichu124/gnavigator/releases/download/dev/gnavigator.apk |
+
+Trong lúc workflow đang thay tệp (vài giây), link có thể báo 404; đợi một chút rồi mở lại. Tiêu đề bản phát hành
+ghi commit đã dựng. Repo công khai nên ai có link cũng tải được; APK debug không chứa khoá hay dữ liệu cá nhân.
+
+Artifact của từng lần chạy vẫn còn trong tab Actions (cần đăng nhập GitHub). Cài bằng cáp: `adb install -r <tệp>.apk`.
