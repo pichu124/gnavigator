@@ -32,6 +32,18 @@ Một issue có thể mang nhiều nhãn `role:*`; phần việc của từng va
 | 7 Dữ liệu | Đo độ phủ maxspeed trong OSM; định vị nút giao; nhập thử một đợt camera | Kiểm chứng khoảng 20 đoạn ngoài thực tế | Chép ảnh danh sách camera thành CSV |
 | Cổng quyết định | Trang tổng hợp kèm khuyến nghị | Chốt 3 việc | — |
 
+### Tiến độ (21/12/2026)
+
+| # | Đã xong phía cloud | Đang chờ Bình |
+|---|---|---|
+| 1 Liên kết | App đồng hồ `watch-spikes` (trang 1) và APK `gnav-linktest`; chưa dựng thử app đồng hồ | Dựng `watch-spikes`, chép vào đồng hồ (cần cáp), chạy 10 phút, gửi zip |
+| 2 MapView | Trang 2 của `watch-spikes` | Chạy trên trình giả lập, rồi trên đồng hồ |
+| 3 Màn hình, rung | Trang 3 của `watch-spikes` | Chạy trên đồng hồ, chấm phân biệt rung trái/phải |
+| 4 Chữ Việt | Xong trên trình giả lập | Xem trên đồng hồ thật |
+| 5 Thông báo | APK `gnav-notiflog`, hướng dẫn cài trên ColorOS | Cài, đi 1 chuyến xe máy + 1 chuyến ô tô, gửi zip |
+| 6 Nguồn dẫn đường | Đọc tài liệu, điều khoản (`docs/spikes/06-routing-sources.md`) | 10 cặp điểm đi–đến; cài OsmAnd; khoá Vietmap nếu thử |
+| 7 Dữ liệu | Độ phủ OSM; 195 + 276 điểm camera; chọn 20 tuyến kiểm tra | Rà tay camera; kiểm tra biển ở 20 tuyến |
+
 ### Thứ tự
 
 1. Làm được ngay trên cloud: bài 7 (phần dữ liệu) và đọc điều khoản cho bài 6.
