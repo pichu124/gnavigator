@@ -40,6 +40,9 @@ python -m gnavtools.cameras data/cameras/2026-04-01.csv --osm hanoi.osm.pbf --ou
 Cột `match` trong kết quả:
 
 - `exact`: hai đường có đúng một nút chung.
+- `near`: hai đường không chung nút nhưng đi sát nhau dưới 40 m (nút có đảo giao thông, nhánh rẽ); lấy chỗ sát nhất. Nên xem lại.
+- `landmark`: theo mốc có tên trong OSM (trường học, bến xe, trụ sở…), lấy điểm trên `street_a` gần mốc nhất (trong 300 m). Nên xem lại.
+- `by_neighbors`: hai đường giao nhau ở nhiều chỗ; chọn chỗ gần các điểm có STT lân cận (danh sách xếp theo khu vực). Nên xem lại.
 - `clustered`: nhiều nút chung trong bán kính 150 m (thường là đường đôi); lấy tâm.
 - `ambiguous`: hai đường giao nhau ở nhiều chỗ xa nhau; cần rà tay.
 - `not_found`: có cả hai tên nhưng không có nút chung; cần rà tay.

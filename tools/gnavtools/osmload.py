@@ -40,10 +40,16 @@ class Point:
     lonlat: LonLat
 
 
+# Điểm có tên dùng làm mốc khi định vị camera ("trụ sở Liên Hợp Quốc", "bến xe Giáp Bát"…).
+POI_KEYS = ("amenity", "shop", "tourism", "office", "building", "leisure", "public_transport",
+            "railway", "aeroway", "historic", "landuse", "place", "man_made", "healthcare", "bridge")
+
+
 @dataclass
 class OsmData:
     ways: list[Way] = field(default_factory=list)
     cameras: list[Point] = field(default_factory=list)
+    pois: list[Point] = field(default_factory=list)
     enforcement_relations: list[dict[str, str]] = field(default_factory=list)
 
 
@@ -59,6 +65,10 @@ def is_camera_node(tags: dict[str, str]) -> bool:
     )
 
 
+def is_poi(tags: dict[str, str]) -> bool:
+    return bool(tags.get("name")) and "highway" not in tags and any(k in tags for k in POI_KEYS)
+
+
 class _Handler(osmium.SimpleHandler):
     def __init__(self) -> None:
         super().__init__()
@@ -68,12 +78,23 @@ class _Handler(osmium.SimpleHandler):
         if not n.tags:
             return
         tags = {t.k: t.v for t in n.tags}
-        if is_camera_node(tags) and n.location.valid():
+        if not n.location.valid():
+            return
+        if is_camera_node(tags):
             self.data.cameras.append(Point(n.id, tags, (n.location.lon, n.location.lat)))
+        if is_poi(tags):
+            self.data.pois.append(Point(n.id, tags, (n.location.lon, n.location.lat)))
 
     def way(self, w: osmium.osm.Way) -> None:
         hw = w.tags.get("highway")
         if hw not in VEHICLE_HIGHWAYS:
+            tags = {t.k: t.v for t in w.tags}
+            if is_poi(tags):
+                pts = [(nd.location.lon, nd.location.lat) for nd in w.nodes if nd.location.valid()]
+                if pts:
+                    lon = sum(p[0] for p in pts) / len(pts)
+                    lat = sum(p[1] for p in pts) / len(pts)
+                    self.data.pois.append(Point(w.id, tags, (lon, lat)))
             return
         coords: list[LonLat] = []
         node_ids: list[int] = []

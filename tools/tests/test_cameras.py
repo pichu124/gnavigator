@@ -96,3 +96,74 @@ def test_camera_report_lists_rows_to_review(tmp_path):
     assert "Tổng: 2 điểm" in md
     assert "| 2 | Ngã tư Sở | manual |" in md
     assert "NTMK" not in md  # điểm khớp đúng không nằm trong danh sách rà tay
+
+
+# --- Định vị bổ sung: đi sát nhau, theo mốc, theo điểm lân cận (dữ liệu dựng tay) ---
+
+from gnavtools import osmload
+from gnavtools.cameras import Located, landmark_fragments, locate_row, resolve_by_neighbors
+
+
+def _way(wid, name, coords, start_node):
+    return osmload.Way(wid, {"highway": "primary", "name": name}, list(range(start_node, start_node + len(coords))), coords)
+
+
+@pytest.fixture()
+def synth():
+    ways = [
+        _way(1, "Phố A", [(105.800, 21.000), (105.810, 21.000)], 100),
+        # Phố B dừng cách Phố A khoảng 20 m, không chung nút.
+        _way(2, "Phố B", [(105.805, 21.010), (105.805, 21.0002)], 200),
+        _way(3, "Phố C", [(105.820, 21.000), (105.830, 21.000)], 300),
+    ]
+    pois = [
+        osmload.Point(9, {"name": "Học viện Ngân hàng", "amenity": "university"}, (105.8251, 21.0008)),
+        osmload.Point(10, {"name": "Bến xe Giáp Bát", "amenity": "bus_station"}, (105.900, 21.100)),
+    ]
+    return StreetIndex(ways, pois)
+
+
+def test_near_roads_without_shared_node(synth):
+    loc = locate(synth, "Phố A", "Phố B")
+    assert loc.match == "near"
+    assert loc.lonlat == pytest.approx((105.805, 21.0001), abs=1e-4)
+
+
+def test_landmark_snaps_to_street(synth):
+    row = {"street_a": "Phố C", "street_b": "", "location": "Phố C - HV Ngân Hàng",
+           "transcription_note": "mốc: Học viện Ngân hàng"}
+    loc = locate_row(synth, row)
+    assert loc.match == "landmark" and "Học viện Ngân hàng" in loc.note
+    assert loc.lonlat == pytest.approx((105.825, 21.0), abs=1e-3)
+
+
+def test_landmark_too_far_from_street_is_ignored(synth):
+    row = {"street_a": "Phố C", "street_b": "", "location": "Phố C - bến xe", "transcription_note": "mốc: Bến xe Giáp Bát"}
+    assert locate_row(synth, row).match == "manual"
+
+
+def test_landmark_fragments_skip_street_and_short_bits():
+    frags = landmark_fragments("Kim Mã - trụ sở Liên Hợp Quốc", "mốc: trụ sở Liên Hợp Quốc; nguồn ghi \"x\"", "Kim Mã")
+    assert frags == ["trụ sở liên hợp quốc"]
+
+
+def test_resolve_by_neighbors_picks_nearby_option():
+    near_ref = (105.85, 21.03)
+    rows = [
+        (1, Located("point", near_ref, "exact", 1)),
+        (2, Located("point", (105.851, 21.031), "exact", 1)),
+        (3, Located("point", None, "ambiguous", 2, "2 chỗ", [(105.70, 20.95), (105.852, 21.029)])),
+        (4, Located("point", (105.849, 21.032), "clustered", 2)),
+    ]
+    resolve_by_neighbors(rows)
+    loc = rows[2][1]
+    assert loc.match == "by_neighbors" and loc.lonlat == (105.852, 21.029)
+
+
+def test_resolve_by_neighbors_leaves_unclear_cases():
+    rows = [
+        (1, Located("point", (105.85, 21.03), "exact", 1)),
+        (2, Located("point", None, "ambiguous", 2, "2 chỗ", [(105.851, 21.03), (105.849, 21.03)])),
+    ]
+    resolve_by_neighbors(rows)
+    assert rows[1][1].match == "ambiguous"
