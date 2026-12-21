@@ -251,7 +251,7 @@ Theo [Thông tư 38/2024/TT-BGTVT](https://thuvienphapluat.vn/phap-luat/toc-do-t
 - Nội thành Hà Nội coi là khu đông dân cư khi chưa có dữ liệu khác.
 - Đường đôi nhận biết từ hình học OpenStreetMap.
 - Các trục có biển riêng (đường trên cao, đại lộ, cầu lớn) nằm trong `data/speed_overrides.csv`, chỉ gồm giá trị Bình đã xác nhận.
-- App có cài đặt loại xe: ô tô con, xe mô tô, xe gắn máy.
+- App có cài đặt loại xe: ô tô con, xe mô tô, xe gắn máy. Bình dùng ô tô con và xe mô tô (trên 50 cc), nên hai chế độ cần thử là ô tô con và xe mô tô; xe gắn máy giữ trong quy tắc nhưng không ưu tiên thử.
 - Phiên Claude Code đọc nguyên văn thông tư trước khi mã hoá quy tắc.
 
 **Cấu trúc dữ liệu**
