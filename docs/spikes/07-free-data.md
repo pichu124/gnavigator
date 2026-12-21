@@ -66,7 +66,7 @@ OSM gần như không có camera ở Hà Nội. Nguồn camera thực tế phả
 
 ## Hạn chế
 
-- **Quy tắc tốc độ mặc định chưa đối chiếu nguyên văn** Thông tư 38/2024/TT-BGTVT (`VERIFIED_AGAINST_TEXT = False`), vì phiên cloud không vào được thuvienphapluat.vn.
+- **Quy tắc tốc độ mặc định chưa đối chiếu nguyên văn** Thông tư 38/2024/TT-BGTVT (`VERIFIED_AGAINST_TEXT = False`). Ngày 2026-12-21: thuvienphapluat.vn chặn truy cập tự động bằng Cloudflare; các cổng vbpl.vn, vanban.chinhphu.vn, mt.gov.vn không vào được từ phiên cloud; Gemini không chạy được trong phiên này. Cần Bình gửi nguyên văn Điều 6–8 (dán chữ hoặc tệp PDF), hoặc giao Gemini trên máy của Bình.
 - Khung bao chưa phải ranh giới hành chính.
 - Chưa phân biệt maxspeed riêng cho xe máy (`maxspeed:motorcycle`).
 
