@@ -20,6 +20,12 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
+      # Giữ nguyên khoá ký bản debug giữa các lần dựng, để cài đè APK mới mà không phải gỡ app
+      # (gỡ app là mất tệp ghi chưa xuất).
+      - uses: actions/cache@v6
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
       - name: Build and unit test
         run: |
           set -o pipefail
@@ -31,4 +37,9 @@ jobs:
         with:
           name: gnavigator-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gnav-notiflog-debug-apk
+          path: android/notiflog/build/outputs/apk/debug/*.apk
           if-no-files-found: error

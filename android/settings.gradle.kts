@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "gnavigator"
 include(":app")
+include(":notiflog")
