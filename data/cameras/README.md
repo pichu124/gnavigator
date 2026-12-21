@@ -1,6 +1,15 @@
 # Danh sách camera
 
 Mỗi đợt công bố của Công an TP Hà Nội là một tệp CSV, đặt tên theo ngày công bố: `YYYY-MM-DD.csv`.
+Danh sách dự kiến (chưa xác nhận đã lắp) thêm hậu tố: `YYYY-MM-DD-du-kien-<tháng dự kiến>.csv`.
+
+| Tệp | Số điểm | Trạng thái |
+|---|---:|---|
+| `2026-04-01.csv` | 195 | 1.837 camera AI đang vận hành (ảnh 1–6 trong bài) |
+| `2026-04-01-du-kien-2026-07.csv` | 276 | 2.460 camera dự kiến vận hành tháng 7/2026 (ảnh 1-1 đến 8 trong bài) |
+
+Tin báo chí ngày 1/7/2026 nói đợt 2 đã vận hành tại 238 nút giao, ít hơn 276 điểm dự kiến; đến 21/12/2026
+chưa thấy danh sách vị trí chính thức sau khi lắp. Khi có danh sách đó, thêm tệp mới và bỏ tệp dự kiến.
 Danh sách gốc là ảnh đăng trên báo; bước chép ảnh thành CSV giao cho Gemini rồi rà tay
 (xem `docs/roles.md`). Không dùng bộ định vị địa chỉ thương mại để lấy toạ độ.
 
@@ -19,6 +28,7 @@ Danh sách gốc là ảnh đăng trên báo; bước chép ảnh thành CSV gia
 | `source_date` | có | Ngày công bố, `YYYY-MM-DD` |
 | `kind` | không | `point` (mặc định) hoặc `line` (camera theo cả tuyến `street_a`) |
 | `transcription_note` | không | Ghi chú khi chép từ ảnh: sửa chính tả tên đường, mốc, chữ đọc chưa chắc |
+| `status` | không | `operating` (mặc định, đã vận hành) hoặc `planned` (dự kiến; app cảnh báo với độ tin cậy thấp hơn) |
 
 ## Định vị
 

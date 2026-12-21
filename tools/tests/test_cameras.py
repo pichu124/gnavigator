@@ -18,6 +18,16 @@ def test_normalize_strips_prefix_and_case():
     assert normalize_name("Nguye\u0302\u0303n") == normalize_name("Nguyễn")
 
 
+def test_normalize_name_unifies_tone_position():
+    assert normalize_name("Yên Hoà") == normalize_name("Yên Hòa")
+    assert normalize_name("Hoàng Đạo Thuý") == normalize_name("Hoàng Đạo Thúy")
+    assert normalize_name("Nguỵ Như Kon Tum") == normalize_name("Ngụy Như Kon Tum")
+    assert normalize_name("Khoẻ") == normalize_name("Khỏe")
+    # Không đụng tới vần có phụ âm cuối hay "qu".
+    assert normalize_name("Hoàng") == "hoàng"
+    assert normalize_name("Quý") == "quý"
+
+
 def test_single_crossing_is_exact(index):
     loc = locate(index, "Nguyễn Thị Minh Khai", "Phố Huế")
     assert loc.match == "exact"

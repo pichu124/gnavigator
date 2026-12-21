@@ -24,8 +24,9 @@ INPUT_COLUMNS = [
     "site_id", "district", "location", "street_a", "street_b",
     "camera_type", "camera_count", "source", "source_date",
 ]
-# Cột tuỳ chọn: kind = point (mặc định) | line; transcription_note = ghi chú khi chép từ ảnh.
-OPTIONAL_COLUMNS = ["kind", "transcription_note"]
+# Cột tuỳ chọn: kind = point (mặc định) | line; transcription_note = ghi chú khi chép từ ảnh;
+# status = operating (mặc định, đã vận hành) | planned (danh sách dự kiến, chưa xác nhận đã lắp).
+OPTIONAL_COLUMNS = ["kind", "transcription_note", "status"]
 OUTPUT_COLUMNS = INPUT_COLUMNS + OPTIONAL_COLUMNS + ["site_kind", "lat", "lon", "match", "candidates", "note"]
 
 NAME_KEYS = ("name", "name:vi", "official_name", "alt_name", "old_name", "short_name")
@@ -33,9 +34,29 @@ _PREFIXES = ("phố ", "đường ", "pho ", "duong ")
 CLUSTER_RADIUS_M = 150.0
 
 
+_TONE_MARKS = {"\u0300", "\u0301", "\u0303", "\u0309", "\u0323"}
+_OPEN_GLIDE = re.compile(r"(?<!q)(oa|oe|uy)$")
+
+
+def _unify_tone_position(word: str) -> str:
+    """Hoà/Hòa, Thuý/Thúy, Nguỵ/Ngụy: hai kiểu đặt dấu thanh cho cùng một chữ.
+
+    Chỉ khác nhau ở vần mở oa, oe, uy (không có qu đứng trước); quy về kiểu dấu ở nguyên âm cuối.
+    """
+    decomposed = unicodedata.normalize("NFD", word)
+    tones = [ch for ch in decomposed if ch in _TONE_MARKS]
+    if len(tones) != 1:
+        return word
+    base = unicodedata.normalize("NFC", "".join(ch for ch in decomposed if ch not in _TONE_MARKS))
+    if not _OPEN_GLIDE.search(base):
+        return word
+    return unicodedata.normalize("NFC", base + tones[0])
+
+
 def normalize_name(name: str) -> str:
     text = unicodedata.normalize("NFC", name).casefold().strip()
     text = re.sub(r"\s+", " ", text)
+    text = " ".join(_unify_tone_position(word) for word in text.split(" "))
     for prefix in _PREFIXES:
         if text.startswith(prefix):
             text = text[len(prefix):]
