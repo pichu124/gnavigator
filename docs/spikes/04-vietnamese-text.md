@@ -14,13 +14,14 @@ Kết quả:
 - Bộ nhớ app: 5,4 / 763,6 kB.
 - Có cảnh báo: biểu tượng app 70×70 không đúng cỡ mà fr965 yêu cầu.
 
-Sửa sau lần 1:
+## Lần chạy 2 và 3 (2026-12-21, trình giả lập)
 
-- Tên đường dùng `Graphics.fitTextToArea` trong khung rộng 76% màn hình, cao đủ hai dòng, nên tự xuống dòng thay vì bị cắt.
+- **Lần 2:** dùng `Graphics.fitTextToArea` với khung rộng 76% màn hình, cao 2 × `getFontHeight`. Hàm không xuống dòng mà cắt thành "Nguyễn Thị…", tức là chỉ cho một dòng. Không dùng hàm này cho tên đường.
+- **Lần 3 (commit dbcbb0f):** tự ngắt theo từ bằng `getTextWidthInPixels`, tối đa 2 dòng, rộng tối đa 76% màn hình, có dấu "…" khi vẫn không vừa. Kết quả: "Nguyễn Thị" / "Minh Khai", đủ dấu, nằm gọn trong màn tròn. Bộ nhớ 5,9 / 763,6 kB.
 
 ## Còn lại
 
-- [ ] Chạy lại trên trình giả lập sau khi sửa xuống dòng.
+- [x] Chạy lại trên trình giả lập sau khi sửa xuống dòng.
 - [ ] Sửa biểu tượng app đúng cỡ.
 - [ ] Mũi tên dạng đa giác, có khử răng cưa.
 - [ ] Bố cục đầy đủ theo spec: giờ đến, mũi tên, vành tiến độ, biển tốc độ.
