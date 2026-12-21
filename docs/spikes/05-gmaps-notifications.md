@@ -91,3 +91,8 @@ trải đều suốt chuyến, nhưng app chỉ nhận được tất cả trong
 Dịch vụ tiền cảnh loại vị trí và quyền bỏ tối ưu pin không đủ để giữ app chạy. Lần này không mất bản ghi
 (nhận dồn đủ), nhưng app dẫn đường thật cần nhận ngay. Bản 0.1.3 thêm wake lock một phần và bản ghi `tick` mỗi 5 giây
 (kèm `screen_on`) để đo lại; lần ghi sau cần bật thêm các cài đặt chạy nền của ColorOS ở mục cài đặt bên trên.
+Điều kiện lần này: màn hình tắt suốt chuyến; **chưa** bật "Cho phép hoạt động nền", "Tự khởi chạy" và chưa khoá app
+trong đa nhiệm (chỉ có quyền bỏ tối ưu pin). Lần ghi sau bật đủ để biết các cài đặt này có đủ không.
+
+**Ngôn ngữ:** Bình dùng tiếng Anh hay tiếng Việt đều được. Giữ tiếng Anh (ngôn ngữ máy hiện tại); bộ đọc vẫn nên
+nhận cả hai dạng chữ, vì Maps có thể đổi theo ngôn ngữ máy.
