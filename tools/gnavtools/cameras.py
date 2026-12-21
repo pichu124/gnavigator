@@ -237,12 +237,18 @@ def landmark_fragments(location: str, note: str, street_a: str) -> list[str]:
     return frags
 
 
+def _has_words(text: str, part: str) -> bool:
+    """part xuất hiện trong text như cả cụm từ ("ngõ 10" không khớp "ngõ 106")."""
+    return re.search(r"(?<!\w)" + re.escape(part) + r"(?!\w)", text) is not None
+
+
 def locate_landmark(index: StreetIndex, street_a: str, frags: list[str]) -> Located | None:
     """Tìm mốc theo tên điểm OSM; nếu có street_a thì lấy điểm trên đường gần mốc nhất."""
     hits: list[tuple[str, osmload.Point]] = []
     for name, poi in index.pois:
         for f in frags:
-            if name == f or (len(f) >= 6 and f in name) or (len(name) >= max(8, 0.6 * len(f)) and name in f):
+            if name == f or (len(f) >= 6 and _has_words(name, f)) or (
+                    len(name) >= max(8, 0.6 * len(f)) and _has_words(f, name)):
                 hits.append((name, poi))
                 break
     if not hits:

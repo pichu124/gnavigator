@@ -167,3 +167,9 @@ def test_resolve_by_neighbors_leaves_unclear_cases():
     ]
     resolve_by_neighbors(rows)
     assert rows[1][1].match == "ambiguous"
+
+
+def test_landmark_needs_whole_words():
+    from gnavtools.cameras import _has_words
+    assert _has_words("chung cư ngõ 106 lê trọng tấn", "ngõ 10") is False
+    assert _has_words("học viện ngân hàng", "ngân hàng") is True
