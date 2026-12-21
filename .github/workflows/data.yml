@@ -90,6 +90,14 @@ jobs:
             echo "::notice title=cameras $(basename "$f")::${msg}"
           done
 
+      - name: Pick field-check roads
+        run: |
+          set -euo pipefail
+          python -m gnavtools.fieldcheck osm/hanoi.osm.pbf --bbox "$INNER_BBOX" --out osm/fieldcheck.csv | tee osm/fieldcheck.txt
+          msg=$(sed -e 's/%/%25/g' osm/fieldcheck.txt | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=fieldcheck::${msg}"
+          { echo '## Tuyến kiểm tra thực địa'; echo '```'; cat osm/fieldcheck.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v7
         with:
           name: hanoi-osm-coverage
@@ -99,3 +107,4 @@ jobs:
             osm/coverage.json
             osm/timestamp.txt
             osm/cameras/
+            osm/fieldcheck.csv
