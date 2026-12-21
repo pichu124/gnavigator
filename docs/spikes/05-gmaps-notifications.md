@@ -18,7 +18,7 @@ App riêng (`io.github.pichu124.gnavigator.notiflog`, tên "gnav ghi thông báo
 - Nút "Xuất tệp ghi" nén mọi tệp thành `gnav-notiflog-*.zip` trong Tải xuống và mở bảng chia sẻ.
 
 Các loại bản ghi (`type`): `session_start`, `session_end`, `listener_connected`, `listener_disconnected`,
-`posted`, `removed`, `other_app`, `location`, `error`. Mọi bản ghi có `t` (giờ máy, ms) và `elapsed_ms` (đồng hồ đơn điệu).
+`posted`, `removed`, `other_app`, `location`, `tick`, `screen`, `error`. Mọi bản ghi có `t` (giờ máy, ms) và `elapsed_ms` (đồng hồ đơn điệu).
 
 **Riêng tư:** tệp ghi có vị trí GPS thật của chuyến đi. Không đưa tệp gốc vào repo (repo công khai);
 chỉ đưa bản đã bỏ toạ độ hoặc làm tròn vào `tests/fixtures` khi viết bộ đọc.
@@ -60,4 +60,34 @@ quay đầu nếu được. Nếu muốn thử trước ở nhà: bắt đầu d
 
 ## Kết quả
 
-Chưa có tệp ghi.
+### Lần ghi 1 (21/12/2026, thử ngắn ở nhà, bản 0.1.2)
+
+Xe máy, tuyến khoảng 700 m đi thẳng một đường, khoảng 2,5 phút dẫn đường. Google Maps 26.50.01, ngôn ngữ máy
+`en-US`. Tệp gốc không đưa vào repo (có vị trí thật).
+
+**Đọc được.** Gói là `com.google.android.apps.maps` ("G Navigation" chỉ là tên hiển thị trên ROM Trung Quốc).
+66 bản ghi `posted`, cùng `id = 1`, `category = navigation`, `ongoing`. Kênh đổi qua lại giữa `1_foreground_1`
+và `1_2` trong cùng một lần dẫn đường, nên không lọc theo kênh. Không có `RemoteViews` riêng, không có nút bấm.
+
+| Trường | Nội dung | Ví dụ (đã thay tên) |
+|---|---|---|
+| `android.title` | khoảng cách đến bước kế tiếp | `700 m`, rỗng khi sắp tới |
+| `android.text` | đường hoặc điểm đến của bước kế tiếp | `<đường A> toward <ngõ B>`, `<điểm đến> / <đường>, <phường>` |
+| `android.subText` | thời gian còn lại · quãng còn lại · giờ đến | `3 min · 700 m · 4:52 PM ETA` |
+| `android.largeIcon` | ảnh mũi tên 144×144, trắng trên nền trong | đi thẳng; điểm đến trên đường |
+
+- Khoảng cách và quãng đường dùng dấu cách không ngắt (U+00A0) trước "m"; phân tách bằng " · ".
+- Chữ cố định theo ngôn ngữ máy (tiếng Anh ở lần này); tên đường giữ tiếng Việt có dấu.
+- Khoảng cách bước kế tiếp: bước 50 m khi còn xa, bước 10 m dưới 300 m. Cập nhật 1–2 giây một lần khi đang chạy.
+- `android.shortCriticalText` rỗng, `progress = 0`: Live Updates đang tắt, thông báo kiểu cũ.
+- Lúc đầu có thông báo riêng "Starting navigation…" và "Usual traffic on your route" (kênh `1_2`, id khác);
+  cuối chuyến có thông báo hỏi đánh giá, và một thông báo kênh `OtherChannel` chứa email tài khoản.
+  **Bộ đọc phải bỏ qua các thông báo này; fixture phải xoá email.**
+- Chỉ có 2 kiểu mũi tên vì tuyến không có lượt rẽ. Cần chuyến có rẽ trái, rẽ phải, quay đầu, vòng xuyến.
+- `PASSIVE_PROVIDER` nhận được vị trí GPS của Maps: 157 điểm GPS, 6 điểm mạng.
+
+**Vấn đề lớn: ColorOS đóng băng app khi đang ghi.** Theo giờ gốc (`post_time`, `fix_time`), thông báo và vị trí
+trải đều suốt chuyến, nhưng app chỉ nhận được tất cả trong khoảng 1 giây lúc Bình mở lại app (`t` ≈ 450 s).
+Dịch vụ tiền cảnh loại vị trí và quyền bỏ tối ưu pin không đủ để giữ app chạy. Lần này không mất bản ghi
+(nhận dồn đủ), nhưng app dẫn đường thật cần nhận ngay. Bản 0.1.3 thêm wake lock một phần và bản ghi `tick` mỗi 5 giây
+(kèm `screen_on`) để đo lại; lần ghi sau cần bật thêm các cài đặt chạy nền của ColorOS ở mục cài đặt bên trên.
