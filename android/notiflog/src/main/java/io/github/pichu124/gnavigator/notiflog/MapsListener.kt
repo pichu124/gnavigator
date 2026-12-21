@@ -23,14 +23,36 @@ class MapsListener : NotificationListenerService() {
         Recorder.get(this).log(mapOf("type" to "listener_disconnected"))
     }
 
+    // Các (gói, kênh) của app khác đã ghi trong chuyến này; chỉ ghi tên, không ghi nội dung.
+    private val seenOthers = HashSet<String>()
+
+    /** Google Maps, hoặc bất kỳ app nào gắn loại "navigation" cho thông báo (ROM có thể đổi tên app). */
+    private fun isTarget(sbn: StatusBarNotification): Boolean =
+        sbn.packageName == Recorder.MAPS_PACKAGE || sbn.notification.category == Notification.CATEGORY_NAVIGATION
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (sbn.packageName != Recorder.MAPS_PACKAGE) return
         val rec = Recorder.get(this)
-        if (rec.activeFile == null) return
+        if (rec.activeFile == null) {
+            seenOthers.clear()
+            return
+        }
         val n = sbn.notification
+        if (!isTarget(sbn)) {
+            if (seenOthers.add(sbn.packageName + "|" + n.channelId)) {
+                rec.log(linkedMapOf(
+                    "type" to "other_app",
+                    "pkg" to sbn.packageName,
+                    "category" to n.category,
+                    "channel" to n.channelId,
+                    "ongoing" to sbn.isOngoing,
+                ))
+            }
+            return
+        }
         val extras = bundleToMap(n.extras)
         val record = linkedMapOf<String, Any?>(
             "type" to "posted",
+            "pkg" to sbn.packageName,
             "key" to sbn.key,
             "id" to sbn.id,
             "tag" to sbn.tag,
@@ -52,12 +74,12 @@ class MapsListener : NotificationListenerService() {
         )
         val title = extras[Notification.EXTRA_TITLE]
         val text = extras[Notification.EXTRA_TEXT]
-        rec.log(record, summary = listOfNotNull(title, text).joinToString(" · "))
+        rec.log(record, summary = sbn.packageName + ": " + listOfNotNull(title, text).joinToString(" · "))
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
-        if (sbn.packageName != Recorder.MAPS_PACKAGE) return
-        Recorder.get(this).log(mapOf("type" to "removed", "key" to sbn.key, "reason" to reason))
+        if (!isTarget(sbn)) return
+        Recorder.get(this).log(mapOf("type" to "removed", "pkg" to sbn.packageName, "key" to sbn.key, "reason" to reason))
     }
 
     @Suppress("DEPRECATION")

@@ -7,7 +7,9 @@ Issue: #7. Câu hỏi: đọc thông báo Google Maps có đủ tin cậy để 
 
 App riêng (`io.github.pichu124.gnavigator.notiflog`, tên "gnav ghi thông báo"), không dính vào app chính.
 
-- Chỉ đọc thông báo của `com.google.android.apps.maps`; thông báo của app khác bị bỏ qua.
+- Ghi đầy đủ thông báo của `com.google.android.apps.maps` và của mọi app gắn loại `navigation`
+  (trên máy của Bình, ROM hiện app dẫn đường với tên "G Navigation"). Với app khác chỉ ghi tên gói và kênh
+  (bản ghi `other_app`, mỗi cặp gói–kênh một lần), không ghi nội dung.
 - Ghi nguyên dạng mỗi lần thông báo hiện hoặc đổi: mọi khoá trong `extras`, cờ (`flags`, gồm cờ Live Updates
   của Android 16), kênh, ảnh mũi tên rẽ lưu PNG theo mã băm trong `icons/`.
 - Trong lúc ghi chuyến, chạy dịch vụ tiền cảnh và nhận vị trí qua `PASSIVE_PROVIDER`: chỉ là vị trí
@@ -16,7 +18,7 @@ App riêng (`io.github.pichu124.gnavigator.notiflog`, tên "gnav ghi thông báo
 - Nút "Xuất tệp ghi" nén mọi tệp thành `gnav-notiflog-*.zip` trong Tải xuống và mở bảng chia sẻ.
 
 Các loại bản ghi (`type`): `session_start`, `session_end`, `listener_connected`, `listener_disconnected`,
-`posted`, `removed`, `location`, `error`. Mọi bản ghi có `t` (giờ máy, ms) và `elapsed_ms` (đồng hồ đơn điệu).
+`posted`, `removed`, `other_app`, `location`, `error`. Mọi bản ghi có `t` (giờ máy, ms) và `elapsed_ms` (đồng hồ đơn điệu).
 
 **Riêng tư:** tệp ghi có vị trí GPS thật của chuyến đi. Không đưa tệp gốc vào repo (repo công khai);
 chỉ đưa bản đã bỏ toạ độ hoặc làm tròn vào `tests/fixtures` khi viết bộ đọc.
@@ -48,6 +50,13 @@ trước rồi mới gỡ app, vì gỡ app là mất tệp ghi.
 Cần ít nhất 2 chuyến: một ô tô, một xe máy, mỗi chuyến nên có từ 10 lượt rẽ, có vòng xuyến và đoạn
 quay đầu nếu được. Nếu muốn thử trước ở nhà: bắt đầu dẫn đường khi đang đứng yên cũng ghi được thông báo
 đầu tiên, đủ để kiểm tra app chạy.
+
+## Ghi nhận trên máy của Bình
+
+- OnePlus Ace 3, ColorOS 16.0.5 (Android 16), bản ROM Trung Quốc.
+- App dẫn đường hiện tên "G Navigation"; kênh thông báo: "App announcements", "Navigation status" (im lặng),
+  "G Navigation news". "Show Live Updates on Live Alerts" đang tắt (mặc định).
+- Bản 0.1.0: thanh tiêu đề che nút 1 trên Android 16 (app vẽ tràn màn hình); sửa ở 0.1.1.
 
 ## Kết quả
 
