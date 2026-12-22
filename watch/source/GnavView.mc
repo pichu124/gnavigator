@@ -242,10 +242,10 @@ class GnavView extends WatchUi.View {
     // Bỏ dấu "/" treo ở đầu hoặc cuối dòng (tên đường kiểu "Vành đai 2 / Đường Láng" ngắt đúng chỗ "/").
     function trimSlash(line as String) as String {
         var s = line;
-        while (s.length() >= 2 && s.substring(s.length() - 2, s.length()).equals(" /")) {
+        while (s.length() >= 2 && (s.substring(s.length() - 2, s.length()) as String).equals(" /")) {
             s = s.substring(0, s.length() - 2) as String;
         }
-        while (s.length() >= 2 && s.substring(0, 2).equals("/ ")) {
+        while (s.length() >= 2 && (s.substring(0, 2) as String).equals("/ ")) {
             s = s.substring(2, s.length()) as String;
         }
         return s;
