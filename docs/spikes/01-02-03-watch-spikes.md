@@ -59,4 +59,9 @@ Biểu tượng app phải là 65×65 (SDK cảnh báo khi dùng 70×70).
   Trên trình giả lập chỉ một ô vuông bản đồ quanh hồ có nền, phần còn lại trắng; có thể do dữ liệu bản đồ của
   trình giả lập; cần xem trên đồng hồ thật có bản đồ Việt Nam. Chữ vẽ đè lên bản đồ đọc được; dòng dưới cùng quá rộng
   so với màn tròn (chỉ là chữ thử).
-- **Trang 3 (màn hình, rung):** chưa có ảnh.
+  Chờ thêm thì nền bản đồ phủ kín màn, có ghim "Xe" chạy dọc tuyến (76 nhịp, khoảng 4 phút, bộ nhớ 48 kB ổn định).
+  **Không ổn định:** từng mảng nền bản đồ lúc hiện lúc mất. Có thể do mỗi 3 giây app đặt lại toàn bộ 21 ghim rồi vẽ lại,
+  bản đồ phải nạp lại ô nền. Trên đồng hồ thật cần xem: có nhấp nháy không; thử đổi nhịp thưa hơn, chỉ cập nhật ghim xe,
+  hoặc dùng `MapTrackView`. Đây là một lý do để giữ bản đồ là trang phụ, màn dẫn đường tự vẽ là màn chính.
+- **Trang 3 (màn hình, rung):** chạy ổn: Start đổi kiểu rung, Menu đổi chu kỳ đánh thức, số lần đánh thức tăng đều,
+  không báo lỗi. Rung và độ sáng thật phải thử trên đồng hồ.
