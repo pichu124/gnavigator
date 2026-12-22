@@ -54,6 +54,7 @@ Cách chạy: `code watch`, rồi Ctrl+F5. Cần xem và chụp màn hình:
 - Còn chỉnh: dòng giờ đến (`FONT_SMALL`) hơi rộng so với chỗ hẹp gần đỉnh màn tròn, chữ số đầu sát mép → đổi sang
   `FONT_TINY`; tên có " / " bị ngắt thành "Vành đai 2 /" → bỏ dấu "/" treo ở đầu hoặc cuối dòng.
 - Kết luận trên trình giả lập: bố cục đạt. Còn xem trên đồng hồ thật, ngoài trời.
+- Lần chạy 6: hai chỉnh sửa trên đã đúng (dòng giờ đến gọn trong màn; "Vành đai 2" / "Đường Láng" không còn dấu "/" treo).
 
 ## Còn lại
 
