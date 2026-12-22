@@ -44,7 +44,8 @@ object NavNotification {
     private val HOURS = Regex("""(\d+)\s*(?:hrs|hr|h|giờ)(?!\p{L})""", RegexOption.IGNORE_CASE)
     private val MINUTES = Regex("""(\d+)\s*(?:mins|min|phút)(?!\p{L})""", RegexOption.IGNORE_CASE)
     private val CLOCK = Regex("""(\d{1,2}):(\d{2})\s*(AM|PM|SA|CH)?""", RegexOption.IGNORE_CASE)
-    private val TOWARD = Regex("""\s+(?:toward|towards|hướng về|về phía)\s+""", RegexOption.IGNORE_CASE)
+    private val TOWARD = Regex("""(?:^|\s+)(?:toward|towards|hướng về|về phía)\s+""", RegexOption.IGNORE_CASE)
+    private val REROUTING = Regex("""^(?:rerouting|đang định tuyến lại|đang tìm lại đường)""", RegexOption.IGNORE_CASE)
 
     /**
      * Trả về bản cập nhật dẫn đường, hoặc null nếu không phải thông báo dẫn đường đang chạy
@@ -81,6 +82,10 @@ object NavNotification {
             etaMinuteOfDay = eta,
         )
     }
+
+    /** Maps đang tìm lại đường (dòng chữ "Rerouting...", tiêu đề và dòng phụ rỗng). */
+    fun isRerouting(n: NotificationFields): Boolean =
+        n.pkg == MAPS_PACKAGE && n.ongoing && n.text?.let { REROUTING.containsMatchIn(clean(it)) } == true
 
     /** Đổi dấu cách đặc biệt thành dấu cách thường, gộp dấu cách thừa. */
     fun clean(s: String): String =

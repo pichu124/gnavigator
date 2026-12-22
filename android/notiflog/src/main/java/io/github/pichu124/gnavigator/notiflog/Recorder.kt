@@ -34,6 +34,7 @@ class Recorder private constructor(private val ctx: Context) {
         log(linkedMapOf(
             "type" to "session_start",
             "format" to FORMAT_VERSION,
+            "app_version" to appVersion(),
             "device" to "${Build.MANUFACTURER} ${Build.MODEL}",
             "android" to Build.VERSION.RELEASE,
             "sdk" to Build.VERSION.SDK_INT,
@@ -88,6 +89,12 @@ class Recorder private constructor(private val ctx: Context) {
     /** Chờ các lần ghi đang xếp hàng xong (trước khi xuất tệp). */
     fun flush() {
         io.submit {}.get(10, TimeUnit.SECONDS)
+    }
+
+    private fun appVersion(): String? = try {
+        ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
+    } catch (e: Exception) {
+        null
     }
 
     private fun mapsVersion(): String? = try {

@@ -66,4 +66,25 @@ class NavNotificationTest {
         assertEquals(3900, u.remainingS)
         assertEquals(25000, u.remainingM)
     }
+
+    @Test fun towardWithoutRoad() {
+        val u = NavNotification.parse(nav("0${nb}m", "toward P. Phố Thử", "10 min · 4.6${nb}km · 7:36 AM ETA"))!!
+        assertEquals("", u.road)
+        assertEquals("P. Phố Thử", u.toward)
+        assertEquals(4600, u.remainingM)
+    }
+
+    @Test fun rerouting() {
+        val n = nav("", "Rerouting...", "")
+        assertNull(NavNotification.parse(n))
+        assertEquals(true, NavNotification.isRerouting(n))
+        assertEquals(false, NavNotification.isRerouting(nav("700${nb}m", "Đường Thử", "3 min · 700${nb}m · 4:52 PM ETA")))
+    }
+
+    @Test fun maneuverFromIcon() {
+        assertEquals(Maneuver.RIGHT, Maneuver.fromIconHash("b4c26271a8972dbf"))
+        assertEquals(Maneuver.LEFT, Maneuver.fromIconHash("d8706296ba78780d"))
+        assertEquals(Maneuver.UNKNOWN, Maneuver.fromIconHash("0000000000000000"))
+        assertEquals(Maneuver.UNKNOWN, Maneuver.fromIconHash(null))
+    }
 }

@@ -94,9 +94,41 @@ Dịch vụ tiền cảnh loại vị trí và quyền bỏ tối ưu pin không
 Điều kiện lần này: màn hình tắt suốt chuyến; **chưa** bật "Cho phép hoạt động nền", "Tự khởi chạy" và chưa khoá app
 trong đa nhiệm (chỉ có quyền bỏ tối ưu pin). Lần ghi sau bật đủ để biết các cài đặt này có đủ không.
 
+### Lần ghi 2 (22/12/2026, đi làm buổi sáng, khoảng 16 phút)
+
+Bản app 0.1.2 (không có bản ghi `tick`), nhưng đã bật **Allow background activity** (ColorOS 16 gộp các công tắc chạy nền
+thành 3 lựa chọn; mặc định là Smart mode) và khoá app trong đa nhiệm.
+
+- **Không còn bị đóng băng.** Thông báo đến app chậm hơn `post_time` tối đa 1,1 s (trung vị 0,1 s); vị trí chậm tối đa 4,2 s.
+  900 điểm vị trí trong 16 phút. Như vậy nguyên nhân lần 1 là chế độ Smart mode, không phải giới hạn của Android.
+- 295 thông báo của Maps; 288 bản cập nhật dẫn đường, bộ đọc đọc được cả 288 (kiểm bằng bản chép Python của cùng quy tắc).
+  Bỏ qua đúng: 3 "Starting navigation…" (Bình bắt đầu dẫn đường 3 lần), 1 báo kẹt xe, 1 hỏi đánh giá, 1 thông báo tài khoản.
+- 1 lần **"Rerouting..."**: dòng chữ là "Rerouting...", tiêu đề và dòng phụ rỗng.
+- Dòng đường có thể bắt đầu bằng "toward" mà không có tên đường trước. Tên đường dùng viết tắt: "P." (phố), "Đ." (đường),
+  "Ng." (ngõ). Có dạng "<đường> / <tên khác>" khi đường có hai tên (ví dụ tên đường và tên vành đai).
+- Khoảng cách dùng "km" với dấu chấm thập phân ("2.9 km") khi còn xa.
+- Đoạn đường thẳng dài, thông báo có thể không đổi tới 69 s (khoảng cách tính theo 0,1 km); trung vị 1 s.
+  Đồng hồ nên tự trừ khoảng cách theo GPS giữa hai lần cập nhật.
+
+**Ảnh mũi tên:** cùng kiểu thì cùng ảnh (cùng mã băm) ở cả hai chuyến. Bảng tạm trong `Maneuver.kt`:
+
+| Ảnh | Kiểu | Số bản cập nhật ở lần 2 |
+|---|---|---:|
+| mũi tên thẳng, đuôi gạch | bắt đầu đi theo đường | 9 |
+| rẽ phải | `RIGHT` | 62 |
+| rẽ trái | `LEFT` | 19 |
+| quay đầu (vòng bên trái) | `U_TURN` | 35 |
+| vòng xuyến, ra bên phải | `ROUNDABOUT` | 15 |
+| nhập vào đường chính từ bên trái | `MERGE` | 8 |
+| hai nhánh nhập làm một | `CONTINUE` | 83 |
+| ghim điểm đến bên đường | `DESTINATION` | 57 |
+
+Bảng được lập từ chính chuyến này nên chưa đo được độ đúng trên chuyến mới; cần thêm chuyến (nhất là ô tô, rẽ nhánh,
+lối ra cao tốc) để kiểm. App thật nên phân loại theo hình dạng ảnh, vì đổi phiên bản Maps có thể đổi ảnh.
+
 **Bộ đọc:** `android/app/.../gmaps/NavNotification.kt` (có kiểm thử), viết theo lần ghi 1: lọc thông báo dẫn đường đang chạy,
 tách khoảng cách bước kế tiếp, đường/hướng, thời gian và quãng còn lại, giờ đến. Dạng chữ tiếng Việt mới là đoán.
-Chưa có phân loại ảnh mũi tên (cần chuyến có rẽ).
+Nhận kiểu mũi tên bằng bảng mã ảnh (`Maneuver.kt`); nhận trạng thái tìm lại đường (`isRerouting`).
 
 **Ngôn ngữ:** Bình dùng tiếng Anh hay tiếng Việt đều được. Giữ tiếng Anh (ngôn ngữ máy hiện tại); bộ đọc vẫn nên
 nhận cả hai dạng chữ, vì Maps có thể đổi theo ngôn ngữ máy.

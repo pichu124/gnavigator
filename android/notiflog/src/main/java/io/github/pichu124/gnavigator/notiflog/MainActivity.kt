@@ -46,7 +46,7 @@ class MainActivity : Activity() {
             setPadding(pad, pad * 2, pad, pad)
         }
         col.addView(TextView(this).apply {
-            text = getString(R.string.app_name)
+            text = getString(R.string.app_name) + " " + packageManager.getPackageInfo(packageName, 0).versionName
             textSize = 22f
             setPadding(0, 0, 0, pad)
         })
