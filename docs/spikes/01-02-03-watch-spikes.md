@@ -63,5 +63,17 @@ Biểu tượng app phải là 65×65 (SDK cảnh báo khi dùng 70×70).
   **Không ổn định:** từng mảng nền bản đồ lúc hiện lúc mất. Có thể do mỗi 3 giây app đặt lại toàn bộ 21 ghim rồi vẽ lại,
   bản đồ phải nạp lại ô nền. Trên đồng hồ thật cần xem: có nhấp nháy không; thử đổi nhịp thưa hơn, chỉ cập nhật ghim xe,
   hoặc dùng `MapTrackView`. Đây là một lý do để giữ bản đồ là trang phụ, màn dẫn đường tự vẽ là màn chính.
+  Đã thêm: nút Start trên trang 2 đổi chế độ cập nhật 3 s / 10 s / dừng, để xem nhấp nháy có do việc đặt lại ghim.
 - **Trang 3 (màn hình, rung):** chạy ổn: Start đổi kiểu rung, Menu đổi chu kỳ đánh thức, số lần đánh thức tăng đều,
   không báo lỗi. Rung và độ sáng thật phải thử trên đồng hồ.
+
+## Thử dẫn đường thật (khi có cáp)
+
+App điện thoại `gnavigator` 0.1.0 đã nối thông: đọc thông báo Google Maps, đổi ảnh mũi tên thành kiểu bước, gửi
+thông điệp `g` sang app `gnavigator` trên đồng hồ (protocol/messages.md). Đồng hồ bỏ dữ liệu mẫu khi nhận thông điệp
+đầu tiên. Đây cũng là phép thử thật cho bài thử 1 (độ trễ, mất thông điệp khi tắt màn hình điện thoại).
+
+1. Cài app `gnavigator` lên đồng hồ (cáp, hoặc bản .prg từ VS Code).
+2. Cài gnavigator.apk (bản `dev`), bấm nút 1 cho phép đọc thông báo, nút 2 tìm đồng hồ, nút 3 gửi thử:
+   đồng hồ phải chuyển sang "Thử kết nối".
+3. Mở Google Maps, bắt đầu dẫn đường; xem đồng hồ có đổi bước kịp lúc không; tắt màn hình điện thoại một lúc.

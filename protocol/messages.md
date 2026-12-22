@@ -30,3 +30,16 @@ Chưa có phía điện thoại; đồng hồ đã đọc được (màn mẫu d
 | `c` | số | độ tin cậy: `0` không rõ, `1` mặc định theo loại đường, `2` OSM hoặc Bình xác nhận |
 | `o` | đúng/sai | đang vượt |
 | `cam` | số | mét tới camera phía trước; `-1` = không có |
+
+## `c` lệnh (điện thoại → đồng hồ)
+
+| Khoá | Kiểu | Ý nghĩa |
+|---|---|---|
+| `x` | chữ | `end`: Google Maps đã tắt dẫn đường; đồng hồ hiện "Hết dẫn đường" cho tới thông điệp `g` kế tiếp |
+
+## Cách gửi
+
+Phía điện thoại (`link/Relay.kt`): bỏ thông điệp giống hệt cái vừa gửi trong 10 giây (quá 10 giây gửi lại để
+đồng hồ biết điện thoại còn sống); mỗi lúc chỉ một thông điệp đang gửi, trong lúc chờ chỉ giữ cái mới nhất.
+Phía đồng hồ: thông điệp đầu tiên chuyển màn từ dữ liệu mẫu sang dữ liệu thật; quá 15 giây không nhận gì thì dòng
+trên cùng hiện "Mất tín hiệu".
