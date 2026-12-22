@@ -96,7 +96,7 @@ trong đa nhiệm (chỉ có quyền bỏ tối ưu pin). Lần ghi sau bật đ
 
 ### Lần ghi 2 (22/12/2026, đi làm buổi sáng, khoảng 16 phút)
 
-Bản app 0.1.2 (không có bản ghi `tick`), nhưng đã bật **Allow background activity** (ColorOS 16 gộp các công tắc chạy nền
+**Màn hình tắt suốt chuyến.** Bản app nhiều khả năng vẫn là 0.1.2 (Bình đã tải 0.1.3 nhưng tệp không có bản ghi `tick`; từ 0.1.4 tệp ghi số phiên bản). Đã bật **Allow background activity** (ColorOS 16 gộp các công tắc chạy nền
 thành 3 lựa chọn; mặc định là Smart mode) và khoá app trong đa nhiệm.
 
 - **Không còn bị đóng băng.** Thông báo đến app chậm hơn `post_time` tối đa 1,1 s (trung vị 0,1 s); vị trí chậm tối đa 4,2 s.
