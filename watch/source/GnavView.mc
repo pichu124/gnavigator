@@ -5,8 +5,8 @@ import Toybox.WatchUi;
 
 // Màn dẫn đường mẫu (bài thử 4), bố cục theo docs/plan.md, mục "Màn dẫn đường":
 // từ trên xuống: giờ đến và quãng còn lại; mũi tên; khoảng cách tới lượt rẽ; tên đường tối đa hai dòng.
-// Vành ngoài là tiến độ tới lượt rẽ. Biển tốc độ góc dưới trái (đỏ khi vượt, xám khi chưa xác nhận),
-// camera góc dưới phải.
+// Vành ngoài là tiến độ tới lượt rẽ. Biển tốc độ ở giữa mép trái (đỏ khi vượt, xám khi chưa xác nhận),
+// camera ở giữa mép phải; spec đặt ở góc dưới nhưng ở đó tên đường 2 dòng bị đè (lần chạy 4).
 //
 // Chế độ mẫu: mỗi giây trừ 12 m (khoảng 43 km/h). Nút lên/xuống: bước trước/sau. Nút Start: tạm dừng.
 class GnavView extends WatchUi.View {
@@ -99,15 +99,15 @@ class GnavView extends WatchUi.View {
             top = top + " · " + remain[0] + " " + remain[1];
         }
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.12).toNumber(), Graphics.FONT_SMALL, top,
+        dc.drawText(cx, (h * 0.11).toNumber(), Graphics.FONT_SMALL, top,
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         // Mũi tên
-        Arrows.draw(dc, _state.maneuver, cx, (h * 0.31).toNumber(), 1.1 * w / 454.0);
+        Arrows.draw(dc, _state.maneuver, cx, (h * 0.28).toNumber(), 1.0 * w / 454.0);
 
         // Khoảng cách tới lượt rẽ: số lớn + đơn vị nhỏ
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        var distY = (h * 0.51).toNumber();
+        var distY = (h * 0.50).toNumber();
         if (_state.stepM < 0) {
             dc.drawText(cx, distY, Graphics.FONT_LARGE, "Đang tới",
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -128,16 +128,16 @@ class GnavView extends WatchUi.View {
         // Tên đường, tối đa hai dòng
         var font = Graphics.FONT_MEDIUM;
         var lineH = dc.getFontHeight(font);
-        var lines = wrapWords(dc, _state.road, font, (w * 0.76).toNumber(), 2);
-        var y = (h * 0.64).toNumber() + lineH / 2;
+        var lines = wrapWords(dc, _state.road, font, (w * 0.70).toNumber(), 2);
+        var y = (h * 0.61).toNumber() + lineH / 2;
         for (var i = 0; i < lines.size(); i++) {
             dc.drawText(cx, y + i * lineH, font, lines[i],
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
-        drawSpeedSign(dc, (w * 0.31).toNumber(), (h * 0.87).toNumber(), (26 * w / 454.0).toNumber());
+        drawSpeedSign(dc, (w * 0.11).toNumber(), (h * 0.50).toNumber(), (30 * w / 454.0).toNumber());
         if (_state.cameraM >= 0) {
-            drawCamera(dc, (w * 0.69).toNumber(), (h * 0.87).toNumber(), w / 454.0);
+            drawCamera(dc, (w * 0.89).toNumber(), (h * 0.48).toNumber(), w / 454.0);
         }
 
         if (_paused) {
@@ -176,7 +176,8 @@ class GnavView extends WatchUi.View {
         dc.setColor(_state.over ? Graphics.COLOR_RED : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(x, y, r - (r / 5) - 1);
         dc.setColor(_state.over ? Graphics.COLOR_WHITE : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y, Graphics.FONT_SMALL, _state.limit.toString(),
+        var signFont = (_state.limit >= 100) ? Graphics.FONT_XTINY : Graphics.FONT_TINY;
+        dc.drawText(x, y, signFont, _state.limit.toString(),
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 

@@ -38,6 +38,15 @@ Cách chạy: `code watch`, rồi Ctrl+F5. Cần xem và chụp màn hình:
 3. Các phần có chồng lên nhau không, nhất là tên đường 2 dòng với biển tốc độ và camera.
 4. Ký tự "·" giữa giờ đến và quãng còn lại có hiện đúng không.
 
+### Lần chạy 4 (22/12/2026, trình giả lập)
+
+- **Biên dịch và chạy được ngay lần đầu.** Bộ nhớ 18,6 / 763,6 kB.
+- Đúng: mũi tên rẽ phải, vành tiến độ, "07:40 · 4,2 km" (dấu "·" hiện đúng), tên đường 2 dòng đủ dấu.
+- Lỗi bố cục: số khoảng cách (`FONT_NUMBER_MEDIUM`, chữ số cao khoảng 80 px) đè chân mũi tên; biển tốc độ ở góc dưới trái
+  đè dòng 2 của tên đường; chữ "50" (`FONT_SMALL`) to hơn biển.
+- Sửa: mũi tên lên cao và nhỏ lại một chút; biển tốc độ chuyển ra giữa mép trái, camera ra giữa mép phải; chữ trong biển
+  dùng `FONT_TINY`; tên đường rộng tối đa 70% màn hình.
+
 ## Còn lại
 
 - [x] Chạy lại trên trình giả lập sau khi sửa xuống dòng.
