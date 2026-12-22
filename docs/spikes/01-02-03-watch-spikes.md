@@ -46,4 +46,17 @@ Code này chưa được dựng lần nào (máy cloud không có SDK Garmin). N
 
 ## Kết quả
 
-Chưa chạy.
+### Trình giả lập fr965 (22/12/2026)
+
+Lần dựng đầu lỗi vì đặt tên biến là `me` (từ khoá của Monkey C); sửa cùng vài chỗ dễ lỗi khác, lần hai chạy được.
+Biểu tượng app phải là 65×65 (SDK cảnh báo khi dùng 70×70).
+
+- **Trang 1 (liên kết):** hiện đúng, chữ Việt đủ dấu; trên trình giả lập không có điện thoại nên mọi bộ đếm bằng 0.
+  Cần chạy với đồng hồ thật và app `gnav thử liên kết`.
+- **Trang 2 (MapView):** bản đồ Garmin hiện được quanh Hồ Gươm (tên phố tiếng Việt), đường tuyến 200 điểm màu xanh
+  và 20 ghim C1–C20 vẽ đúng chỗ. Bộ nhớ app khoảng 50 / 763 kB (màn dẫn đường tự vẽ: 18,6 kB).
+  Thời gian xử lý mỗi nhịp đo được 0 ms (chỉ đo phần đặt lại ghim, không đo thời gian vẽ bản đồ).
+  Trên trình giả lập chỉ một ô vuông bản đồ quanh hồ có nền, phần còn lại trắng; có thể do dữ liệu bản đồ của
+  trình giả lập; cần xem trên đồng hồ thật có bản đồ Việt Nam. Chữ vẽ đè lên bản đồ đọc được; dòng dưới cùng quá rộng
+  so với màn tròn (chỉ là chữ thử).
+- **Trang 3 (màn hình, rung):** chưa có ảnh.
