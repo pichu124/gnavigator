@@ -6,3 +6,8 @@ __pycache__/
 *.der
 *.pem
 .env
+
+# Kết quả dựng Connect IQ trong VS Code (watch/bin, watch-spikes/bin)
+bin/
+*.prg
+*.iq
