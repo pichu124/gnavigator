@@ -57,6 +57,8 @@ class PageDelegate extends WatchUi.BehaviorDelegate {
             (v as WakeView).playNextVibe();
         } else if (v instanceof LinkView) {
             (v as LinkView).reset();
+        } else if (v instanceof MapSpikeView) {
+            (v as MapSpikeView).cycleMode();
         }
         return true;
     }

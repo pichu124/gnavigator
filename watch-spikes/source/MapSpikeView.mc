@@ -7,7 +7,9 @@ import Toybox.Timer;
 import Toybox.WatchUi;
 
 // Bài thử 2: bản đồ quanh Hồ Gươm, đường tuyến 200 điểm, 20 điểm đánh dấu, một điểm "xe"
-// chạy dọc tuyến 3 giây một lần, chữ vẽ đè lên trên. Góc trên ghi bộ nhớ đang dùng.
+// chạy dọc tuyến, chữ vẽ đè lên trên. Góc trên ghi bộ nhớ đang dùng.
+// Nút Start đổi chế độ cập nhật (để tìm nguyên nhân nền bản đồ nhấp nháy, lần chạy 22/12):
+// 3 giây / 10 giây / dừng (không đặt lại ghim, không vẽ lại).
 class MapSpikeView extends WatchUi.MapView {
     const N = 200;
     private var _route as Array<Position.Location> = [];
@@ -17,6 +19,8 @@ class MapSpikeView extends WatchUi.MapView {
     private var _ticks as Number = 0;
     private var _lastTickMs as Number = 0;
     private var _worstTickMs as Number = 0;
+    const MODES = [3000, 10000, 0];
+    private var _mode as Number = 0;
 
     function initialize() {
         MapView.initialize();
@@ -48,7 +52,26 @@ class MapSpikeView extends WatchUi.MapView {
     }
 
     function onShow() as Void {
-        _timer.start(method(:tick), 3000, true);
+        startTimer();
+    }
+
+    function cycleMode() as Void {
+        _mode = (_mode + 1) % MODES.size();
+        startTimer();
+        WatchUi.requestUpdate();
+    }
+
+    private function startTimer() as Void {
+        _timer.stop();
+        var p = MODES[_mode] as Number;
+        if (p > 0) {
+            _timer.start(method(:tick), p, true);
+        }
+    }
+
+    private function modeLabel() as String {
+        var p = MODES[_mode] as Number;
+        return (p == 0) ? "dừng" : (p / 1000).toString() + " s";
     }
 
     function onHide() as Void {
@@ -75,10 +98,10 @@ class MapSpikeView extends WatchUi.MapView {
         dc.drawText(cx, 30, Graphics.FONT_XTINY,
             "2/3 Bản đồ  " + (stats.usedMemory / 1024) + "/" + (stats.totalMemory / 1024) + " kB",
             Graphics.TEXT_JUSTIFY_CENTER);
-        dc.drawText(cx, dc.getHeight() - 110, Graphics.FONT_MEDIUM, "250 m  Hàng Bài",
+        dc.drawText(cx, dc.getHeight() - 110, Graphics.FONT_SMALL, "250 m  Hàng Bài",
             Graphics.TEXT_JUSTIFY_CENTER);
         dc.drawText(cx, dc.getHeight() - 60, Graphics.FONT_XTINY,
-            "nhịp " + _ticks + "  " + _lastTickMs + "/" + _worstTickMs + " ms",
+            "Start: " + modeLabel() + "  nhịp " + _ticks,
             Graphics.TEXT_JUSTIFY_CENTER);
     }
 

@@ -1,5 +1,7 @@
+import Toybox.Communications;
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
@@ -8,23 +10,60 @@ import Toybox.WatchUi;
 // Vành ngoài là tiến độ tới lượt rẽ. Biển tốc độ ở giữa mép trái (đỏ khi vượt, xám khi chưa xác nhận),
 // camera ở giữa mép phải; spec đặt ở góc dưới nhưng ở đó tên đường 2 dòng bị đè (lần chạy 4).
 //
+// Chế độ thật: khi nhận thông điệp đầu tiên từ điện thoại (app gnavigator), bỏ dữ liệu mẫu và chỉ
+// hiện theo điện thoại. Quá STALE_MS không nhận gì thì dòng trên cùng báo mất tín hiệu.
+//
 // Chế độ mẫu: mỗi giây trừ 12 m (khoảng 43 km/h). Nút lên/xuống: bước trước/sau. Nút Start: tạm dừng.
 class GnavView extends WatchUi.View {
     const ACCENT = 0x00A3FF;
     const RING_BG = 0x262626;
     const STEP_PER_TICK_M = 12;
+    const STALE_MS = 15000;
 
     private var _state as NavState;
     private var _steps as Array<Dictionary>;
     private var _index as Number = 0;
     private var _timer as Timer.Timer?;
     private var _paused as Boolean = false;
+    private var _live as Boolean = false;     // đã nhận thông điệp thật từ điện thoại
+    private var _ended as Boolean = false;    // Google Maps đã tắt dẫn đường
+    private var _lastRxMs as Number = 0;
 
     function initialize() {
         View.initialize();
         _state = new NavState();
         _steps = DemoData.steps();
         load(0);
+        if (Communications has :registerForPhoneAppMessages) {
+            Communications.registerForPhoneAppMessages(method(:onPhone));
+        }
+    }
+
+    function onPhone(msg as Communications.PhoneAppMessage) as Void {
+        var data = msg.data;
+        if (!(data instanceof Dictionary)) {
+            return;
+        }
+        var k = data.get("k");
+        if (!(k instanceof String)) {
+            return;
+        }
+        if (!_live) {
+            _live = true;
+            _paused = false;
+            _state = new NavState();
+        }
+        _lastRxMs = System.getTimer();
+        if (k.equals("c")) {
+            var x = data.get("x");
+            if (x instanceof String && x.equals("end")) {
+                _ended = true;
+            }
+        } else if (k.equals("g") || k.equals("s")) {
+            _ended = false;
+            _state.apply(data);
+        }
+        WatchUi.requestUpdate();
     }
 
     function onShow() as Void {
@@ -50,10 +89,16 @@ class GnavView extends WatchUi.View {
     }
 
     function next() as Void {
+        if (_live) {
+            return;
+        }
         load(_index + 1);
     }
 
     function previous() as Void {
+        if (_live) {
+            return;
+        }
         load(_index - 1);
     }
 
@@ -63,6 +108,10 @@ class GnavView extends WatchUi.View {
     }
 
     function onTick() as Void {
+        if (_live) {
+            WatchUi.requestUpdate(); // để dòng "mất tín hiệu" cập nhật số giây
+            return;
+        }
         if (_paused) {
             return;
         }
@@ -99,6 +148,13 @@ class GnavView extends WatchUi.View {
             top = top + " · " + remain[0] + " " + remain[1];
         }
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        if (_live) {
+            var silentMs = System.getTimer() - _lastRxMs;
+            if (silentMs > STALE_MS) {
+                top = "Mất tín hiệu " + (silentMs / 1000).toString() + " s";
+                dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
+            }
+        }
         dc.drawText(cx, (h * 0.115).toNumber(), Graphics.FONT_TINY, top,
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
@@ -108,7 +164,10 @@ class GnavView extends WatchUi.View {
         // Khoảng cách tới lượt rẽ: số lớn + đơn vị nhỏ
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         var distY = (h * 0.50).toNumber();
-        if (_state.stepM < 0) {
+        if (_ended) {
+            dc.drawText(cx, distY, Graphics.FONT_MEDIUM, "Hết dẫn đường",
+                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        } else if (_state.stepM < 0) {
             dc.drawText(cx, distY, Graphics.FONT_LARGE, "Đang tới",
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         } else {
@@ -140,9 +199,9 @@ class GnavView extends WatchUi.View {
             drawCamera(dc, (w * 0.89).toNumber(), (h * 0.48).toNumber(), w / 454.0);
         }
 
-        if (_paused) {
+        if (!_live) {
             dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, (h * 0.95).toNumber(), Graphics.FONT_XTINY, "tạm dừng",
+            dc.drawText(cx, (h * 0.95).toNumber(), Graphics.FONT_XTINY, (_paused ? "mẫu · tạm dừng" : "mẫu"),
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
     }

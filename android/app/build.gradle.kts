@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.pichu124.gnavigator"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.0.1"
+        versionCode = 2
+        versionName = "0.1.0"
     }
 
     compileOptions {
@@ -26,5 +26,6 @@ kotlin {
 }
 
 dependencies {
+    implementation("com.garmin.connectiq:ciq-companion-app-sdk:2.4.0@aar")
     testImplementation("junit:junit:4.13.2")
 }
