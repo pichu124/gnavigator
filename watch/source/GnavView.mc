@@ -99,7 +99,7 @@ class GnavView extends WatchUi.View {
             top = top + " · " + remain[0] + " " + remain[1];
         }
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.11).toNumber(), Graphics.FONT_SMALL, top,
+        dc.drawText(cx, (h * 0.115).toNumber(), Graphics.FONT_TINY, top,
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         // Mũi tên
@@ -226,12 +226,28 @@ class GnavView extends WatchUi.View {
             }
         }
         if (lines.size() == maxLines - 1 && dc.getTextWidthInPixels(current, font) > maxW) {
+            current = trimSlash(current);
             while (current.length() > 1 && dc.getTextWidthInPixels(current + "…", font) > maxW) {
                 current = current.substring(0, current.length() - 1) as String;
             }
-            current = current + "…";
+            current = trimSlash(current) + "…";
         }
         lines.add(current);
+        for (var j = 0; j < lines.size(); j++) {
+            lines[j] = trimSlash(lines[j]);
+        }
         return lines;
+    }
+
+    // Bỏ dấu "/" treo ở đầu hoặc cuối dòng (tên đường kiểu "Vành đai 2 / Đường Láng" ngắt đúng chỗ "/").
+    function trimSlash(line as String) as String {
+        var s = line;
+        while (s.length() >= 2 && s.substring(s.length() - 2, s.length()).equals(" /")) {
+            s = s.substring(0, s.length() - 2) as String;
+        }
+        while (s.length() >= 2 && s.substring(0, 2).equals("/ ")) {
+            s = s.substring(2, s.length()) as String;
+        }
+        return s;
     }
 }

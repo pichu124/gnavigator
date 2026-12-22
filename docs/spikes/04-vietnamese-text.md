@@ -47,6 +47,14 @@ Cách chạy: `code watch`, rồi Ctrl+F5. Cần xem và chụp màn hình:
 - Sửa: mũi tên lên cao và nhỏ lại một chút; biển tốc độ chuyển ra giữa mép trái, camera ra giữa mép phải; chữ trong biển
   dùng `FONT_TINY`; tên đường rộng tối đa 70% màn hình.
 
+### Lần chạy 5 (22/12/2026, trình giả lập, 9 bước)
+
+- **Không còn chồng chéo.** Cả 9 mũi tên ra đúng hình; biển tốc độ đủ 3 trạng thái (viền đỏ, viền xám, nền đỏ khi vượt);
+  camera và khoảng cách màu vàng ở mép phải; "2,9 km" đúng dấu phẩy; tên dài cắt bằng "…".
+- Còn chỉnh: dòng giờ đến (`FONT_SMALL`) hơi rộng so với chỗ hẹp gần đỉnh màn tròn, chữ số đầu sát mép → đổi sang
+  `FONT_TINY`; tên có " / " bị ngắt thành "Vành đai 2 /" → bỏ dấu "/" treo ở đầu hoặc cuối dòng.
+- Kết luận trên trình giả lập: bố cục đạt. Còn xem trên đồng hồ thật, ngoài trời.
+
 ## Còn lại
 
 - [x] Chạy lại trên trình giả lập sau khi sửa xuống dòng.
