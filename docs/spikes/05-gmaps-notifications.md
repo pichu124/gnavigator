@@ -130,5 +130,8 @@ lối ra cao tốc) để kiểm. App thật nên phân loại theo hình dạng
 tách khoảng cách bước kế tiếp, đường/hướng, thời gian và quãng còn lại, giờ đến. Dạng chữ tiếng Việt mới là đoán.
 Nhận kiểu mũi tên bằng bảng mã ảnh (`Maneuver.kt`); nhận trạng thái tìm lại đường (`isRerouting`).
 
+**Tóm tắt tệp ghi:** `python -m gnavtools.triplog <tệp.zip>` (trong `tools/`) in độ trễ, đóng băng, số cập nhật đọc được,
+kiểu mũi tên và mã ảnh lạ; không in nội dung hay toạ độ.
+
 **Ngôn ngữ:** Bình dùng tiếng Anh hay tiếng Việt đều được. Giữ tiếng Anh (ngôn ngữ máy hiện tại); bộ đọc vẫn nên
 nhận cả hai dạng chữ, vì Maps có thể đổi theo ngôn ngữ máy.
