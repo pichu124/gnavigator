@@ -1,38 +1,197 @@
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.Timer;
 import Toybox.WatchUi;
 
-// Màn mẫu cho bài thử 4: chữ Việt có dấu ở cỡ lớn, tên đường dài tự xuống tối đa hai dòng
-// trong phần nhìn thấy của màn tròn.
+// Màn dẫn đường mẫu (bài thử 4), bố cục theo docs/plan.md, mục "Màn dẫn đường":
+// từ trên xuống: giờ đến và quãng còn lại; mũi tên; khoảng cách tới lượt rẽ; tên đường tối đa hai dòng.
+// Vành ngoài là tiến độ tới lượt rẽ. Biển tốc độ góc dưới trái (đỏ khi vượt, xám khi chưa xác nhận),
+// camera góc dưới phải.
+//
+// Chế độ mẫu: mỗi giây trừ 12 m (khoảng 43 km/h). Nút lên/xuống: bước trước/sau. Nút Start: tạm dừng.
 class GnavView extends WatchUi.View {
+    const ACCENT = 0x00A3FF;
+    const RING_BG = 0x262626;
+    const STEP_PER_TICK_M = 12;
+
+    private var _state as NavState;
+    private var _steps as Array<Dictionary>;
+    private var _index as Number = 0;
+    private var _timer as Timer.Timer?;
+    private var _paused as Boolean = false;
+
     function initialize() {
         View.initialize();
+        _state = new NavState();
+        _steps = DemoData.steps();
+        load(0);
+    }
+
+    function onShow() as Void {
+        var t = new Timer.Timer();
+        t.start(method(:onTick), 1000, true);
+        _timer = t;
+    }
+
+    function onHide() as Void {
+        var t = _timer;
+        if (t != null) {
+            t.stop();
+        }
+        _timer = null;
+    }
+
+    function load(i as Number) as Void {
+        var n = _steps.size();
+        _index = ((i % n) + n) % n;
+        _state.stepTotalM = 0;
+        _state.apply(_steps[_index]);
+        WatchUi.requestUpdate();
+    }
+
+    function next() as Void {
+        load(_index + 1);
+    }
+
+    function previous() as Void {
+        load(_index - 1);
+    }
+
+    function togglePause() as Void {
+        _paused = !_paused;
+        WatchUi.requestUpdate();
+    }
+
+    function onTick() as Void {
+        if (_paused) {
+            return;
+        }
+        var d = _state.stepM - STEP_PER_TICK_M;
+        if (d < 0) {
+            next();
+            return;
+        }
+        var msg = {"m" => _state.maneuver, "d" => d, "n" => _state.road,
+            "rm" => _state.remainM - STEP_PER_TICK_M};
+        if (_state.cameraM >= 0) {
+            msg["cam"] = (_state.cameraM > STEP_PER_TICK_M) ? _state.cameraM - STEP_PER_TICK_M : -1;
+        }
+        _state.apply(msg);
+        WatchUi.requestUpdate();
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
         var w = dc.getWidth();
         var h = dc.getHeight();
         var cx = w / 2;
-        var cy = h / 2;
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
+        if (dc has :setAntiAlias) {
+            dc.setAntiAlias(true);
+        }
 
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, cy - 70, Graphics.FONT_NUMBER_MEDIUM, "250 m",
+        drawProgressRing(dc, cx, h / 2, cx - 6);
+
+        // Giờ đến · quãng còn lại
+        var remain = Format.distance(_state.remainM);
+        var top = Format.clock(_state.etaMin);
+        if (_state.remainM >= 0) {
+            top = top + " · " + remain[0] + " " + remain[1];
+        }
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.12).toNumber(), Graphics.FONT_SMALL, top,
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
+        // Mũi tên
+        Arrows.draw(dc, _state.maneuver, cx, (h * 0.31).toNumber(), 1.1 * w / 454.0);
+
+        // Khoảng cách tới lượt rẽ: số lớn + đơn vị nhỏ
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        var distY = (h * 0.51).toNumber();
+        if (_state.stepM < 0) {
+            dc.drawText(cx, distY, Graphics.FONT_LARGE, "Đang tới",
+                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        } else {
+            var dist = Format.distance(_state.stepM);
+            var numFont = Graphics.FONT_NUMBER_MEDIUM;
+            var unitFont = Graphics.FONT_SMALL;
+            var numW = dc.getTextWidthInPixels(dist[0], numFont);
+            var unitW = dc.getTextWidthInPixels(dist[1], unitFont);
+            var gap = 6;
+            var x0 = cx - (numW + gap + unitW) / 2;
+            dc.drawText(x0, distY, numFont, dist[0],
+                Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.drawText(x0 + numW + gap, distY + dc.getFontHeight(numFont) / 4, unitFont, dist[1],
+                Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+
+        // Tên đường, tối đa hai dòng
         var font = Graphics.FONT_MEDIUM;
         var lineH = dc.getFontHeight(font);
-        var maxW = (w * 0.76).toNumber();
-        var lines = wrapWords(dc, "Nguyễn Thị Minh Khai", font, maxW, 2);
-        var y = cy + 30;
+        var lines = wrapWords(dc, _state.road, font, (w * 0.76).toNumber(), 2);
+        var y = (h * 0.64).toNumber() + lineH / 2;
         for (var i = 0; i < lines.size(); i++) {
             dc.drawText(cx, y + i * lineH, font, lines[i],
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h - 60, Graphics.FONT_XTINY, "gnavigator",
+        drawSpeedSign(dc, (w * 0.31).toNumber(), (h * 0.87).toNumber(), (26 * w / 454.0).toNumber());
+        if (_state.cameraM >= 0) {
+            drawCamera(dc, (w * 0.69).toNumber(), (h * 0.87).toNumber(), w / 454.0);
+        }
+
+        if (_paused) {
+            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, (h * 0.95).toNumber(), Graphics.FONT_XTINY, "tạm dừng",
+                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+    }
+
+    function drawProgressRing(dc as Graphics.Dc, cx as Number, cy as Number, r as Number) as Void {
+        dc.setPenWidth(8);
+        dc.setColor(RING_BG, Graphics.COLOR_TRANSPARENT);
+        dc.drawCircle(cx, cy, r);
+        var p = _state.progress();
+        dc.setColor(ACCENT, Graphics.COLOR_TRANSPARENT);
+        if (p >= 0.999) {
+            dc.drawCircle(cx, cy, r);
+        } else if (p > 0.005) {
+            var end = 90 - (p * 360).toNumber();
+            if (end < 0) {
+                end += 360;
+            }
+            dc.drawArc(cx, cy, r, Graphics.ARC_CLOCKWISE, 90, end);
+        }
+        dc.setPenWidth(1);
+    }
+
+    // Biển giới hạn tốc độ: viền đỏ nền trắng; đang vượt: nền đỏ chữ trắng; chưa xác nhận: viền xám.
+    function drawSpeedSign(dc as Graphics.Dc, x as Number, y as Number, r as Number) as Void {
+        if (_state.limit <= 0) {
+            return;
+        }
+        var ring = _state.limitConfirmed ? Graphics.COLOR_RED : Graphics.COLOR_DK_GRAY;
+        dc.setColor(_state.over ? Graphics.COLOR_RED : ring, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(x, y, r);
+        dc.setColor(_state.over ? Graphics.COLOR_RED : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(x, y, r - (r / 5) - 1);
+        dc.setColor(_state.over ? Graphics.COLOR_WHITE : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y, Graphics.FONT_SMALL, _state.limit.toString(),
+            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    // Biểu tượng camera vàng và khoảng cách bên dưới.
+    function drawCamera(dc as Graphics.Dc, x as Number, y as Number, s as Float) as Void {
+        var bw = (40 * s).toNumber();
+        var bh = (26 * s).toNumber();
+        dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(x - bw / 2, y - bh / 2 - (6 * s).toNumber(), bw, bh, (5 * s).toNumber());
+        dc.fillRectangle(x - (8 * s).toNumber(), y - bh / 2 - (11 * s).toNumber(), (16 * s).toNumber(), (6 * s).toNumber());
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(x, y - (6 * s).toNumber(), (8 * s).toNumber());
+        var d = Format.distance(_state.cameraM);
+        dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y + (22 * s).toNumber(), Graphics.FONT_XTINY, d[0] + " " + d[1],
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 

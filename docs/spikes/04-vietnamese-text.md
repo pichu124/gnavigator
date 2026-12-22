@@ -19,10 +19,29 @@ Kết quả:
 - **Lần 2:** dùng `Graphics.fitTextToArea` với khung rộng 76% màn hình, cao 2 × `getFontHeight`. Hàm không xuống dòng mà cắt thành "Nguyễn Thị…", tức là chỉ cho một dòng. Không dùng hàm này cho tên đường.
 - **Lần 3 (commit dbcbb0f):** tự ngắt theo từ bằng `getTextWidthInPixels`, tối đa 2 dòng, rộng tối đa 76% màn hình, có dấu "…" khi vẫn không vừa. Kết quả: "Nguyễn Thị" / "Minh Khai", đủ dấu, nằm gọn trong màn tròn. Bộ nhớ 5,9 / 763,6 kB.
 
+## Màn dẫn đường mẫu (22/12/2026, chưa dựng thử)
+
+App `watch/` giờ là màn dẫn đường đầy đủ theo `docs/plan.md`, chạy bằng dữ liệu mẫu:
+
+- Trên cùng: giờ đến · quãng còn lại. Giữa: mũi tên (vẽ bằng đường và đa giác, bật khử răng cưa), khoảng cách số lớn
+  + đơn vị nhỏ, tên đường tối đa 2 dòng. Vành ngoài: tiến độ tới lượt rẽ (xanh). Góc dưới trái: biển tốc độ
+  (viền đỏ; viền xám khi chưa xác nhận; nền đỏ khi vượt). Góc dưới phải: camera và khoảng cách.
+- 9 bước mẫu, mỗi kiểu mũi tên một bước (8 kiểu thấy trong chuyến ghi thật của bài thử 5, thêm "không rõ").
+  Mỗi giây trừ 12 m; hết bước thì sang bước sau.
+- Nút: lên/xuống đổi bước; Start tạm dừng.
+- Dữ liệu vào là thông điệp `g` (`protocol/messages.md`), cùng dạng điện thoại sẽ gửi.
+
+Cách chạy: `code watch`, rồi Ctrl+F5. Cần xem và chụp màn hình:
+
+1. Có lỗi biên dịch không (code chưa dựng thử).
+2. Từng mũi tên có ra đúng hình không (đi thẳng, phải, trái, quay đầu, vòng xuyến, nhập làn, đi tiếp, điểm đến, dấu ?).
+3. Các phần có chồng lên nhau không, nhất là tên đường 2 dòng với biển tốc độ và camera.
+4. Ký tự "·" giữa giờ đến và quãng còn lại có hiện đúng không.
+
 ## Còn lại
 
 - [x] Chạy lại trên trình giả lập sau khi sửa xuống dòng.
-- [ ] Sửa biểu tượng app đúng cỡ.
-- [ ] Mũi tên dạng đa giác, có khử răng cưa.
-- [ ] Bố cục đầy đủ theo spec: giờ đến, mũi tên, vành tiến độ, biển tốc độ.
+- [ ] Sửa biểu tượng app đúng cỡ (cần nguyên văn cảnh báo).
+- [x] Mũi tên dạng đa giác, có khử răng cưa (chưa dựng thử).
+- [x] Bố cục đầy đủ theo spec: giờ đến, mũi tên, vành tiến độ, biển tốc độ (chưa dựng thử).
 - [ ] Xem trên đồng hồ thật, ngoài trời: có đọc được trong một lần liếc không.
