@@ -59,7 +59,7 @@ Cách chạy: `code watch`, rồi Ctrl+F5. Cần xem và chụp màn hình:
 ## Còn lại
 
 - [x] Chạy lại trên trình giả lập sau khi sửa xuống dòng.
-- [ ] Sửa biểu tượng app đúng cỡ (cần nguyên văn cảnh báo).
+- [x] Sửa biểu tượng app đúng cỡ: fr965 cần 65×65 (theo cảnh báo của SDK).
 - [x] Mũi tên dạng đa giác, có khử răng cưa (chưa dựng thử).
 - [x] Bố cục đầy đủ theo spec: giờ đến, mũi tên, vành tiến độ, biển tốc độ (chưa dựng thử).
 - [ ] Xem trên đồng hồ thật, ngoài trời: có đọc được trong một lần liếc không.

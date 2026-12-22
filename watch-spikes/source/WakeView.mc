@@ -8,9 +8,9 @@ import Toybox.WatchUi;
 // Bài thử 3: đánh thức màn hình bằng Attention.backlight từ bộ hẹn giờ, và các kiểu rung.
 // Start: phát kiểu rung tiếp theo. Giữ nút Lên: đổi chu kỳ đánh thức (tắt / 5 / 10 / 30 giây).
 class WakeView extends WatchUi.View {
-    private const PERIODS = [0, 5000, 10000, 30000];
+    const PERIODS = [0, 5000, 10000, 30000];
     private var _periodIdx as Number = 0;
-    private var _timer as Timer.Timer = new Timer.Timer();
+    private var _timer as Timer.Timer;
     private var _wakes as Number = 0;
     private var _wakeErrors as Number = 0;
     private var _lastError as String = "";
@@ -22,11 +22,12 @@ class WakeView extends WatchUi.View {
         ["Rẽ phải: 1 dài", [[100, 600]]],
         ["Quay đầu: 3 ngắn", [[100, 120], [0, 100], [100, 120], [0, 100], [100, 120]]],
         ["Camera: dài-ngắn-dài", [[100, 400], [0, 150], [100, 120], [0, 150], [100, 400]]],
-        ["Quá tốc độ: 4 rất ngắn", [[100, 80], [0, 80], [100, 80], [0, 80], [100, 80], [0, 80], [100, 80]]],
+        ["Quá tốc độ: 4 rất ngắn", [[100, 80], [0, 80], [100, 80], [0, 80], [100, 80], [0, 80], [100, 80]]]
     ];
 
     function initialize() {
         View.initialize();
+        _timer = new Timer.Timer();
     }
 
     function onHide() as Void {
@@ -63,7 +64,8 @@ class WakeView extends WatchUi.View {
                 Attention.backlight(true);
             } catch (e) {
                 _wakeErrors += 1;
-                _lastError = e.getErrorMessage() != null ? e.getErrorMessage() as String : "lỗi";
+                var msg = e.getErrorMessage();
+                _lastError = (msg != null) ? msg : "lỗi";
             }
         }
         WatchUi.requestUpdate();
@@ -84,13 +86,13 @@ class WakeView extends WatchUi.View {
         var f = Graphics.FONT_SMALL;
         var lh = dc.getFontHeight(f);
         var p = PERIODS[_periodIdx] as Number;
-        var vibeName = _vibeIdx < 0 ? "-" : _vibes[_vibeIdx][0] as String;
+        var vibeName = (_vibeIdx < 0) ? "-" : (_vibes[_vibeIdx][0] as String);
         var lines = [
             "3/3 Màn hình, rung",
-            "Đánh thức: " + (p == 0 ? "tắt" : (p / 1000) + " s"),
+            "Đánh thức: " + ((p == 0) ? "tắt" : (p / 1000).toString() + " s"),
             "Số lần: " + _wakes + "  lỗi: " + _wakeErrors,
             _lastError,
-            "Rung: " + vibeName,
+            "Rung: " + vibeName
         ];
         for (var i = 0; i < lines.size(); i++) {
             dc.drawText(cx, 70 + i * lh, f, lines[i], Graphics.TEXT_JUSTIFY_CENTER);

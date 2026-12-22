@@ -9,10 +9,10 @@ import Toybox.WatchUi;
 // Bài thử 2: bản đồ quanh Hồ Gươm, đường tuyến 200 điểm, 20 điểm đánh dấu, một điểm "xe"
 // chạy dọc tuyến 3 giây một lần, chữ vẽ đè lên trên. Góc trên ghi bộ nhớ đang dùng.
 class MapSpikeView extends WatchUi.MapView {
-    private const N = 200;
+    const N = 200;
     private var _route as Array<Position.Location> = [];
     private var _cameras as Array<WatchUi.MapMarker> = [];
-    private var _timer as Timer.Timer = new Timer.Timer();
+    private var _timer as Timer.Timer;
     private var _i as Number = 0;
     private var _ticks as Number = 0;
     private var _lastTickMs as Number = 0;
@@ -20,6 +20,7 @@ class MapSpikeView extends WatchUi.MapView {
 
     function initialize() {
         MapView.initialize();
+        _timer = new Timer.Timer();
         setMapMode(WatchUi.MAP_MODE_PREVIEW);
         setMapVisibleArea(loc(21.040, 105.835), loc(21.010, 105.870));
         var s = System.getDeviceSettings();
@@ -82,11 +83,11 @@ class MapSpikeView extends WatchUi.MapView {
     }
 
     private function placeMarkers() as Void {
-        var me = new WatchUi.MapMarker(_route[_i]);
-        me.setIcon(WatchUi.MAP_MARKER_ICON_PIN, 0, 0);
-        me.setLabel("Xe");
+        var car = new WatchUi.MapMarker(_route[_i]);
+        car.setIcon(WatchUi.MAP_MARKER_ICON_PIN, 0, 0);
+        car.setLabel("Xe");
         var all = _cameras.slice(0, null);
-        all.add(me);
+        all.add(car);
         setMapMarker(all);
     }
 

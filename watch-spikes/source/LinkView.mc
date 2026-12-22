@@ -71,7 +71,7 @@ class LinkView extends WatchUi.View {
             "Số cuối: " + _lastSeq,
             "Đệm: " + _lastBytes + " ký tự",
             "Gửi lại: " + _txOk + "  lỗi: " + _txFail,
-            "Lần cuối: " + since,
+            "Lần cuối: " + since
         ];
         for (var i = 0; i < lines.size(); i++) {
             dc.drawText(cx, y + i * lh, f, lines[i], Graphics.TEXT_JUSTIFY_CENTER);
