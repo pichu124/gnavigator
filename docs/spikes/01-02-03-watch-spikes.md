@@ -103,4 +103,7 @@ thông điệp `g` sang app `gnavigator` trên đồng hồ (protocol/messages.m
    **23/12, Google Maps thật (ngồi yên):** thông báo thật tới đồng hồ ("R 700 m Huỳnh Thúc Kháng"; 5 bước đọc được,
    7 thông điệp gửi). Khi đứng yên Google Maps không cập nhật thông báo nên đồng hồ báo "Mất tín hiệu 35 s".
    Sửa ở app 0.1.4: điện thoại nhắc lại bước hiện tại sau mỗi 8 giây im lặng.
+   **23/12, cảnh báo tốc độ trên đồng hồ thật ("Chạy thử tại chỗ", ngồi nhà):** biển tốc độ hiện, chuyển đỏ khi vượt;
+   đồng hồ chậm hơn điện thoại khoảng 1 giây. Lúc đầu không rung vì đồng hồ để Sound & Vibe → Alert Vibration = Off;
+   bật lên thì rung. `Attention.vibrate` không báo lỗi gì khi cài đặt này tắt.
 3. Mở Google Maps, bắt đầu dẫn đường; xem đồng hồ có đổi bước kịp lúc không; tắt màn hình điện thoại một lúc.
