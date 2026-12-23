@@ -64,6 +64,10 @@ Biểu tượng app phải là 65×65 (SDK cảnh báo khi dùng 70×70).
   bản đồ phải nạp lại ô nền. Trên đồng hồ thật cần xem: có nhấp nháy không; thử đổi nhịp thưa hơn, chỉ cập nhật ghim xe,
   hoặc dùng `MapTrackView`. Đây là một lý do để giữ bản đồ là trang phụ, màn dẫn đường tự vẽ là màn chính.
   Đã thêm: nút Start trên trang 2 đổi chế độ cập nhật 3 s / 10 s / dừng, để xem nhấp nháy có do việc đặt lại ghim.
+  **Kết quả (23/12):** ở chế độ "dừng" bản đồ hết nhấp nháy, vậy nhấp nháy do mỗi lần đặt lại ghim (`setMapMarker`)
+  bản đồ phải vẽ lại nền. Hướng làm cho app thật: đặt ghim camera một lần khi đổi tuyến, không đặt lại theo nhịp;
+  vị trí xe để `MapTrackView` tự vẽ (nó tự hiện vị trí GPS của đồng hồ) thay cho ghim "Xe"; nếu cần ghim động thì
+  chỉ cập nhật khi xe đi đủ xa (ví dụ 50 m) và không dày hơn 10 giây một lần. Cần xác nhận lại trên đồng hồ thật.
 - **Trang 3 (màn hình, rung):** chạy ổn: Start đổi kiểu rung, Menu đổi chu kỳ đánh thức, số lần đánh thức tăng đều,
   không báo lỗi. Rung và độ sáng thật phải thử trên đồng hồ.
 
