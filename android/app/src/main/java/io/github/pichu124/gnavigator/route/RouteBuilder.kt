@@ -1,0 +1,217 @@
+package io.github.pichu124.gnavigator.route
+
+import io.github.pichu124.gnavigator.safety.Geo
+import io.github.pichu124.gnavigator.safety.Vehicle
+import kotlin.math.abs
+
+/** Đổi chuỗi điểm A* tìm được thành tuyến có hình và chỉ dẫn rẽ. */
+internal class RouteBuilder(
+    private val graph: RoadGraph,
+    private val vehicle: Vehicle,
+    private val speed: (way: Int, dir: Int) -> Double,
+) {
+    private val data = graph.data
+
+    private lateinit var lat: DoubleArray
+    private lateinit var lon: DoubleArray
+    private lateinit var way: IntArray   // đường của đoạn i -> i + 1
+    private lateinit var node: IntArray  // điểm trong dữ liệu đường; -1 ở hai đầu tuyến
+    private lateinit var meters: DoubleArray
+
+    /** [states]: các trạng thái (điểm * 2 + chiều) từ sau đoạn đầu tới trước đoạn cuối. */
+    fun build(startSegment: Int, startT: Double, states: List<Int>, endSegment: Int, endT: Double, name: String): Route {
+        val n = states.size + 2
+        lat = DoubleArray(n)
+        lon = DoubleArray(n)
+        way = IntArray(n - 1)
+        node = IntArray(n) { -1 }
+        lat[0] = between(data.latE6, startSegment, startT)
+        lon[0] = between(data.lonE6, startSegment, startT)
+        lat[n - 1] = between(data.latE6, endSegment, endT)
+        lon[n - 1] = between(data.lonE6, endSegment, endT)
+        val seconds = DoubleArray(n)
+        meters = DoubleArray(n)
+        for (i in 1 until n) {
+            val dir: Int
+            if (i < n - 1) {
+                val p = states[i - 1] shr 1
+                node[i] = p
+                lat[i] = data.latE6[p] / 1e6
+                lon[i] = data.lonE6[p] / 1e6
+                way[i - 1] = data.pointWay[p]
+                dir = if (states[i - 1] and 1 == 1) 1 else -1
+            } else {
+                way[i - 1] = data.pointWay[endSegment]
+                dir = 1
+            }
+            val (x, y) = Geo.offset(lat[i - 1], lon[i - 1], lat[i], lon[i])
+            meters[i] = meters[i - 1] + Geo.hypot(x, y)
+            seconds[i] = seconds[i - 1] + (meters[i] - meters[i - 1]) / speed(way[i - 1], dir) *
+                (if (data.roadClass(way[i - 1]) < 4) HIGHWAY_DELAY else CITY_DELAY)
+        }
+        return Route(lat, lon, way, seconds, steps(name), name)
+    }
+
+    private fun between(e6: IntArray, i: Int, t: Double) = (e6[i] + (e6[i + 1] - e6[i]) * t) / 1e6
+
+    private fun steps(destination: String): List<Step> {
+        val out = ArrayList<Step>()
+        val turns = ArrayList<Double>() // góc của từng bước trong out, để gộp quay đầu
+        var lastEnd = 0.0     // chỗ rẽ gần nhất kết thúc ở mét nào
+        var roadBefore = way[0] // đường đang đi trước chỗ rẽ gần nhất
+        var k = 1
+        while (k < lat.size - 1) {
+            if (!graph.isJunction(node[k])) {
+                k++
+                continue
+            }
+            if (data.isRoundabout(way[k]) && !data.isRoundabout(way[k - 1])) {
+                var e = k + 1
+                var exits = 1
+                while (e < lat.size - 1 && data.isRoundabout(way[e])) {
+                    if (hasExit(e)) exits++
+                    e++
+                }
+                val leaves = e < lat.size - 1
+                val road = roadName(if (leaves) e else k)
+                out.add(Step("O", meters[k], if (leaves) "Lối ra $exits: $road" else road))
+                turns.add(0.0)
+                k = e + 1
+                continue
+            }
+            val angle = Router.signedAngle(bearingBefore(k), bearingAfter(k))
+            val code = codeAt(k, angle)
+            if (code != null) {
+                val last = out.lastOrNull()
+                val before = turns.lastOrNull() ?: 0.0
+                val sum = before + angle
+                val gap = meters[k] - lastEnd
+                // Hai lần rẽ trái thật vào hai ngõ sát nhau không phải quay đầu, trừ khi trở lại đúng đường cũ.
+                val reverses = abs(sum) > 150 && gap >= MEDIAN_M && data.name(way[k]) != data.name(roadBefore)
+                val near = last != null && last.code in SIDES && gap < SAME_TURN_M && !reverses
+                // Một nút giao rộng gồm nhiều nút sát nhau trên bản đồ: rẽ cùng phía liên tiếp, hoặc hơi
+                // chếch rồi mới rẽ, chỉ là một lần rẽ; đủ 150 độ (qua dải phân cách) là quay đầu.
+                // Rẽ trái rồi rẽ phải ngay thì vẫn là hai lần.
+                if (last != null && near && (before * angle > 0 || abs(before) < TURN_DEG || abs(angle) < TURN_DEG)) {
+                    if (abs(sum) < STRAIGHT_DEG) {
+                        out.removeAt(out.size - 1)
+                        turns.removeAt(turns.size - 1)
+                    } else {
+                        out[out.size - 1] = Step(if (abs(sum) > 150) "U" else if (sum > 0) "R" else "L", last.atM, roadName(k))
+                        turns[turns.size - 1] = sum
+                    }
+                } else {
+                    out.add(Step(code, meters[k], roadName(k)))
+                    turns.add(angle)
+                    roadBefore = way[k - 1]
+                }
+                lastEnd = meters[k]
+            }
+            k++
+        }
+        out.add(Step("D", meters.last(), destination))
+        return out
+    }
+
+    private fun codeAt(k: Int, angle: Double): String? {
+        val side = if (angle > 0) "R" else "L"
+        val sameWay = way[k] == way[k - 1]
+        val minorOnly = sideRoads(k).let { roads -> roads.isEmpty() || roads.all { data.isMinor(it) } }
+        if (abs(angle) > 150) return "U"
+        if (abs(angle) >= TURN_DEG) {
+            // Đường tự uốn cong, chỉ có ngõ nhỏ nhập vào: không phải chỗ rẽ.
+            return if (minorOnly && (sameWay || data.name(way[k]).let { it.isNotEmpty() && it == data.name(way[k - 1]) })) null else side
+        }
+        // Ngã ba chữ Y: phải nói rõ khi có nhánh khác thẳng hơn, hoặc khi rời đường chính vào nhánh nối.
+        val rival = otherExits(k).filter { !data.isMinor(it.first) || data.isMinor(way[k]) }
+            .map { it.second }.minByOrNull { abs(it) } ?: return null
+        if (abs(rival) > 45) return null
+        val leaving = !sameWay && data.isLink(way[k]) && !data.isLink(way[k - 1])
+        val straighter = abs(angle) > 12 && abs(rival) < abs(angle) - 8
+        return if (leaving || straighter) (if (angle > rival) "R" else "L") else null
+    }
+
+    /** Đường khác chạm vào nút k, không kể đoạn vừa đi và đoạn sắp đi. */
+    private fun sideRoads(k: Int): List<Int> {
+        val out = ArrayList<Int>()
+        graph.forEachBranch(node[k]) { q, d -> if (!onRoute(k, q + d)) out.add(data.pointWay[q]) }
+        return out
+    }
+
+    /** Lối khác được phép đi ở nút k: đường và góc so với hướng đang đi. */
+    private fun otherExits(k: Int): List<Pair<Int, Double>> {
+        val before = bearingBefore(k)
+        val out = ArrayList<Pair<Int, Double>>()
+        graph.forEachBranch(node[k]) { q, d ->
+            val w = data.pointWay[q]
+            if (!onRoute(k, q + d) && (d > 0 || !data.isOneway(w)) && data.allows(w, vehicle)) {
+                // Nhìn xa khoảng 15 m theo nhánh đó, như với chính tuyến.
+                var end = q + d
+                while (graph.hasNext(end, d) && distance(q, end) < LOOK_M) end += d
+                out.add(w to Router.signedAngle(before, bearing(q, end)))
+            }
+        }
+        return out
+    }
+
+    private fun hasExit(k: Int): Boolean {
+        var found = false
+        graph.forEachBranch(node[k]) { q, d ->
+            val w = data.pointWay[q]
+            if (!data.isRoundabout(w) && !data.isMinor(w) && (d > 0 || !data.isOneway(w)) && data.allows(w, vehicle)) found = true
+        }
+        return found
+    }
+
+    private fun onRoute(k: Int, p: Int): Boolean = samePlace(p, k - 1) || samePlace(p, k + 1) ||
+        // Hai đầu tuyến nằm giữa một đoạn: so theo đường.
+        (node[k - 1] < 0 && data.pointWay[p] == way[k - 1] && !aheadOnSameWay(k, p)) ||
+        (node[k + 1] < 0 && data.pointWay[p] == way[k])
+
+    private fun aheadOnSameWay(k: Int, p: Int) = way[k] == way[k - 1] && samePlace(p, k + 1)
+
+    private fun samePlace(p: Int, k: Int) =
+        node[k] >= 0 && data.latE6[p] == data.latE6[node[k]] && data.lonE6[p] == data.lonE6[node[k]]
+
+    /** Tên đường sau chỗ rẽ; đường không tên thì lấy đường có tên kế tiếp trên tuyến. */
+    private fun roadName(k: Int): String {
+        for (i in k until way.size) {
+            if (meters[i] - meters[k] > NAME_AHEAD_M) break
+            val name = data.name(way[i])
+            if (name.isNotEmpty()) return name
+        }
+        return if (data.isLink(way[k])) "nhánh rẽ" else "đường nhỏ"
+    }
+
+    private fun bearingBefore(k: Int): Double {
+        var i = k - 1
+        while (i > 0 && meters[k] - meters[i] < LOOK_M) i--
+        return Geo.offset(lat[i], lon[i], lat[k], lon[k]).let { (x, y) -> Geo.bearing(x, y) }
+    }
+
+    private fun bearingAfter(k: Int): Double {
+        var i = k + 1
+        while (i < lat.size - 1 && meters[i] - meters[k] < LOOK_M) i++
+        return Geo.offset(lat[k], lon[k], lat[i], lon[i]).let { (x, y) -> Geo.bearing(x, y) }
+    }
+
+    private fun offset(a: Int, b: Int) =
+        Geo.offset(data.latE6[a] / 1e6, data.lonE6[a] / 1e6, data.latE6[b] / 1e6, data.lonE6[b] / 1e6)
+
+    private fun distance(a: Int, b: Int) = offset(a, b).let { (x, y) -> Geo.hypot(x, y) }
+    private fun bearing(a: Int, b: Int) = offset(a, b).let { (x, y) -> Geo.bearing(x, y) }
+
+    private companion object {
+        const val TURN_DEG = 35.0
+        const val LOOK_M = 15.0
+        const val SAME_TURN_M = 60.0
+        const val MEDIAN_M = 25.0
+        // Giờ đến phải sát thực tế hơn tốc độ dùng để chọn đường: chuyến xe máy thật giờ cao điểm trong phố
+        // lâu gấp đôi ước tính. Mới chỉnh theo một chuyến, cần thêm chuyến thật.
+        const val CITY_DELAY = 1.6
+        const val HIGHWAY_DELAY = 1.2
+        const val STRAIGHT_DEG = 20.0
+        val SIDES = setOf("L", "R", "U")
+        const val NAME_AHEAD_M = 400.0
+    }
+}

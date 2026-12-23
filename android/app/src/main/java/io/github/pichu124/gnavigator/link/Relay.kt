@@ -5,7 +5,7 @@ package io.github.pichu124.gnavigator.link
  *
  * - Bỏ thông điệp giống hệt cái cùng loại vừa gửi, trừ khi đã quá [keepAliveMs].
  * - Mỗi lúc chỉ một thông điệp đang gửi; trong lúc chờ, mỗi loại chỉ giữ cái mới nhất.
- * - Thứ tự ưu tiên: rung, lệnh, dẫn đường, tốc độ, camera quanh đây. Rung chờ quá lâu thì bỏ.
+ * - Thứ tự ưu tiên: rung, lệnh, dẫn đường, tốc độ, camera quanh đây, hình tuyến. Rung chờ quá lâu thì bỏ.
  *
  * Không phụ thuộc Android để kiểm thử được bằng JUnit.
  */
@@ -31,16 +31,24 @@ class Relay(
     fun offer(msg: Map<String, Any>) {
         val type = msg["k"] as String
         // "Hết dẫn đường" và "dừng chuyến" là hai lệnh khác nhau, không được đè lên nhau.
-        val kind = if (type == "c") "c:${msg["x"]}" else type
+        // Tuyến gửi thành nhiều khối, khối nào cũng phải tới.
+        val kind = when (type) {
+            "c" -> "c:${msg["x"]}"
+            "r" -> "r:${msg["i"]}"
+            else -> type
+        }
         offered++
         if (type == "c") {
             // Hết dẫn đường hoặc dừng chuyến: đừng nhắc lại trạng thái cũ.
-            for (ended in if (msg["x"] == "end") listOf("g") else listOf("s", "p")) {
-                current.remove(ended)
-                pending.remove(ended)
-                delivered.remove(ended)
+            if (msg["x"] == "end") {
+                forget("g")
+                forgetRoute()
+            } else {
+                forget("s")
+                forget("p")
             }
         } else if (kind != "a") {
+            if (type == "r" && msg["i"] == 0) forgetRoute() // tuyến mới có thể ít khối hơn tuyến cũ
             current[kind] = msg
         }
         val last = delivered[kind]
@@ -87,10 +95,18 @@ class Relay(
         dispatchNext()
     }
 
+    private fun forget(kind: String) {
+        current.remove(kind)
+        pending.remove(kind)
+        delivered.remove(kind)
+    }
+
+    private fun forgetRoute() = (current.keys + pending.keys + delivered.keys).filter { it.startsWith("r:") }.forEach(::forget)
+
     private fun dispatchNext() {
         if (inFlight != null) return
         pending["a"]?.let { if (now() - it.at > ALERT_TTL_MS) pending.remove("a") }
-        val kind = ORDER.firstOrNull { it in pending } ?: return
+        val kind = ORDER.firstOrNull { it in pending } ?: pending.keys.minOrNull() ?: return
         val msg = pending.remove(kind)!!.msg
         inFlight = kind
         lastSendAt = now()
@@ -100,6 +116,7 @@ class Relay(
     }
 
     private companion object {
+        // Các khối tuyến "r:0", "r:1"… gửi sau cùng, theo thứ tự.
         val ORDER = listOf("a", "c:end", "c:stop", "g", "s", "p")
         const val ALERT_TTL_MS = 4_000L
         const val STUCK_MS = 10_000L

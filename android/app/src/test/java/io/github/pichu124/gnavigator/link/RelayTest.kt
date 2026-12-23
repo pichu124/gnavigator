@@ -115,4 +115,33 @@ class RelayTest {
         relay.offer(cmd("end"))
         assertEquals(false, relay.isCurrent(g(200)))
     }
+
+    private fun r(id: Int, i: Int) = mapOf<String, Any>("k" to "r", "id" to id, "i" to i)
+    private fun finish() = repeat(20) { relay.onComplete(true) }
+
+    @Test fun allRouteChunksAreDeliveredAfterGuidance() {
+        relay.offer(s(50))
+        for (i in 0..2) relay.offer(r(1, i))
+        relay.offer(g(300))
+        finish()
+        assertEquals(listOf(s(50), g(300), r(1, 0), r(1, 1), r(1, 2)), out)
+    }
+
+    @Test fun newRouteReplacesOldChunksAndReconnectResendsOnlyNew() {
+        for (i in 0..2) relay.offer(r(1, i))
+        relay.offer(r(2, 0))
+        finish()
+        assertEquals(listOf(r(1, 0), r(2, 0)), out)
+        out.clear()
+        relay.reset(); finish()
+        assertEquals(listOf(r(2, 0)), out)
+    }
+
+    @Test fun endForgetsRoute() {
+        relay.offer(g(300)); relay.offer(r(1, 0)); finish()
+        relay.offer(cmd("end")); finish()
+        out.clear()
+        relay.reset(); finish()
+        assertEquals(emptyList<Any>(), out)
+    }
 }

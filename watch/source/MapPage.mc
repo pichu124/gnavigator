@@ -8,7 +8,7 @@ import Toybox.WatchUi;
 
 // Trang bản đồ: bản đồ Garmin có sẵn trên đồng hồ, bám theo vị trí GPS của đồng hồ.
 // Dải trên: mũi tên và khoảng cách tới bước kế tiếp. Dải dưới: tên đường.
-// Không vẽ đường tuyến: thông báo Google Maps không có hình tuyến.
+// Đường tuyến chỉ có khi điện thoại tự tính tuyến; thông báo Google Maps không có hình tuyến.
 //
 // GPS chỉ bật khi trang này đang mở. Vẽ lại tối đa 5 giây một lần (hoặc ngay khi đổi bước), và chỉ
 // dời khung bản đồ khi xe đã ra xa tâm, vì bản đồ nhấp nháy nếu cập nhật dày (bài thử 2).
@@ -17,6 +17,7 @@ class MapPage extends WatchUi.MapTrackView {
     const REDRAW_MS = 5000;
     const RECENTER_MS = 10000;
     const M_PER_DEG = 111320.0;
+    const ROUTE_COLOR = 0x0055FF;
 
     private var _session as Session;
     private var _timer as Timer.Timer?;
@@ -30,6 +31,7 @@ class MapPage extends WatchUi.MapTrackView {
     private var _drawnAtMs as Number = 0;
     private var _drawnKey as String = "";
     private var _camerasVersion as Number = 0;
+    private var _routeVersion as Number = 0;
 
     function initialize(session as Session) {
         MapTrackView.initialize();
@@ -74,7 +76,7 @@ class MapPage extends WatchUi.MapTrackView {
     }
 
     function onTick() as Void {
-        placeCameras();
+        placeObjects();
         if (!key().equals(_drawnKey) || System.getTimer() - _drawnAtMs >= REDRAW_MS) {
             redraw();
         }
@@ -86,12 +88,24 @@ class MapPage extends WatchUi.MapTrackView {
         redraw();
     }
 
-    // Ghim camera quanh đây; chỉ đặt lại khi điện thoại gửi danh sách mới.
-    private function placeCameras() as Void {
-        if (_camerasVersion == _session.camerasVersion) {
+    // Đường tuyến và ghim camera quanh đây; chỉ đặt lại khi điện thoại gửi dữ liệu mới.
+    private function placeObjects() as Void {
+        if (_camerasVersion == _session.camerasVersion && _routeVersion == _session.routeVersion) {
             return;
         }
         _camerasVersion = _session.camerasVersion;
+        _routeVersion = _session.routeVersion;
+        clear(); // xoá cả tuyến lẫn ghim cũ
+        var r = _session.route;
+        if (r.size() >= 4) {
+            var line = new WatchUi.MapPolyline();
+            line.setColor(ROUTE_COLOR);
+            line.setWidth(8);
+            for (var j = 0; j + 1 < r.size(); j += 2) {
+                line.addLocation(location(r[j] / 100000.0d, r[j + 1] / 100000.0d));
+            }
+            setPolyline(line);
+        }
         var q = _session.cameras;
         var markers = [] as Array<WatchUi.MapMarker>;
         for (var i = 0; i + 1 < q.size(); i += 2) {

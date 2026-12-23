@@ -1,0 +1,98 @@
+package io.github.pichu124.gnavigator.route
+
+import io.github.pichu124.gnavigator.Protocol
+import io.github.pichu124.gnavigator.gmaps.TurnAlerts
+import io.github.pichu124.gnavigator.safety.Fix
+import io.github.pichu124.gnavigator.safety.Geo
+
+/**
+ * Một chuyến dẫn đường theo tuyến tự tính: phát g (chỉ dẫn), a (rung trước lượt rẽ), r (hình tuyến),
+ * và xin tính lại tuyến khi đi lệch. Không phụ thuộc Android để kiểm thử được.
+ */
+class NavSession(
+    private val emit: (Map<String, Any>) -> Unit,
+    private val secondsOfDay: () -> Int,
+    private val requestRoute: (Fix) -> Unit,
+) {
+    var guide: RouteGuide? = null; private set
+    var rerouting = false; private set
+    var finished = false; private set
+    private val alerts = TurnAlerts()
+    private var routeId = 0
+    private var last: Map<String, Any>? = null
+    private var lastAt = NEVER
+    private var askedAt = NEVER
+    private var arrivedAt = -1L
+
+    /** Nhận tuyến mới (lúc đầu hoặc sau khi tính lại); null: không tìm được, giữ tuyến cũ và sẽ thử lại. */
+    fun setRoute(route: Route?) {
+        rerouting = false
+        if (route == null || finished) return
+        guide = RouteGuide(route)
+        alerts.reset()
+        last = null
+        routeId++
+        send(0, force = true)
+        RouteGuide.shapeMessages(route, routeId).forEach(emit)
+    }
+
+    fun onFix(fix: Fix) {
+        val g = guide ?: return
+        if (finished || fix.accuracyM > MAX_ACCURACY_M) return
+        g.onFix(fix)
+        if (g.arrived) {
+            if (arrivedAt < 0) arrivedAt = fix.timeMs
+            if (fix.timeMs - arrivedAt >= END_AFTER_MS) return stop()
+        } else if (g.offRoute && !rerouting && fix.timeMs - askedAt >= REROUTE_EVERY_MS) {
+            rerouting = true
+            askedAt = fix.timeMs
+            requestRoute(fix)
+        }
+        // Đang lệch tuyến thì khoảng cách cũ vô nghĩa: giữ yên tới khi có tuyến mới.
+        if (!g.offRoute) send(fix.timeMs, force = false)
+    }
+
+    private fun send(now: Long, force: Boolean) {
+        val msg = guide!!.message(secondsOfDay())
+        alerts.onGuidance(msg)?.let(emit)
+        val old = last
+        if (msg == old) return
+        val urgent = old == null || old["m"] != msg["m"] || old["n"] != msg["n"] || (msg["d"] as Int) <= 100
+        if (!force && !urgent && now - lastAt < EVERY_MS) return
+        last = msg
+        lastAt = now
+        emit(msg)
+    }
+
+    fun stop() {
+        if (finished) return
+        finished = true
+        emit(mapOf("v" to Protocol.VERSION, "k" to "c", "x" to "end"))
+    }
+
+    companion object {
+        private const val NEVER = Long.MIN_VALUE / 2
+        private const val MAX_ACCURACY_M = 50.0
+        private const val END_AFTER_MS = 15_000L
+        private const val REROUTE_EVERY_MS = 10_000L
+        private const val EVERY_MS = 2_000L
+
+        /** Chuyến chạy giả dọc theo tuyến, mỗi giây một vị trí, để xem thử khi ngồi ở nhà. */
+        fun simulate(route: Route, startMs: Long, kmh: Double): List<Fix> {
+            val step = kmh / 3.6
+            val out = ArrayList<Fix>()
+            var i = 0
+            var done = 0.0
+            while (done < route.lengthM) {
+                while (i < route.size - 2 && route.metersAt[i + 1] <= done) i++
+                val len = route.metersAt[i + 1] - route.metersAt[i]
+                val t = if (len == 0.0) 0.0 else (done - route.metersAt[i]) / len
+                val (x, y) = Geo.offset(route.lat[i], route.lon[i], route.lat[i + 1], route.lon[i + 1])
+                out.add(Fix(route.lat[i] + (route.lat[i + 1] - route.lat[i]) * t, route.lon[i] + (route.lon[i + 1] - route.lon[i]) * t,
+                    startMs + out.size * 1000L, step, Geo.bearing(x, y), 5.0))
+                done += step
+            }
+            return out
+        }
+    }
+}
