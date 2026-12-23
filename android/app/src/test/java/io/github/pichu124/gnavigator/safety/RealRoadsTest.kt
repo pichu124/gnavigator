@@ -9,7 +9,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 
 /**
- * Chạy trên dữ liệu Hà Nội thật (roads.bin do CI dựng; không có tệp thì bỏ qua).
+ * Chạy trên dữ liệu thật (roads.bin do CI dựng; không có tệp thì bỏ qua).
  * Lái giả dọc theo đường, GPS lệch ngẫu nhiên, rồi đếm số lần biển đúng / không rõ / sai.
  */
 class RealRoadsTest {

@@ -1,6 +1,7 @@
-"""Dựng roads.bin: đường, giới hạn tốc độ và camera Hà Nội cho app điện thoại.
+"""Dựng roads.bin: đường, giới hạn tốc độ và camera cho app điện thoại.
 
-    python -m gnavtools.roadsdb osm/hanoi.osm.pbf --urban 105.74,20.95,105.92,21.10 \
+    python -m gnavtools.roadsdb osm/north.osm.pbf --urban 105.74,20.95,105.92,21.10 \
+        --detail 105.15,20.52,106.10,21.44 \
         --cameras osm/cameras/2026-04-01-located.csv --note "mốc dữ liệu ..." --out roads.bin
 
 Định dạng (số nguyên big-endian; đọc bằng android/app/.../safety/RoadData.kt):
@@ -48,6 +49,7 @@ AREA_TOLERANCE_M = 8.0
 ALLOWED = {"yes", "designated", "permissive", "destination", "delivery", "customers", "private"}
 MAX_DELTA = 32_767
 MOTORCYCLE_MAX = 70
+CELL_DEG = 0.05
 
 
 @dataclass
@@ -195,6 +197,20 @@ def read_cameras(path: Path) -> list[tuple[LonLat, int, str]]:
     return out
 
 
+def select(ways: list[osmload.Way], detail: BBox | None) -> list[osmload.Way]:
+    """Trong khung [detail] giữ mọi đường; ngoài khung bỏ đường nhỏ không tên cho nhẹ. Rồi xếp các đường gần nhau
+    đứng cạnh nhau trong tệp, để khi tìm tuyến ngắn app chỉ phải đụng tới một phần nhỏ của dữ liệu."""
+    def keep(w: osmload.Way) -> bool:
+        return (detail is None or w.highway in osmload.MAIN_HIGHWAYS or bool(w.tags.get("name"))
+                or any(in_bbox(p, detail) for p in w.coords))
+
+    def cell(w: osmload.Way) -> tuple[int, int]:
+        lon, lat = w.coords[0]
+        return int(lat / CELL_DEG), int(lon / CELL_DEG)
+
+    return sorted(filter(keep, ways), key=cell)
+
+
 def build(data: osmload.OsmData, urban: BBox, cameras: list[tuple[LonLat, int, str]], note: str,
           areas: list[osmload.Area] | None = None) -> bytes:
     names = Names()
@@ -281,12 +297,14 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("osm")
     ap.add_argument("--urban", required=True, type=parse_bbox, help="khung coi là khu đông dân cư")
+    ap.add_argument("--detail", type=parse_bbox, help="khung giữ cả đường nhỏ không tên; bỏ trống: giữ hết ở mọi nơi")
     ap.add_argument("--cameras", action="append", default=[], help="CSV đã định vị (gnavtools.cameras)")
     ap.add_argument("--note", default="")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
     cameras = [c for f in args.cameras for c in read_cameras(Path(f))]
     data = osmload.load(args.osm)
+    data.ways = select(data.ways, args.detail)
     blob = build(data, args.urban, cameras, "© OpenStreetMap contributors (ODbL). " + args.note,
                  osmload.load_areas(args.osm))
     Path(args.out).write_bytes(blob)

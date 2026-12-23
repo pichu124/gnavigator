@@ -18,7 +18,7 @@ class Ground(val isWater: Boolean, val latE6: IntArray, val lonE6: IntArray)
 class Camera(val id: Int, val lat: Double, val lon: Double, val isSpeed: Boolean, val name: String)
 
 /**
- * Dữ liệu đường và camera Hà Nội, đọc từ roads.bin (định dạng: tools/gnavtools/roadsdb.py).
+ * Dữ liệu đường và camera, đọc từ roads.bin (định dạng: tools/gnavtools/roadsdb.py).
  * Nằm gọn trong mảng số và có chỉ mục lưới, để tra mỗi giây một lần không tốn pin.
  */
 class RoadData private constructor(
@@ -73,6 +73,9 @@ class RoadData private constructor(
     /** Các điểm (lat, lon) của một đường, theo chiều vẽ. */
     fun path(way: Int): List<Pair<Double, Double>> =
         (wayStart[way] until wayStart[way + 1]).map { latE6[it] / 1e6 to lonE6[it] / 1e6 }
+
+    fun firstPoint(way: Int) = wayStart[way]
+    fun lastPoint(way: Int) = wayStart[way + 1] - 1
 
     fun name(way: Int): String = names[wayName[way]]
     fun isOneway(way: Int) = wayFlags[way].toInt() and 1 != 0
@@ -139,7 +142,7 @@ class RoadData private constructor(
     private fun cell(e6: Double, origin: Int) = floor((e6 - origin) / CELL_E6).toInt()
 
     companion object {
-        private const val CELL_E6 = 2000 // khoảng 200 m
+        private const val CELL_E6 = 4000 // khoảng 400 m
         private const val M_PER_E6 = 0.11132
         const val VERSION = 2
 

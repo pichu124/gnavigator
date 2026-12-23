@@ -14,13 +14,16 @@ class PlaceSearch(private val data: RoadData) {
     private val roads: List<Pair<String, IntArray>>
 
     init {
-        val byName = HashMap<String, MutableList<Int>>()
+        // Phố trùng tên ở hai thành phố là hai kết quả, nên gom theo tên và theo ô khoảng 50 km.
+        val byName = HashMap<Pair<String, Int>, MutableList<Int>>()
         for (w in 0 until data.wayCount) {
             val n = data.name(w)
-            if (n.isNotEmpty() && !data.isMinor(w)) byName.getOrPut(n) { ArrayList() }.add(w)
+            if (n.isNotEmpty() && !data.isMinor(w)) byName.getOrPut(n to area(w)) { ArrayList() }.add(w)
         }
-        roads = byName.map { (n, w) -> n to w.toIntArray() }
+        roads = byName.map { (n, w) -> n.first to w.toIntArray() }
     }
+
+    private fun area(way: Int) = data.firstPoint(way).let { p -> data.latE6[p] / 500_000 * 1000 + data.lonE6[p] / 500_000 }
 
     private val roadKeys = roads.map { fold(it.first) }
 
@@ -30,7 +33,9 @@ class PlaceSearch(private val data: RoadData) {
         val whole = words.joinToString(" ")
         fun score(key: String, distM: Double): Double {
             val match = if (key == whole) 0.0 else if (key.startsWith(whole)) 2_000.0 else if (" $key".contains(" $whole")) 4_000.0 else 8_000.0
-            return match + distM
+            // Xa hơn vài chục km thì khoảng cách không còn quan trọng bằng tên: gõ "Hạ Long" phải ra Hạ Long.
+            val nearby = if (key == whole) 3_000.0 else 20_000.0
+            return match + if (distM <= nearby) distM else nearby + (distM - nearby) * 0.05
         }
         val found = ArrayList<Pair<Double, Place>>()
         for (i in placeKeys.indices) {

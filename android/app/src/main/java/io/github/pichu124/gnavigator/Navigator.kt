@@ -13,6 +13,7 @@ import io.github.pichu124.gnavigator.route.Route
 import io.github.pichu124.gnavigator.route.Router
 import io.github.pichu124.gnavigator.route.SharedPlace
 import io.github.pichu124.gnavigator.safety.Fix
+import io.github.pichu124.gnavigator.safety.Geo
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Calendar
@@ -116,7 +117,7 @@ object Navigator {
             val address = finalUrl?.let(SharedPlace::nameInUrl)
             val name = p.name.ifEmpty { address ?: "" }
             val at = finalUrl?.let(SharedPlace::coordinates)
-                ?: listOfNotNull(address, name.ifEmpty { null }).firstNotNullOfOrNull { geocode(app, it) }
+                ?: listOfNotNull(address, name.ifEmpty { null }).firstNotNullOfOrNull { geocode(app, it, near) }
             main.post {
                 if (at != null) onDone(Place(name.ifEmpty { "Điểm được chia sẻ" }, at.first, at.second, 0.0, false), name)
                 else if (name.isEmpty()) onDone(null, "")
@@ -147,7 +148,9 @@ object Navigator {
     }
 
     @Suppress("DEPRECATION") // bản không đồng bộ chỉ có từ Android 13; ở đây đã chạy ở luồng riêng
-    private fun geocode(context: Context, name: String): Pair<Double, Double>? = runCatching {
-        Geocoder(context).getFromLocationName(name, 1, 20.5, 105.2, 21.45, 106.1)?.firstOrNull()?.let { it.latitude to it.longitude }
+    private fun geocode(context: Context, name: String, near: Pair<Double, Double>): Pair<Double, Double>? = runCatching {
+        // Khung miền Bắc; tên phố trùng nhau ở nhiều tỉnh thì lấy chỗ gần nhất.
+        Geocoder(context).getFromLocationName(name, 5, 19.85, 102.0, 23.5, 108.3)?.map { it.latitude to it.longitude }
+            ?.minByOrNull { (la, lo) -> Geo.offset(near.first, near.second, la, lo).let { (x, y) -> Geo.hypot(x, y) } }
     }.getOrNull()
 }

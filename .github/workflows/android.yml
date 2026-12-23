@@ -42,7 +42,7 @@ jobs:
         with:
           path: osm/vietnam-latest.osm.pbf
           key: osm-vietnam-${{ steps.week.outputs.key }}
-      - name: Build Hanoi road data
+      - name: Build road data
         working-directory: .
         run: |
           pip install -q -e tools
@@ -64,7 +64,7 @@ jobs:
       - name: Road match summary
         if: always()
         run: |
-          grep -hoE "(ROADS|MATCH|DEMO|ROUTE) .*" app/build/test-results/testDebugUnitTest/*Real*Test.xml 2>/dev/null \
+          grep -hoE "(ROADS|MATCH|DEMO|ROUTE|FAR) .*" app/build/test-results/testDebugUnitTest/*Real*Test.xml 2>/dev/null \
             | while read -r line; do echo "::notice title=roads::$line"; done
       - uses: actions/upload-artifact@v7
         with:
@@ -134,7 +134,7 @@ jobs:
           | \`gnav-notiflog.apk\` | gnav ghi thông báo (bài thử 5) |
           | \`gnav-linktest.apk\` | gnav thử liên kết (bài thử 1) |
           | \`gnavigator.apk\` | app chính: dẫn đường, giới hạn tốc độ, camera (đã kèm sẵn roads.bin) |
-          | \`roads.bin\` | dữ liệu đường và camera Hà Nội, không cần tải để dùng app |
+          | \`roads.bin\` | dữ liệu đường miền Bắc và camera Hà Nội, không cần tải để dùng app |
           | \`update.properties\` | để app tự biết có bản mới |
 
           roads.bin chứa dữ liệu © OpenStreetMap contributors, theo giấy phép ODbL 1.0 (https://opendatacommons.org/licenses/odbl/). Cách dựng: \`.github/scripts/build-roads.sh\`.

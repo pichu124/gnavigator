@@ -15,6 +15,9 @@ android {
         versionName = "0.4.0"
     }
 
+    // Dữ liệu đường thật tốn vài trăm MB khi nhiều tuyến được tính cùng lúc.
+    testOptions { unitTests.all { it.maxHeapSize = "2g" } }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

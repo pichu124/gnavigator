@@ -8,7 +8,7 @@ import io.github.pichu124.gnavigator.safety.RoadData
 import kotlin.math.abs
 import kotlin.math.atan2
 
-/** Toạ độ phẳng tính bằng mét, đủ chính xác cho vùng Hà Nội. Trục y hướng xuống nam, như màn hình. */
+/** Toạ độ phẳng tính bằng mét; càng xa vĩ tuyến 21 càng méo theo chiều ngang, nhiều nhất khoảng 2% ở miền Bắc. Trục y hướng xuống nam, như màn hình. */
 object Flat {
     private const val KX = 111_320 * 0.93358 // cos 21 độ
     private const val KY = 111_320.0
@@ -48,6 +48,8 @@ class MapPainter(private val data: RoadData) {
 
     private class Named(val text: String, val rank: Int, val x: Double, val y: Double, val angle: Float, val len: Double)
 
+    private val bigWays by lazy { (0 until data.wayCount).filter { data.roadClass(it) <= WIDE_CLASS }.toIntArray() }
+
     /** [scale]: pixel ảnh mỗi dp, để nét đường dày như nhau trên mọi máy. */
     fun paint(x: Double, y: Double, mpp: Double, side: Int, scale: Float, colors: Palette): MapFrame {
         val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.RGB_565)
@@ -64,7 +66,8 @@ class MapPainter(private val data: RoadData) {
             perDp < 11 -> 11
             perDp < 30 -> 9
             perDp < 90 -> 7
-            else -> 5
+            perDp < 300 -> 5
+            else -> 3
         }
         val lines = Array(14) { Lines() }
         val names = HashMap<String, Named>()
@@ -72,14 +75,11 @@ class MapPainter(private val data: RoadData) {
         val la1 = (Flat.lat(y - half) * 1e6).toInt()
         val lo0 = (Flat.lon(x - half) * 1e6).toInt()
         val lo1 = (Flat.lon(x + half) * 1e6).toInt()
-        data.forEachSegmentIn(la0, lo0, la1, lo1) { i ->
-            val w = data.pointWay[i]
-            val cls = data.roadClass(w)
-            if (cls > lowest) return@forEachSegmentIn
+        fun segment(w: Int, cls: Int, i: Int, j: Int) {
             val ax = Flat.x(data.lonE6[i] / 1e6)
             val ay = Flat.y(data.latE6[i] / 1e6)
-            val bx = Flat.x(data.lonE6[i + 1] / 1e6)
-            val by = Flat.y(data.latE6[i + 1] / 1e6)
+            val bx = Flat.x(data.lonE6[j] / 1e6)
+            val by = Flat.y(data.latE6[j] / 1e6)
             lines[cls].add(((ax - minX) / mpp).toFloat(), ((ay - minY) / mpp).toFloat(),
                 ((bx - minX) / mpp).toFloat(), ((by - minY) / mpp).toFloat())
             val name = data.name(w)
@@ -93,6 +93,26 @@ class MapPainter(private val data: RoadData) {
                 if (old == null || len > old.len) {
                     names[key] = Named(name, cls, mx, my, Math.toDegrees(atan2(by - ay, bx - ax)).toFloat(), len)
                 }
+            }
+        }
+        if (lowest > WIDE_CLASS) data.forEachSegmentIn(la0, lo0, la1, lo1) { i ->
+            val w = data.pointWay[i]
+            val cls = data.roadClass(w)
+            if (cls <= lowest) segment(w, cls, i, i + 1)
+        } else for (w in bigWays) {
+            // Nhìn rộng: chỉ xét đường lớn, và bỏ các điểm sát nhau dưới một pixel.
+            val cls = data.roadClass(w)
+            if (cls > lowest) continue
+            val end = data.lastPoint(w)
+            val step = (mpp / 0.11132).toInt()
+            var i = data.firstPoint(w)
+            for (j in i + 1..end) {
+                val la = data.latE6[j]
+                val lo = data.lonE6[j]
+                if (j < end && abs(la - data.latE6[i]) < step && abs(lo - data.lonE6[i]) < step) continue
+                if (maxOf(la, data.latE6[i]) >= la0 && minOf(la, data.latE6[i]) <= la1 &&
+                    maxOf(lo, data.lonE6[i]) >= lo0 && minOf(lo, data.lonE6[i]) <= lo1) segment(w, cls, i, j)
+                i = j
             }
         }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
@@ -169,6 +189,7 @@ class MapPainter(private val data: RoadData) {
     }
 
     private companion object {
+        const val WIDE_CLASS = 7
         const val LABEL_CELL_DP = 260
         const val LABEL_GAP_DP = 90
     }

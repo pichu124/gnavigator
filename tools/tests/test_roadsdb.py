@@ -95,3 +95,19 @@ def test_restrictions_and_areas_are_written():
 def test_simplify_keeps_corners():
     pts = [(105.8, 21.0), (105.805, 21.00001), (105.81, 21.0), (105.81, 21.01)]
     assert roadsdb.simplify(pts, 8) == [pts[0], pts[2], pts[3]]
+
+
+def test_select_drops_unnamed_small_roads_outside_detail_box():
+    def way(i, highway, lon, **tags):
+        return Way(i, {"highway": highway, **tags}, [1, 2], [(lon, 21.0), (lon + 0.001, 21.0)])
+    ways = [way(1, "residential", 105.8), way(2, "residential", 107.0), way(3, "residential", 107.0, name="Phố X"),
+            way(4, "tertiary", 107.0), way(5, "primary_link", 107.0), way(6, "unclassified", 104.0)]
+    box = (105.15, 20.52, 106.10, 21.44)
+    assert sorted(w.id for w in roadsdb.select(ways, box)) == [1, 3, 4, 5]
+    assert len(roadsdb.select(ways, None)) == 6
+
+
+def test_select_puts_neighbours_together():
+    ways = [Way(i, {"highway": "primary"}, [1, 2], [(lon, 21.01), (lon, 21.02)])
+            for i, lon in enumerate([105.81, 107.01, 105.82, 107.02])]
+    assert [w.id for w in roadsdb.select(ways, None)] == [0, 2, 1, 3]

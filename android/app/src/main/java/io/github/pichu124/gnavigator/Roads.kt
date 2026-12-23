@@ -6,6 +6,7 @@ import android.os.Looper
 import io.github.pichu124.gnavigator.route.SavedPlaces
 import io.github.pichu124.gnavigator.safety.RoadData
 import io.github.pichu124.gnavigator.safety.Vehicle
+import java.io.InputStream
 
 /** Nạp dữ liệu đường một lần (vài giây, chạy ngầm) và nhớ loại xe đang chọn. */
 object Roads {
@@ -24,7 +25,7 @@ object Roads {
         state = "đang nạp"
         val app = context.applicationContext
         Thread {
-            val result = runCatching { RoadData.parse(app.assets.open("roads.bin").use { it.readBytes() }) }
+            val result = runCatching { RoadData.parse(app.assets.open("roads.bin").use(::readAll)) }
             main.post {
                 loading = false
                 val d = result.getOrNull()
@@ -35,6 +36,20 @@ object Roads {
                 waiting.clear()
             }
         }.start()
+    }
+
+    /** Như readBytes nhưng cấp đúng cỡ ngay từ đầu, khỏi tốn gấp đôi bộ nhớ với tệp vài chục MB. */
+    private fun readAll(s: InputStream): ByteArray {
+        val out = ByteArray(s.available())
+        var n = 0
+        while (n < out.size) {
+            val r = s.read(out, n, out.size - n)
+            if (r < 0) break
+            n += r
+        }
+        if (n < out.size) return out.copyOf(n)
+        val extra = s.readBytes() // bình thường là rỗng
+        return if (extra.isEmpty()) out else out + extra
     }
 
     fun vehicle(context: Context): Vehicle =

@@ -450,7 +450,9 @@ class HomeActivity : Activity() {
             }
             Sheet.PREVIEW -> {
                 title = p!!.name
-                sub = "${Format.distanceText(r!!.lengthM.toInt())}, khoảng ${Format.duration(r.seconds)} nếu không kẹt xe"
+                val short = p.distanceTo(r!!.lat.last(), r.lon.last()).toInt()
+                sub = "${Format.distanceText(r.lengthM.toInt())}, khoảng ${Format.duration(r.seconds)} nếu không kẹt xe" +
+                    if (short > GAP_M) "\nTuyến dừng cách nơi đến ${Format.distanceText(short)}, app không có đường nhỏ ở đó" else ""
             }
             Sheet.SAVE -> { title = p!!.name; sub = "Xem ghim đỏ đã đúng chỗ chưa" }
             Sheet.WAIT -> { title = p!!.name; sub = message ?: if (here == null) "Đang chờ vị trí của bạn…" else "Đang tính tuyến…" }
@@ -506,7 +508,7 @@ class HomeActivity : Activity() {
             planning = false
             if (chosen !== to || Roads.vehicle(this) != vehicle) return@plan planIfReady()
             preview = r
-            if (r == null) message = "Không tìm được tuyến. App chỉ có đường quanh Hà Nội."
+            if (r == null) message = "Không tìm được tuyến. App chỉ có đường ở miền Bắc."
             map.setRoute(r)
             refresh()
             sheet.post { map.showRoute(insetTop + px(86), sheet.height + px(24)) }
@@ -693,5 +695,7 @@ class HomeActivity : Activity() {
 
     private companion object {
         val CENTER = 21.0285 to 105.8522
+        /** Tuyến hết trước nơi đến xa hơn chừng này thì nói cho biết. */
+        const val GAP_M = 200
     }
 }

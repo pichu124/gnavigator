@@ -14,7 +14,7 @@ class RoadGraph(val data: RoadData) {
 
     init {
         var bits = 16
-        while (1 shl bits < nextSame.size * 2) bits++
+        while (1 shl bits < nextSame.size + nextSame.size / 3) bits++ // bảng tạm, đầy tối đa 3/4
         val table = IntArray(1 shl bits) { -1 }
         for (p in nextSame.indices) {
             var h = ((data.latE6[p] * 73_856_093) xor (data.lonE6[p] * 19_349_663)).let { (it xor (it ushr 15)) and (table.size - 1) }

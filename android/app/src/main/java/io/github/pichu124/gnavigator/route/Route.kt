@@ -24,22 +24,26 @@ class Route(
 
     private fun segmentLength(i: Int) = Geo.offset(lat[i], lon[i], lat[i + 1], lon[i + 1]).let { (x, y) -> Geo.hypot(x, y) }
 
-    /** Rút gọn (Douglas-Peucker) xuống tối đa [maxPoints] điểm, để gửi sang đồng hồ. */
-    fun simplified(maxPoints: Int): List<Int> {
+    /** Điểm cuối cùng nằm trước mét [m]. */
+    fun indexAt(m: Double): Int = metersAt.binarySearch(m).let { if (it < 0) -it - 2 else it }.coerceIn(0, size - 1)
+
+    /** Rút gọn (Douglas-Peucker) khúc [first]..[last] xuống tối đa [maxPoints] điểm, để gửi sang đồng hồ. */
+    fun simplified(maxPoints: Int, first: Int = 0, last: Int = size - 1): List<Int> {
         var tolerance = 4.0
         while (true) {
-            val kept = simplify(tolerance)
+            val kept = simplify(tolerance, first, last)
             if (kept.size <= maxPoints) return kept
             tolerance *= 1.5
         }
     }
 
-    private fun simplify(tolerance: Double): List<Int> {
+    /** Các điểm cần giữ để hình khúc [first]..[last] lệch không quá [tolerance] mét. */
+    fun simplify(tolerance: Double, first: Int = 0, last: Int = size - 1): List<Int> {
         val keep = BooleanArray(size)
-        keep[0] = true
-        keep[size - 1] = true
+        keep[first] = true
+        keep[last] = true
         val stack = ArrayDeque<Pair<Int, Int>>()
-        stack.add(0 to size - 1)
+        stack.add(first to last)
         while (stack.isNotEmpty()) {
             val (a, b) = stack.removeLast()
             val (dx, dy) = Geo.offset(lat[a], lon[a], lat[b], lon[b])

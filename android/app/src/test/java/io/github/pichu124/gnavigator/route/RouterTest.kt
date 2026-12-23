@@ -177,6 +177,49 @@ class RouterTest {
         assertEquals(parts.indices.toList(), parts.map { it["i"] })
     }
 
+    @Test fun longRouteShapeFollowsTheCar() {
+        // Đường 60 km uốn lượn: từng khúc phải bám sát, khúc sau gửi trước khi hết khúc trước.
+        val pts = (0..1200).map { it * 50.0 to 200 * kotlin.math.sin(it / 6.0) }
+        val r = route(listOf(way("Quốc lộ", *pts.toTypedArray(), cls = 2)), 0.0 to 0.0, pts.last())!!
+        val s = session()
+        s.setRoute(r)
+        val rawEnds = ArrayList<Double>()
+        for (f in NavSession.simulate(r, 0, 90.0)) {
+            s.onFix(f)
+            val q = ofType("r").last()["q"] as List<*>
+            rawEnds.add((q[q.size - 1] as Int) / 1e5 - f.lon)
+        }
+        assertTrue(ofType("r").size > 4)
+        assertTrue(ofType("r").all { (it["q"] as List<*>).size <= 120 })
+        // Lúc nào phía trước cũng còn ít nhất vài km đường xanh, trừ đoạn cuối.
+        assertTrue(rawEnds.dropLast(300).all { it > 0.02 })
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test fun longTripSkipsSmallRoadsInTheMiddle() {
+        // Đường tắt nhỏ ở giữa ngắn hơn một chút nhưng không đáng xét; nếu là lối duy nhất thì vẫn phải tìm ra.
+        fun line(name: String, x0: Int, x1: Int, y: Double, cls: Int) =
+            way(name, *(x0..x1 step 1000).map { it.toDouble() to (if (it == x0 || it == x1) 0.0 else y) }.toTypedArray(), cls = cls)
+        val a = line("QL1", 0, 25000, 0.0, 2)
+        val b = line("QL2", 35000, 60000, 0.0, 2)
+        val main = line("Vòng", 25000, 35000, 900.0, 2)
+        val small = line("Tắt", 25000, 35000, 100.0, 11)
+        val names = { r: Route, d: List<TestWay> -> r.ways.map { d[it].name }.toSet() }
+        val both = listOf(a, b, main, small)
+        assertEquals(setOf("QL1", "Vòng", "QL2"), names(route(both, 100.0 to 0.0, 59900.0 to 0.0)!!, both))
+        val only = listOf(a, b, small)
+        assertEquals(setOf("QL1", "Tắt", "QL2"), names(route(only, 100.0 to 0.0, 59900.0 to 0.0)!!, only))
+    }
+
+    @Test fun searchFindsFarTownByExactName() {
+        val near = (1..30).map { Triple("Nhà hàng Hạ Long $it", 500.0 * it, 0.0) }
+        val data = TestRoads.data(listOf(way("Trần Phú", 0.0 to 0.0, 100.0 to 0.0), way("Trần Phú", 90_000.0 to 0.0, 90_100.0 to 0.0)),
+            places = near + Triple("Hạ Long", 130_000.0, 0.0))
+        val s = PlaceSearch(data)
+        assertTrue(s.find("ha long", lat(0.0), lon(0.0)).any { it.name == "Hạ Long" })
+        assertEquals(2, s.find("trần phú", lat(0.0), lon(0.0)).size)
+    }
+
     @Test fun searchIgnoresAccentsAndPrefersExactAndNear() {
         val data = TestRoads.data(listOf(way("Đường Láng", 0.0 to 0.0, 100.0 to 0.0)), places = listOf(
             Triple("Cà phê Đường Láng", 10.0, 0.0), Triple("Bến xe Mỹ Đình", 3000.0, 0.0), Triple("Trường Mỹ Đình", 10.0, 0.0)))

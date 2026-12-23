@@ -19,7 +19,7 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
     private val lon = data.lonE6
     private val speeds = if (vehicle == Vehicle.CAR) CAR_KMH else MOTORCYCLE_KMH
     private val alleyKmh = if (vehicle == Vehicle.CAR) 5.0 else 10.0
-    private val topSpeed = speeds.max() / 3.6
+    private val topSpeed = maxOf(speeds.max(), if (vehicle == Vehicle.CAR) MOTORWAY_MAX_KMH else 0.0) / 3.6
 
     private class Snap(val segment: Int, val t: Double, val distM: Double, val bearing: Double)
     private class Goal(var cost: Float, var from: Int, var snap: Snap?) // from: trạng thái trước đoạn cuối, -1 nếu cùng đoạn đầu
@@ -28,6 +28,46 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
         val starts = snaps(fromLat, fromLon)
         val goals = snaps(toLat, toLon)
         if (starts.isEmpty() || goals.isEmpty()) return null
+        // Đi xa: ở quãng giữa chỉ xét đường chính, nhanh hơn nhiều mà gần như không đổi tuyến.
+        val far = Geo.offset(fromLat, fromLon, toLat, toLon).let { (x, y) -> Geo.hypot(x, y) } > LONG_TRIP_M
+        val ends = if (far) Ends(fromLat, fromLon, toLat, toLon) else null
+        return search(starts, goals, ends, heading, toLat, toLon, name)
+            ?: if (far) search(starts, goals, null, heading, toLat, toLon, name) else null
+    }
+
+    /** Hai đầu chuyến đi; đường nhỏ chỉ được xét khi ở gần một trong hai. */
+    private inner class Ends(la1: Double, lo1: Double, la2: Double, lo2: Double) {
+        private val laE = doubleArrayOf(la1 * 1e6, la2 * 1e6)
+        private val loE = doubleArrayOf(lo1 * 1e6, lo2 * 1e6)
+        fun near(p: Int) = (0..1).any { i ->
+            abs(lat[p] - laE[i]) * M_PER_E6 < SMALL_ROADS_M && abs(lon[p] - loE[i]) * M_PER_E6 * cosLat < SMALL_ROADS_M
+        }
+    }
+
+    /** Số liệu của từng trạng thái, cấp theo trang khi cần: tuyến ngắn chỉ đụng tới vài trang. */
+    private class States(size: Int) {
+        private val costs = arrayOfNulls<FloatArray>((size shr PAGE_BITS) + 1)
+        private val before = arrayOfNulls<IntArray>(costs.size)
+        fun cost(s: Int) = costs[s shr PAGE_BITS]?.get(s and PAGE_MASK) ?: Float.POSITIVE_INFINITY
+        fun previous(s: Int) = before[s shr PAGE_BITS]!![s and PAGE_MASK]
+        fun set(s: Int, cost: Float, previous: Int) {
+            val page = s shr PAGE_BITS
+            val c = costs[page] ?: FloatArray(PAGE_MASK + 1).also {
+                it.fill(Float.POSITIVE_INFINITY)
+                costs[page] = it
+                before[page] = IntArray(PAGE_MASK + 1)
+            }
+            c[s and PAGE_MASK] = cost
+            before[page]!![s and PAGE_MASK] = previous
+        }
+
+        private companion object {
+            const val PAGE_BITS = 11
+            const val PAGE_MASK = (1 shl PAGE_BITS) - 1
+        }
+    }
+
+    private fun search(starts: List<Snap>, goals: List<Snap>, ends: Ends?, heading: Double?, toLat: Double, toLon: Double, name: String): Route? {
         val nearestGoal = goals.minOf { it.distM }
         val goalSegments = BitSet()
         val goalSnaps = HashMap<Int, Snap>()
@@ -36,8 +76,7 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
             goalSnaps[g.segment] = g
         }
 
-        val cost = FloatArray(lat.size * 2) { Float.POSITIVE_INFINITY }
-        val previous = IntArray(lat.size * 2) { NONE }
+        val states = States(lat.size * 2)
         val done = BitSet()
         val startOf = HashMap<Int, Snap>()
         val best = Goal(Float.POSITIVE_INFINITY, NONE, null)
@@ -72,9 +111,8 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
             val p = if (dir > 0) s.segment + 1 else s.segment
             val state = p * 2 + (if (dir > 0) 1 else 0)
             val c = (base + (if (dir > 0) 1 - s.t else s.t) * full).toFloat()
-            if (c < cost[state]) {
-                cost[state] = c
-                previous[state] = NONE
+            if (c < states.cost(state)) {
+                states.set(state, c, NONE)
                 startOf[state] = s
                 heap.push(c + ahead(p), state)
             }
@@ -89,7 +127,7 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
             val p = state shr 1
             val dir = if (state and 1 == 1) 1 else -1
             val way = data.pointWay[p]
-            val base = cost[state]
+            val base = states.cost(state)
 
             fun go(q: Int, d: Int, turn: Double) {
                 val w = data.pointWay[q]
@@ -108,9 +146,8 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
                 val next = n * 2 + (if (d > 0) 1 else 0)
                 if (done[next]) return
                 val c = (base + turn + seconds).toFloat()
-                if (c < cost[next]) {
-                    cost[next] = c
-                    previous[next] = state
+                if (c < states.cost(next)) {
+                    states.set(next, c, state)
                     heap.push(c + ahead(n), next)
                 }
             }
@@ -125,6 +162,7 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
                 val w = data.pointWay[q]
                 val back = q == p && d == -dir
                 if (!back && (d > 0 || !data.isOneway(w)) && data.allows(w, vehicle) &&
+                    (ends == null || w == way || data.roadClass(w) <= LAST_MAIN_CLASS || ends.near(p)) &&
                     (rules.isNullOrEmpty() || rules.none { if (it.only) it.to != w else it.to == w && w != way })
                 ) {
                     val turn = signedAngle(inBearing, bearing(q, q + d))
@@ -134,21 +172,21 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
         }
 
         val end = best.snap ?: return null
-        val states = ArrayList<Int>()
+        val path = ArrayList<Int>()
         var s = best.from
         while (s != NONE) {
-            states.add(s)
-            s = previous[s]
+            path.add(s)
+            s = states.previous(s)
         }
-        states.reverse()
-        val start = if (states.isEmpty()) bestStart!! else startOf[states[0]]!!
+        path.reverse()
+        val start = if (path.isEmpty()) bestStart!! else startOf[path[0]]!!
         return RouteBuilder(graph, vehicle, ::speed).build(
-            start.segment, start.t, states, end.segment, end.t, name)
+            start.segment, start.t, path, end.segment, end.t, name)
     }
 
     /** Các đoạn đường gần điểm này: gần nhất và những đoạn chỉ xa hơn một chút, để tránh kẹt ở một ngõ cụt. */
     private fun snaps(la: Double, lo: Double): List<Snap> {
-        for (radius in doubleArrayOf(60.0, 200.0, 800.0)) {
+        for (radius in doubleArrayOf(60.0, 200.0, 800.0, 3000.0)) {
             val found = HashMap<Int, Snap>()
             data.forEachSegmentNear(la, lo, radius) { i, d, t, b ->
                 if (data.allows(data.pointWay[i], vehicle)) found[i] = Snap(i, t, d, b)
@@ -168,7 +206,7 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
     private fun speed(way: Int, dir: Int): Double {
         var kmh = if (data.isAlley(way)) alleyKmh else speeds[data.roadClass(way)]
         val limit = data.limit(way, vehicle, dir > 0).kmh
-        if (limit > 0) kmh = minOf(kmh, limit * 0.85)
+        if (limit > 0) kmh = if (vehicle == Vehicle.CAR && data.roadClass(way) == 0) minOf(limit * 0.8, MOTORWAY_MAX_KMH) else minOf(kmh, limit * 0.85)
         if (data.isRestricted(way)) kmh /= 4
         return kmh / 3.6
     }
@@ -231,6 +269,11 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
     companion object {
         private const val NONE = -1
         private const val M_PER_E6 = 0.11132
+        private const val LONG_TRIP_M = 30_000.0
+        private const val SMALL_ROADS_M = 12_000.0
+        private const val LAST_MAIN_CLASS = 9 // tertiary_link, xem CLASSES trong roadsdb.py
+        /** Cao tốc có biển 120: đi trung bình khoảng 96. */
+        private const val MOTORWAY_MAX_KMH = 96.0
         private const val TURN_BACK_S = 40.0
         private const val WRONG_CARRIAGEWAY_S = 600.0
         private const val OFFROAD_S_PER_M = 0.7

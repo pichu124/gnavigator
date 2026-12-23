@@ -92,9 +92,10 @@ class RouteGuide(val route: Route) {
         private const val MISSES = 4
         private const val ARRIVE_M = 25.0
 
-        /** Hình tuyến gửi sang đồng hồ, chia khối; xem protocol/messages.md, thông điệp r. */
-        fun shapeMessages(route: Route, id: Int): List<Map<String, Any>> {
-            val chunks = route.simplified(MAX_POINTS).chunked(CHUNK)
+        /** Hình tuyến từ mét [fromM] tới [toM] gửi sang đồng hồ, chia khối; xem protocol/messages.md, thông điệp r. */
+        fun shapeMessages(route: Route, id: Int, fromM: Double = 0.0, toM: Double = route.lengthM): List<Map<String, Any>> {
+            val last = (route.indexAt(toM) + 1).coerceIn(1, route.size - 1)
+            val chunks = route.simplified(MAX_POINTS, route.indexAt(fromM).coerceAtMost(last - 1), last).chunked(CHUNK)
             return chunks.mapIndexed { i, points ->
                 val q = ArrayList<Int>(points.size * 2)
                 for (p in points) {

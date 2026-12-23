@@ -51,8 +51,8 @@ nhắc lại sau 15 giây. `K` khi còn 300 m, chỉ với camera đo tốc đ�
 
 ## `r` hình tuyến (điện thoại → đồng hồ)
 
-Chỉ có khi điện thoại tự tính tuyến; thông báo Google Maps không có hình tuyến. Tuyến được rút gọn còn tối đa 240 điểm
-(`RouteGuide.shapeMessages`) và chia khối 60 điểm. Đồng hồ vẽ khi đủ mọi khối cùng số hiệu (`Session.onRouteChunk`).
+Chỉ có khi điện thoại tự tính tuyến; thông báo Google Maps không có hình tuyến. Mỗi lần gửi một khúc từ chỗ đang đi tới
+20 km phía trước, rút gọn còn tối đa 240 điểm (`RouteGuide.shapeMessages`) và chia khối 60 điểm; còn dưới 5 km thì điện thoại gửi khúc kế tiếp với số hiệu mới. Đồng hồ vẽ khi đủ mọi khối cùng số hiệu (`Session.onRouteChunk`).
 
 | Khoá | Kiểu | Ý nghĩa |
 |---|---|---|

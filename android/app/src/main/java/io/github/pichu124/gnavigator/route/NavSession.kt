@@ -19,6 +19,8 @@ class NavSession(
     var finished = false; private set
     private val alerts = TurnAlerts()
     private var routeId = 0
+    private var shapeFrom = 0.0
+    private var shapeTo = 0.0
     private var last: Map<String, Any>? = null
     private var lastAt = NEVER
     private var askedAt = NEVER
@@ -31,9 +33,19 @@ class NavSession(
         guide = RouteGuide(route)
         alerts.reset()
         last = null
-        routeId++
         send(0, force = true)
-        RouteGuide.shapeMessages(route, routeId).forEach(emit)
+        sendShape(guide!!)
+    }
+
+    /**
+     * Đồng hồ chỉ nhận được ít điểm, nên tuyến dài gửi từng khúc: đường xanh vẫn bám sát mặt đường
+     * thay vì cắt góc. Khúc sau gửi trước khi đi hết khúc này.
+     */
+    private fun sendShape(g: RouteGuide) {
+        routeId++
+        shapeFrom = (g.progressM - SHAPE_BEHIND_M).coerceAtLeast(0.0)
+        shapeTo = (g.progressM + SHAPE_AHEAD_M).coerceAtMost(g.route.lengthM)
+        RouteGuide.shapeMessages(g.route, routeId, shapeFrom, shapeTo).forEach(emit)
     }
 
     fun onFix(fix: Fix) {
@@ -49,7 +61,10 @@ class NavSession(
             requestRoute(fix)
         }
         // Đang lệch tuyến thì khoảng cách cũ vô nghĩa: giữ yên tới khi có tuyến mới.
-        if (!g.offRoute) send(fix.timeMs, force = false)
+        if (g.offRoute) return
+        send(fix.timeMs, force = false)
+        val runningOut = shapeTo < g.route.lengthM && g.progressM > shapeTo - SHAPE_REFILL_M
+        if (runningOut || g.progressM < shapeFrom) sendShape(g)
     }
 
     private fun send(now: Long, force: Boolean) {
@@ -76,6 +91,9 @@ class NavSession(
         private const val END_AFTER_MS = 15_000L
         private const val REROUTE_EVERY_MS = 10_000L
         private const val EVERY_MS = 2_000L
+        private const val SHAPE_BEHIND_M = 500.0
+        private const val SHAPE_AHEAD_M = 20_000.0
+        private const val SHAPE_REFILL_M = 5_000.0
 
         /** Chuyến chạy giả dọc theo tuyến, mỗi giây một vị trí, để xem thử khi ngồi ở nhà. */
         fun simulate(route: Route, startMs: Long, kmh: Double): List<Fix> {
