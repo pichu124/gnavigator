@@ -1,0 +1,184 @@
+package io.github.pichu124.gnavigator.safety
+
+import java.nio.ByteBuffer
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+
+enum class Vehicle(val label: String) { MOTORCYCLE("Xe máy"), CAR("Ô tô") }
+
+class Camera(val id: Int, val lat: Double, val lon: Double, val isSpeed: Boolean, val name: String)
+
+/**
+ * Dữ liệu đường và camera Hà Nội, đọc từ roads.bin (định dạng: tools/gnavtools/roadsdb.py).
+ * Nằm gọn trong mảng số và có chỉ mục lưới, để tra mỗi giây một lần không tốn pin.
+ */
+class RoadData private constructor(
+    val note: String,
+    private val names: Array<String>,
+    private val wayName: IntArray,
+    private val wayFlags: ByteArray,
+    private val wayLimits: ByteArray, // 6 byte mỗi đường: như trong tệp
+    private val pointWay: IntArray,   // đường chứa điểm này
+    private val latE6: IntArray,
+    private val lonE6: IntArray,
+    val cameras: List<Camera>,
+) {
+    val wayCount get() = wayName.size
+    private val wayStart = IntArray(wayName.size + 1).also { s ->
+        for (w in pointWay) s[w + 1]++
+        for (i in 1 until s.size) s[i] += s[i - 1]
+    }
+    private val minLat = latE6.minOrNull() ?: 0
+    private val minLon = lonE6.minOrNull() ?: 0
+    private val rows = ((latE6.maxOrNull() ?: 0) - minLat) / CELL_E6 + 1
+    private val cols = ((lonE6.maxOrNull() ?: 0) - minLon) / CELL_E6 + 1
+    private val cellStart = IntArray(rows * cols + 1)
+    private val cellSegments: IntArray
+
+    init {
+        forEachSegmentCell { cell, _ -> cellStart[cell + 1]++ }
+        for (i in 1..rows * cols) cellStart[i] += cellStart[i - 1]
+        cellSegments = IntArray(cellStart[rows * cols])
+        val next = cellStart.copyOf()
+        forEachSegmentCell { cell, seg -> cellSegments[next[cell]++] = seg }
+    }
+
+    private inline fun forEachSegmentCell(action: (cell: Int, segment: Int) -> Unit) {
+        for (i in 0 until latE6.size - 1) {
+            if (pointWay[i] != pointWay[i + 1]) continue
+            val r0 = (min(latE6[i], latE6[i + 1]) - minLat) / CELL_E6
+            val r1 = (max(latE6[i], latE6[i + 1]) - minLat) / CELL_E6
+            val c0 = (min(lonE6[i], lonE6[i + 1]) - minLon) / CELL_E6
+            val c1 = (max(lonE6[i], lonE6[i + 1]) - minLon) / CELL_E6
+            for (r in r0..r1) for (c in c0..c1) action(r * cols + c, i)
+        }
+    }
+
+    /** Các điểm (lat, lon) của một đường, theo chiều vẽ. */
+    fun path(way: Int): List<Pair<Double, Double>> =
+        (wayStart[way] until wayStart[way + 1]).map { latE6[it] / 1e6 to lonE6[it] / 1e6 }
+
+    fun name(way: Int): String = names[wayName[way]]
+    fun isOneway(way: Int) = wayFlags[way].toInt() and 1 != 0
+    fun isMinor(way: Int) = wayFlags[way].toInt() and 8 != 0
+    fun allows(way: Int, v: Vehicle) = wayFlags[way].toInt() and (if (v == Vehicle.MOTORCYCLE) 2 else 4) == 0
+
+    fun limit(way: Int, v: Vehicle, forward: Boolean): Limit {
+        val moto = if (v == Vehicle.MOTORCYCLE) 1 else 0
+        val kmh = wayLimits[way * 6 + moto * 2 + (if (forward) 0 else 1)].toInt() and 0xFF
+        return if (kmh == 0) Limit.UNKNOWN else Limit(kmh, wayLimits[way * 6 + 4 + moto].toInt())
+    }
+
+    /** Gọi [action] với từng đoạn thẳng trong [radiusM] mét quanh điểm (có thể lặp lại một đoạn). */
+    fun forEachNear(lat: Double, lon: Double, radiusM: Double, action: (way: Int, distM: Double, bearing: Double) -> Unit) {
+        val kx = M_PER_E6 * cos(lat * PI / 180)
+        val latE = lat * 1e6
+        val lonE = lon * 1e6
+        val r0 = cell(latE - radiusM / M_PER_E6, minLat).coerceAtLeast(0)
+        val r1 = cell(latE + radiusM / M_PER_E6, minLat).coerceAtMost(rows - 1)
+        val c0 = cell(lonE - radiusM / kx, minLon).coerceAtLeast(0)
+        val c1 = cell(lonE + radiusM / kx, minLon).coerceAtMost(cols - 1)
+        for (r in r0..r1) for (c in c0..c1) {
+            for (k in cellStart[r * cols + c] until cellStart[r * cols + c + 1]) {
+                val i = cellSegments[k]
+                val ax = (lonE6[i] - lonE) * kx
+                val ay = (latE6[i] - latE) * M_PER_E6
+                val dx = (lonE6[i + 1] - lonE6[i]) * kx
+                val dy = (latE6[i + 1] - latE6[i]) * M_PER_E6
+                val len2 = dx * dx + dy * dy
+                val t = if (len2 == 0.0) 0.0 else (-(ax * dx + ay * dy) / len2).coerceIn(0.0, 1.0)
+                val d = Geo.hypot(ax + t * dx, ay + t * dy)
+                if (d <= radiusM) action(pointWay[i], d, Geo.bearing(dx, dy))
+            }
+        }
+    }
+
+    private fun cell(e6: Double, origin: Int) = floor((e6 - origin) / CELL_E6).toInt()
+
+    companion object {
+        private const val CELL_E6 = 2000 // khoảng 200 m
+        private const val M_PER_E6 = 0.11132
+        const val VERSION = 1
+
+        fun parse(bytes: ByteArray): RoadData {
+            val b = ByteBuffer.wrap(bytes)
+            val magic = ByteArray(4).also { b.get(it) }
+            require(String(magic, Charsets.US_ASCII) == "GNRD") { "không phải roads.bin" }
+            val version = b.short.toInt()
+            require(version == VERSION) { "roads.bin phiên bản $version, app cần $VERSION" }
+            val note = b.string()
+            val names = Array(b.int) { b.string() }
+            val n = b.int
+            val wayName = IntArray(n)
+            val flags = ByteArray(n)
+            val limits = ByteArray(n * 6)
+            // Lượt 1: đếm điểm để cấp mảng vừa đủ.
+            val start = b.position()
+            var total = 0
+            for (w in 0 until n) {
+                b.position(b.position() + 12)
+                val count = b.short.toInt() and 0xFFFF
+                total += count
+                b.position(b.position() + 8 + (count - 1) * 4)
+            }
+            b.position(start)
+            val pointWay = IntArray(total)
+            val lat = IntArray(total)
+            val lon = IntArray(total)
+            var p = 0
+            for (w in 0 until n) {
+                wayName[w] = b.int
+                flags[w] = b.get()
+                b.get() // tầng: chưa dùng
+                b.get(limits, w * 6, 6)
+                val count = b.short.toInt() and 0xFFFF
+                for (i in 0 until count) {
+                    lat[p] = if (i == 0) b.int else lat[p - 1] + b.short
+                    lon[p] = if (i == 0) b.int else lon[p - 1] + b.short
+                    pointWay[p++] = w
+                }
+            }
+            val cameras = List(b.int) { id ->
+                val la = b.int / 1e6
+                val lo = b.int / 1e6
+                val speed = b.get().toInt() == 1
+                Camera(id, la, lo, speed, names[b.int])
+            }
+            return RoadData(note, names, wayName, flags, limits, pointWay, lat, lon, cameras)
+        }
+
+        private fun ByteBuffer.string(): String {
+            val raw = ByteArray(short.toInt() and 0xFFFF)
+            get(raw)
+            return String(raw, Charsets.UTF_8)
+        }
+    }
+}
+
+/** Giới hạn tốc độ. confidence: 0 không rõ, 1 mặc định theo Thông tư 38, 2 theo OSM. */
+data class Limit(val kmh: Int, val confidence: Int) {
+    companion object { val UNKNOWN = Limit(0, 0) }
+}
+
+object Geo {
+    fun hypot(x: Double, y: Double) = kotlin.math.sqrt(x * x + y * y)
+
+    /** Hướng của vectơ (đông, bắc), độ, 0 = bắc, theo chiều kim đồng hồ. */
+    fun bearing(east: Double, north: Double): Double {
+        val deg = kotlin.math.atan2(east, north) * 180 / PI
+        return if (deg < 0) deg + 360 else deg
+    }
+
+    /** Góc lệch nhỏ nhất giữa hai hướng, 0..180. */
+    fun angle(a: Double, b: Double): Double {
+        val d = kotlin.math.abs(a - b) % 360
+        return if (d > 180) 360 - d else d
+    }
+
+    /** Vectơ (đông, bắc) tính bằng mét từ điểm 1 tới điểm 2; đủ chính xác trong vài km. */
+    fun offset(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Pair<Double, Double> =
+        (lon2 - lon1) * 111_320 * cos(lat1 * PI / 180) to (lat2 - lat1) * 111_320
+}

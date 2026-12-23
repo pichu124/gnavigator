@@ -11,6 +11,7 @@ import io.github.pichu124.gnavigator.gmaps.GuidanceMessage
 import io.github.pichu124.gnavigator.gmaps.Maneuver
 import io.github.pichu124.gnavigator.gmaps.NavNotification
 import io.github.pichu124.gnavigator.gmaps.NotificationFields
+import io.github.pichu124.gnavigator.gmaps.TurnAlerts
 import io.github.pichu124.gnavigator.link.WatchLink
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
@@ -20,6 +21,8 @@ import java.security.MessageDigest
  * Không ghi lại nội dung thông báo; chỉ giữ vài bộ đếm để hiện trên màn hình chính.
  */
 class NavListener : NotificationListenerService() {
+    private val turnAlerts = TurnAlerts()
+
     override fun onListenerConnected() {
         connected = true
         WatchLink.start(this)
@@ -51,13 +54,18 @@ class NavListener : NotificationListenerService() {
         if (maneuver == Maneuver.UNKNOWN && hash != null) lastUnknownIcon = hash
         parsed++
         WatchLink.start(this)
-        WatchLink.offer(GuidanceMessage.build(update, maneuver))
+        val g = GuidanceMessage.build(update, maneuver)
+        turnAlerts.onGuidance(g)?.let(WatchLink::offer)
+        WatchLink.offer(g)
+        DriveService.onGuidance(this)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (sbn.packageName != NavNotification.MAPS_PACKAGE) return
         if (sbn.notification.category != Notification.CATEGORY_NAVIGATION) return
         WatchLink.offer(mapOf("v" to Protocol.VERSION, "k" to "c", "x" to "end"))
+        turnAlerts.reset()
+        DriveService.onGuidanceEnded(this)
     }
 
     /** Cùng cách băm với app ghi thông báo (notiflog), để dùng chung bảng ảnh mũi tên. */

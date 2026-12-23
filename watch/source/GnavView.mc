@@ -11,7 +11,7 @@ import Toybox.WatchUi;
 // Chế độ thật: khi nhận thông điệp đầu tiên từ điện thoại (app gnavigator), bỏ dữ liệu mẫu và chỉ
 // hiện theo điện thoại. Quá 15 giây không nhận gì thì dòng trên cùng báo mất tín hiệu.
 //
-// Chế độ mẫu: mỗi giây trừ 12 m (khoảng 43 km/h). Nút lên: bước sau. Nút Start: tạm dừng.
+// Chế độ mẫu: mỗi giây trừ 12 m (khoảng 43 km/h). Nút lên: bước sau, kèm kiểu rung. Nút Start: tạm dừng.
 // Nút xuống: trang bản đồ (MapPage).
 class GnavView extends WatchUi.View {
     const ACCENT = 0x00A3FF;
@@ -64,6 +64,14 @@ class GnavView extends WatchUi.View {
         load(_index + 1);
     }
 
+    // Bấm nút Lên ở chế độ mẫu: sang bước sau và rung kiểu của bước đó, để làm quen.
+    function nextWithVibration() as Void {
+        if (!_session.live) {
+            next();
+            Alerts.play(_session.state.maneuver);
+        }
+    }
+
     function togglePause() as Void {
         _paused = !_paused;
         WatchUi.requestUpdate();
@@ -101,6 +109,10 @@ class GnavView extends WatchUi.View {
             dc.setAntiAlias(true);
         }
 
+        if (!_session.guiding) {
+            drawFree(dc, w, h);
+            return;
+        }
         drawProgressRing(dc, cx, h / 2, cx - 6);
 
         // Giờ đến · quãng còn lại
@@ -123,10 +135,7 @@ class GnavView extends WatchUi.View {
         // Khoảng cách tới lượt rẽ: số lớn + đơn vị nhỏ
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         var distY = (h * 0.50).toNumber();
-        if (_session.ended) {
-            dc.drawText(cx, distY, Graphics.FONT_MEDIUM, "Hết dẫn đường",
-                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        } else if (_session.state.stepM < 0) {
+        if (_session.state.stepM < 0) {
             dc.drawText(cx, distY, Graphics.FONT_LARGE, "Đang tới",
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         } else {
@@ -153,10 +162,7 @@ class GnavView extends WatchUi.View {
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
-        drawSpeedSign(dc, (w * 0.11).toNumber(), (h * 0.50).toNumber(), (30 * w / 454.0).toNumber());
-        if (_session.state.cameraM >= 0) {
-            drawCamera(dc, (w * 0.89).toNumber(), (h * 0.48).toNumber(), w / 454.0);
-        }
+        drawSigns(dc, w, h);
 
         if (!_session.live) {
             dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
@@ -165,9 +171,47 @@ class GnavView extends WatchUi.View {
         }
     }
 
+    function drawSigns(dc as Graphics.Dc, w as Number, h as Number) as Void {
+        Signs.speed(dc, _session.state, (w * 0.11).toNumber(), (h * 0.50).toNumber(), (30 * w / 454.0).toNumber());
+        Signs.camera(dc, _session.state, (w * 0.89).toNumber(), (h * 0.48).toNumber(), w / 454.0);
+    }
+
+    // Không có chỉ dẫn rẽ: hiện tốc độ, tên đường đang đi, biển giới hạn và camera.
+    function drawFree(dc as Graphics.Dc, w as Number, h as Number) as Void {
+        var cx = w / 2;
+        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        var state = _session.state;
+        if (!_session.driving) {
+            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, (h * 0.50).toNumber(), Graphics.FONT_MEDIUM, "Hết dẫn đường", center);
+            return;
+        }
+        dc.setPenWidth(8);
+        dc.setColor(state.over ? Graphics.COLOR_RED : RING_BG, Graphics.COLOR_TRANSPARENT);
+        dc.drawCircle(cx, h / 2, cx - 6);
+        dc.setPenWidth(1);
+
+        var silent = _session.silentSeconds() > 0;
+        dc.setColor(silent ? Graphics.COLOR_RED : Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.20).toNumber(), Graphics.FONT_TINY, silent ? "Mất tín hiệu" : "km/h", center);
+        dc.setColor(state.over ? Graphics.COLOR_RED : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.40).toNumber(), Graphics.FONT_NUMBER_HOT,
+            (state.speedKmh < 0 || silent) ? "--" : state.speedKmh.toString(), center);
+
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        var font = Graphics.FONT_MEDIUM;
+        var lineH = dc.getFontHeight(font);
+        var lines = TextFit.wrapWords(dc, state.hereRoad, font, (w * 0.70).toNumber(), 2);
+        for (var i = 0; i < lines.size(); i++) {
+            dc.drawText(cx, (h * 0.61).toNumber() + lineH / 2 + i * lineH, font, lines[i], center);
+        }
+        drawSigns(dc, w, h);
+    }
+
     function drawProgressRing(dc as Graphics.Dc, cx as Number, cy as Number, r as Number) as Void {
         dc.setPenWidth(8);
-        dc.setColor(RING_BG, Graphics.COLOR_TRANSPARENT);
+        // Đang vượt tốc độ: cả vành nền chuyển đỏ để liếc là thấy.
+        dc.setColor(_session.state.over ? Graphics.COLOR_RED : RING_BG, Graphics.COLOR_TRANSPARENT);
         dc.drawCircle(cx, cy, r);
         var p = _session.state.progress();
         dc.setColor(ACCENT, Graphics.COLOR_TRANSPARENT);
@@ -181,36 +225,5 @@ class GnavView extends WatchUi.View {
             dc.drawArc(cx, cy, r, Graphics.ARC_CLOCKWISE, 90, end);
         }
         dc.setPenWidth(1);
-    }
-
-    // Biển giới hạn tốc độ: viền đỏ nền trắng; đang vượt: nền đỏ chữ trắng; chưa xác nhận: viền xám.
-    function drawSpeedSign(dc as Graphics.Dc, x as Number, y as Number, r as Number) as Void {
-        if (_session.state.limit <= 0) {
-            return;
-        }
-        var ring = _session.state.limitConfirmed ? Graphics.COLOR_RED : Graphics.COLOR_DK_GRAY;
-        dc.setColor(_session.state.over ? Graphics.COLOR_RED : ring, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(x, y, r);
-        dc.setColor(_session.state.over ? Graphics.COLOR_RED : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(x, y, r - (r / 5) - 1);
-        dc.setColor(_session.state.over ? Graphics.COLOR_WHITE : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        var signFont = (_session.state.limit >= 100) ? Graphics.FONT_XTINY : Graphics.FONT_TINY;
-        dc.drawText(x, y, signFont, _session.state.limit.toString(),
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-    }
-
-    // Biểu tượng camera vàng và khoảng cách bên dưới.
-    function drawCamera(dc as Graphics.Dc, x as Number, y as Number, s as Float) as Void {
-        var bw = (40 * s).toNumber();
-        var bh = (26 * s).toNumber();
-        dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(x - bw / 2, y - bh / 2 - (6 * s).toNumber(), bw, bh, (5 * s).toNumber());
-        dc.fillRectangle(x - (8 * s).toNumber(), y - bh / 2 - (11 * s).toNumber(), (16 * s).toNumber(), (6 * s).toNumber());
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(x, y - (6 * s).toNumber(), (8 * s).toNumber());
-        var d = Format.distance(_session.state.cameraM);
-        dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y + (22 * s).toNumber(), Graphics.FONT_XTINY, d[0] + " " + d[1],
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 }

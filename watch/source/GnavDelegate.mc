@@ -16,7 +16,7 @@ class GnavDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onPreviousPage() as Boolean {
-        _view.next();
+        _view.nextWithVibration();
         return true;
     }
 

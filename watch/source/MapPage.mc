@@ -29,6 +29,7 @@ class MapPage extends WatchUi.MapTrackView {
     private var _areaAtMs as Number = 0;
     private var _drawnAtMs as Number = 0;
     private var _drawnKey as String = "";
+    private var _camerasVersion as Number = 0;
 
     function initialize(session as Session) {
         MapTrackView.initialize();
@@ -73,6 +74,7 @@ class MapPage extends WatchUi.MapTrackView {
     }
 
     function onTick() as Void {
+        placeCameras();
         if (!key().equals(_drawnKey) || System.getTimer() - _drawnAtMs >= REDRAW_MS) {
             redraw();
         }
@@ -84,15 +86,35 @@ class MapPage extends WatchUi.MapTrackView {
         redraw();
     }
 
+    // Ghim camera quanh đây; chỉ đặt lại khi điện thoại gửi danh sách mới.
+    private function placeCameras() as Void {
+        if (_camerasVersion == _session.camerasVersion) {
+            return;
+        }
+        _camerasVersion = _session.camerasVersion;
+        var q = _session.cameras;
+        var markers = [] as Array<WatchUi.MapMarker>;
+        for (var i = 0; i + 1 < q.size(); i += 2) {
+            var m = new WatchUi.MapMarker(location(q[i] / 100000.0d, q[i + 1] / 100000.0d));
+            m.setIcon(WatchUi.MAP_MARKER_ICON_PIN, 0, 0);
+            markers.add(m);
+        }
+        if (markers.size() > 0) {
+            setMapMarker(markers);
+        }
+        redraw();
+    }
+
     private function redraw() as Void {
         _drawnAtMs = System.getTimer();
         _drawnKey = key();
         WatchUi.requestUpdate();
     }
 
-    // Đổi khi sang bước khác hoặc hết dẫn đường; đổi khoảng cách thì chờ nhịp REDRAW_MS.
+    // Đổi khi sang bước khác, hết dẫn đường, đổi biển hoặc bắt đầu/thôi vượt tốc độ; còn lại chờ nhịp REDRAW_MS.
     private function key() as String {
-        return _session.state.maneuver + "|" + _session.state.road + "|" + _session.ended.toString();
+        return _session.state.maneuver + "|" + _session.state.road + "|" + _session.guiding.toString()
+            + "|" + _session.state.limit + "|" + _session.state.over.toString();
     }
 
     private function useLocation(loc as Position.Location?) as Boolean {
@@ -158,9 +180,10 @@ class MapPage extends WatchUi.MapTrackView {
         if (silent > 0) {
             dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, topY, Graphics.FONT_TINY, "Mất tín hiệu", center);
-        } else if (_session.ended) {
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, topY, Graphics.FONT_TINY, "Hết dẫn đường", center);
+        } else if (!_session.guiding) {
+            dc.setColor(state.over ? Graphics.COLOR_RED : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, topY, Graphics.FONT_MEDIUM,
+                (_session.driving && state.speedKmh >= 0) ? state.speedKmh + " km/h" : "Hết dẫn đường", center);
         } else {
             var text = "Đang tới";
             if (state.stepM >= 0) {
@@ -173,10 +196,17 @@ class MapPage extends WatchUi.MapTrackView {
                 Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
-        var bottom = _hasFix ? state.road : "Đang tìm vị trí";
+        var bottom = _hasFix ? (_session.guiding ? state.road : state.hereRoad) : "Đang tìm vị trí";
         var lines = TextFit.wrapWords(dc, bottom, Graphics.FONT_TINY, (w * 0.62).toNumber(), 1);
         dc.setColor(_hasFix ? Graphics.COLOR_WHITE : Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, (h * 0.87).toNumber(), Graphics.FONT_TINY, lines[0], center);
+        Signs.speed(dc, state, (w * 0.12).toNumber(), (h * 0.50).toNumber(), (34 * w / 454.0).toNumber());
+        if (state.cameraM >= 0) {
+            // Nền đen để chữ vàng đọc được trên bản đồ.
+            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle((w * 0.80).toNumber(), (h * 0.41).toNumber(), (w * 0.18).toNumber(), (h * 0.16).toNumber(), 10);
+            Signs.camera(dc, state, (w * 0.89).toNumber(), (h * 0.48).toNumber(), w / 454.0);
+        }
         if (!_session.live) {
             dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, (h * 0.95).toNumber(), Graphics.FONT_XTINY, "mẫu", center);

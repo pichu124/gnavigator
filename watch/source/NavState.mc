@@ -14,6 +14,8 @@ class NavState {
     var limitConfirmed as Boolean = false; // c >= 2: Bình đã xác nhận hoặc OSM
     var over as Boolean = false;      // o: đang vượt
     var cameraM as Number = -1;       // cam: mét tới camera phía trước; -1 = không có
+    var speedKmh as Number = -1;      // kmh: tốc độ hiện tại theo GPS điện thoại; -1 = không có
+    var hereRoad as String = "";      // rn: tên đường đang đi (khác n: đường sắp rẽ vào)
 
     function initialize() {
     }
@@ -58,6 +60,21 @@ class NavState {
         if (msg.get("cam") != null) {
             cameraM = msg.get("cam") as Number;
         }
+        if (msg.get("kmh") != null) {
+            speedKmh = msg.get("kmh") as Number;
+        }
+        if (msg.get("rn") != null) {
+            hereRoad = msg.get("rn") as String;
+        }
+    }
+
+    function clearSpeed() as Void {
+        limit = 0;
+        limitConfirmed = false;
+        over = false;
+        cameraM = -1;
+        speedKmh = -1;
+        hereRoad = "";
     }
 
     // 0..1: đã đi được bao nhiêu phần của bước hiện tại.

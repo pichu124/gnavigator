@@ -1,0 +1,45 @@
+package io.github.pichu124.gnavigator
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import io.github.pichu124.gnavigator.safety.RoadData
+import io.github.pichu124.gnavigator.safety.Vehicle
+
+/** Nạp dữ liệu đường một lần (vài giây, chạy ngầm) và nhớ loại xe đang chọn. */
+object Roads {
+    @Volatile var data: RoadData? = null; private set
+    @Volatile var state = "chưa nạp"; private set
+    private var loading = false
+    private val waiting = ArrayList<(RoadData) -> Unit>()
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Gọi [onReady] trên luồng chính khi dữ liệu sẵn sàng. Chỉ gọi từ luồng chính. */
+    fun load(context: Context, onReady: (RoadData) -> Unit = {}) {
+        data?.let { return onReady(it) }
+        waiting.add(onReady)
+        if (loading) return
+        loading = true
+        state = "đang nạp"
+        val app = context.applicationContext
+        Thread {
+            val result = runCatching { RoadData.parse(app.assets.open("roads.bin").use { it.readBytes() }) }
+            main.post {
+                loading = false
+                val d = result.getOrNull()
+                data = d
+                state = if (d != null) "${d.wayCount} đoạn đường, ${d.cameras.size} camera"
+                else "lỗi: ${result.exceptionOrNull()}"
+                if (d != null) waiting.forEach { it(d) }
+                waiting.clear()
+            }
+        }.start()
+    }
+
+    fun vehicle(context: Context): Vehicle =
+        if (prefs(context).getString("vehicle", null) == Vehicle.CAR.name) Vehicle.CAR else Vehicle.MOTORCYCLE
+
+    fun setVehicle(context: Context, v: Vehicle) = prefs(context).edit().putString("vehicle", v.name).apply()
+
+    private fun prefs(context: Context) = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+}

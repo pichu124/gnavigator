@@ -1,10 +1,11 @@
 package io.github.pichu124.gnavigator.link
 
 /**
- * Chọn thông điệp nào thực sự gửi sang đồng hồ.
+ * Chọn thông điệp nào thực sự gửi sang đồng hồ, theo từng loại (khoá `k`).
  *
- * - Bỏ thông điệp giống hệt cái vừa gửi, trừ khi đã quá [keepAliveMs] (để đồng hồ biết điện thoại còn sống).
- * - Mỗi lúc chỉ một thông điệp đang gửi; trong lúc chờ, chỉ giữ thông điệp mới nhất (cái cũ đã lỗi thời).
+ * - Bỏ thông điệp giống hệt cái cùng loại vừa gửi, trừ khi đã quá [keepAliveMs].
+ * - Mỗi lúc chỉ một thông điệp đang gửi; trong lúc chờ, mỗi loại chỉ giữ cái mới nhất.
+ * - Thứ tự ưu tiên: rung, lệnh, dẫn đường, tốc độ, camera quanh đây. Rung chờ quá lâu thì bỏ.
  *
  * Không phụ thuộc Android để kiểm thử được bằng JUnit.
  */
@@ -13,10 +14,13 @@ class Relay(
     private val now: () -> Long,
     private val keepAliveMs: Long = 10_000,
 ) {
-    private var lastSent: Map<String, Any>? = null
-    private var lastSentAt = Long.MIN_VALUE / 2
-    private var inFlight = false
-    private var pending: Map<String, Any>? = null
+    private class Item(val msg: Map<String, Any>, val at: Long)
+
+    private val current = HashMap<String, Map<String, Any>>() // trạng thái muốn đồng hồ có
+    private val delivered = HashMap<String, Item>()
+    private val pending = HashMap<String, Item>()
+    private var inFlight: String? = null
+    private var lastSendAt = Long.MIN_VALUE / 2
 
     var offered = 0; private set
     var sent = 0; private set
@@ -25,52 +29,75 @@ class Relay(
 
     @Synchronized
     fun offer(msg: Map<String, Any>) {
+        val type = msg["k"] as String
+        // "Hết dẫn đường" và "dừng chuyến" là hai lệnh khác nhau, không được đè lên nhau.
+        val kind = if (type == "c") "c:${msg["x"]}" else type
         offered++
-        if (msg == lastSent && now() - lastSentAt < keepAliveMs) {
+        if (type == "c") {
+            // Hết dẫn đường hoặc dừng chuyến: đừng nhắc lại trạng thái cũ.
+            for (ended in if (msg["x"] == "end") listOf("g") else listOf("s", "p")) {
+                current.remove(ended)
+                pending.remove(ended)
+                delivered.remove(ended)
+            }
+        } else if (kind != "a") {
+            current[kind] = msg
+        }
+        val last = delivered[kind]
+        if (kind != "a" && type != "c" && last != null && last.msg == msg && now() - last.at < keepAliveMs) {
             skipped++
+            pending.remove(kind)
             return
         }
-        if (inFlight) {
-            if (pending != null) skipped++
-            pending = msg
-            return
-        }
-        dispatch(msg)
+        if (pending.put(kind, Item(msg, now())) != null) skipped++
+        // Có máy không gọi lại sau khi gửi; quá hạn thì coi như mất, để không kẹt mãi.
+        if (inFlight != null && now() - lastSendAt > STUCK_MS) onComplete(false) else dispatchNext()
     }
 
     /** Gọi khi lần gửi trước xong (thành công hay lỗi). */
     @Synchronized
     fun onComplete(ok: Boolean) {
-        inFlight = false
+        val kind = inFlight ?: return
+        inFlight = null
         if (!ok) {
             failed++
-            lastSent = null // lần sau gửi lại dù nội dung giống
+            delivered.remove(kind) // lần sau gửi lại dù nội dung giống
         }
-        val next = pending ?: return
-        pending = null
-        dispatch(next)
+        dispatchNext()
     }
 
-    /** Thông điệp gửi gần nhất và đã bao lâu (ms); dùng để nhắc lại khi Google Maps im lặng. */
+    /** Gọi định kỳ: nhắc lại trạng thái khi im lặng lâu, để đồng hồ biết điện thoại còn sống. */
     @Synchronized
-    fun lastSentMessage(): Map<String, Any>? = lastSent
+    fun keepAlive() {
+        val msg = current["g"] ?: current["s"] ?: return
+        if (now() - lastSendAt >= keepAliveMs) offer(msg)
+    }
 
-    @Synchronized
-    fun sinceLastSendMs(): Long = now() - lastSentAt
-
-    /** Quên thông điệp đã gửi, ví dụ khi đồng hồ vừa kết nối lại. */
+    /** Đồng hồ vừa kết nối lại: gửi lại toàn bộ trạng thái. */
     @Synchronized
     fun reset() {
-        lastSent = null
-        inFlight = false
-        pending = null
+        delivered.clear()
+        pending.clear()
+        inFlight = null
+        for ((kind, msg) in current) pending[kind] = Item(msg, now())
+        dispatchNext()
     }
 
-    private fun dispatch(msg: Map<String, Any>) {
-        inFlight = true
-        lastSent = msg
-        lastSentAt = now()
+    private fun dispatchNext() {
+        if (inFlight != null) return
+        pending["a"]?.let { if (now() - it.at > ALERT_TTL_MS) pending.remove("a") }
+        val kind = ORDER.firstOrNull { it in pending } ?: return
+        val msg = pending.remove(kind)!!.msg
+        inFlight = kind
+        lastSendAt = now()
+        delivered[kind] = Item(msg, lastSendAt)
         sent++
         send(msg)
+    }
+
+    private companion object {
+        val ORDER = listOf("a", "c:end", "c:stop", "g", "s", "p")
+        const val ALERT_TTL_MS = 4_000L
+        const val STUCK_MS = 10_000L
     }
 }

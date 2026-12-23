@@ -11,3 +11,6 @@ __pycache__/
 bin/
 *.prg
 *.iq
+# Dựng trong CI từ OpenStreetMap
+android/app/src/main/assets/roads.bin
+osm/

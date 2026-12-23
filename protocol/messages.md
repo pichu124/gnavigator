@@ -22,7 +22,8 @@ Phía điện thoại: `GuidanceMessage.build` (android/app, gói `gmaps`). Phí
 
 ## `s` tốc độ (điện thoại → đồng hồ)
 
-Chưa có phía điện thoại; đồng hồ đã đọc được (màn mẫu dùng các khoá này trong thông điệp `g` cho gọn).
+Gửi trong lúc lái, kể cả khi không đặt điểm đến: ngay khi đổi giới hạn, tên đường hay trạng thái vượt; còn lại
+tối đa 2 giây một lần. Phía điện thoại: `SafetyEngine` (gói `safety`). Màn mẫu dùng các khoá này trong thông điệp `g` cho gọn.
 
 | Khoá | Kiểu | Ý nghĩa |
 |---|---|---|
@@ -30,17 +31,35 @@ Chưa có phía điện thoại; đồng hồ đã đọc được (màn mẫu d
 | `c` | số | độ tin cậy: `0` không rõ, `1` mặc định theo loại đường, `2` OSM hoặc Bình xác nhận |
 | `o` | đúng/sai | đang vượt |
 | `cam` | số | mét tới camera phía trước; `-1` = không có |
+| `kmh` | số | tốc độ hiện tại theo GPS điện thoại |
+| `rn` | chữ | tên đường đang đi; rỗng nếu không rõ |
+
+## `a` cảnh báo (điện thoại → đồng hồ)
+
+| Khoá | Kiểu | Ý nghĩa |
+|---|---|---|
+| `p` | chữ 1 ký tự | kiểu rung: `L` `R` `U` `O` `D` `?` như trường `m` của `g`; `K` camera phía trước; `V` đang vượt tốc độ |
+
+Rẽ báo hai lần: còn 300 m và còn 50 m; điểm đến chỉ báo lúc tới (`TurnAlerts`). `V` khi vượt từ 5 km/h trong 2 giây,
+nhắc lại sau 15 giây. `K` khi còn 300 m, chỉ với camera đo tốc độ hoặc khi đang vượt.
+
+## `p` camera quanh đây (điện thoại → đồng hồ)
+
+| Khoá | Kiểu | Ý nghĩa |
+|---|---|---|
+| `q` | mảng số | tối đa 12 điểm trong 2 km: vĩ độ, kinh độ xen kẽ, đơn vị 1/100000 độ. Gửi lại sau mỗi 500 m |
 
 ## `c` lệnh (điện thoại → đồng hồ)
 
 | Khoá | Kiểu | Ý nghĩa |
 |---|---|---|
-| `x` | chữ | `end`: Google Maps đã tắt dẫn đường; đồng hồ hiện "Hết dẫn đường" cho tới thông điệp `g` kế tiếp |
+| `x` | chữ | `end`: Google Maps đã tắt dẫn đường; đồng hồ hiện "Hết dẫn đường", hoặc màn tốc độ nếu vẫn đang nhận `s`. `stop`: điện thoại dừng cảnh báo tốc độ |
 
 ## Cách gửi
 
-Phía điện thoại (`link/Relay.kt`): bỏ thông điệp giống hệt cái vừa gửi trong 10 giây (quá 10 giây gửi lại để
-đồng hồ biết điện thoại còn sống); mỗi lúc chỉ một thông điệp đang gửi, trong lúc chờ chỉ giữ cái mới nhất.
-Khi Google Maps im lặng (đứng yên), điện thoại nhắc lại thông điệp `g` cuối sau mỗi 8 giây.
+Phía điện thoại (`link/Relay.kt`): bỏ thông điệp giống hệt cái vừa gửi trong 8 giây (quá 8 giây gửi lại để
+đồng hồ biết điện thoại còn sống); mỗi lúc chỉ một thông điệp đang gửi, trong lúc chờ chỉ giữ cái mới nhất
+của mỗi loại, gửi theo thứ tự `a`, `c`, `g`, `s`, `p`; cảnh báo chờ quá 4 giây thì bỏ.
+Khi Google Maps im lặng (đứng yên), điện thoại nhắc lại thông điệp `g` (hoặc `s`) cuối sau mỗi 8 giây.
 Phía đồng hồ: thông điệp đầu tiên chuyển màn từ dữ liệu mẫu sang dữ liệu thật; quá 15 giây không nhận gì thì dòng
 trên cùng hiện "Mất tín hiệu".
