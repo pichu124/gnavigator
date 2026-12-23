@@ -204,8 +204,8 @@ class MapPage extends WatchUi.MapTrackView {
         if (state.cameraM >= 0) {
             // Nền đen để chữ vàng đọc được trên bản đồ.
             dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle((w * 0.80).toNumber(), (h * 0.41).toNumber(), (w * 0.18).toNumber(), (h * 0.16).toNumber(), 10);
-            Signs.camera(dc, state, (w * 0.89).toNumber(), (h * 0.48).toNumber(), w / 454.0);
+            dc.fillRoundedRectangle((w * 0.76).toNumber(), (h * 0.41).toNumber(), (w * 0.22).toNumber(), (h * 0.16).toNumber(), 10);
+            Signs.camera(dc, state, (w * 0.87).toNumber(), (h * 0.48).toNumber(), w / 454.0);
         }
         if (!_session.live) {
             dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
