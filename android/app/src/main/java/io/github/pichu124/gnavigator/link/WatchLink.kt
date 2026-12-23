@@ -125,7 +125,13 @@ object WatchLink {
         }
     }
 
-    fun offer(msg: Map<String, Any>) = relay.offer(msg)
+    /** Trạng thái để màn hình điện thoại hiện giống đồng hồ. */
+    val hud = Hud()
+
+    fun offer(msg: Map<String, Any>) {
+        hud.apply(msg)
+        relay.offer(msg)
+    }
 
     /**
      * Gửi thử một bước rẽ và một lần rung, rồi tự kết thúc sau vài giây: nếu không, bước thử sẽ được

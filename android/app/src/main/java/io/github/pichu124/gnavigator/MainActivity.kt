@@ -22,8 +22,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Màn hình trạng thái: quyền đọc thông báo, kết nối đồng hồ, số thông điệp đã gửi.
- * Dẫn đường chạy nền trong NavListener; màn này chỉ để xem và thử.
+ * Cài đặt và trạng thái: quyền, kết nối đồng hồ, số thông điệp đã gửi, các nút thử.
+ * Màn chính là HomeActivity.
  */
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -45,7 +45,7 @@ class MainActivity : Activity() {
             setPadding(pad, pad * 3, pad, pad)
         }
         col.addView(TextView(this).apply {
-            text = "gnavigator ${versionName()}"
+            text = "Cài đặt · gnavigator ${versionName()}"
             textSize = 22f
         })
         col.addView(button("1. Cho phép đọc thông báo") {
@@ -173,6 +173,7 @@ class MainActivity : Activity() {
                 "s" -> "tốc độ ${m["kmh"]}, giới hạn ${m["lim"]}"
                 "a" -> "rung ${m["p"]}"
                 "p" -> "camera quanh đây"
+                "r" -> "hình tuyến, khối ${(m["i"] as Int) + 1}/${m["of"]}"
                 else -> "lệnh ${m["x"]}"
             }) }
             WatchLink.lastError?.let { appendLine("Lỗi gần nhất: $it") }

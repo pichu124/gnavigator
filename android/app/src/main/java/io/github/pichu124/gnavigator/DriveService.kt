@@ -20,6 +20,8 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import io.github.pichu124.gnavigator.link.WatchLink
+import io.github.pichu124.gnavigator.route.NavSession
+import io.github.pichu124.gnavigator.route.Route
 import io.github.pichu124.gnavigator.safety.DemoDrive
 import io.github.pichu124.gnavigator.safety.Fix
 import io.github.pichu124.gnavigator.safety.SafetyEngine
@@ -50,7 +52,12 @@ class DriveService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (active) return START_NOT_STICKY
+        val isDemo = intent?.getBooleanExtra(EXTRA_DEMO, false) ?: false
+        if (active) {
+            // Đang chạy mà có chuyến mới: chỉ đổi nguồn vị trí, không tắt đi bật lại.
+            if (engine != null) useSource(isDemo)
+            return START_NOT_STICKY
+        }
         active = true
         running = true
         auto = intent?.getBooleanExtra(EXTRA_AUTO, false) ?: false
@@ -59,22 +66,34 @@ class DriveService : Service() {
         WatchLink.start(this)
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gnav:drive").apply { acquire(WAKE_LOCK_MAX_MS) }
-        val isDemo = intent?.getBooleanExtra(EXTRA_DEMO, false) ?: false
         Roads.load(this) { data ->
             if (!active) return@load
-            val vehicle = Roads.vehicle(this)
-            engine = SafetyEngine(data, vehicle, WatchLink::offer)
-            if (isDemo) {
-                state = "đang tìm đường để chạy thử"
-                Thread {
-                    val route = DemoDrive.route(data, vehicle)
-                    handler.post { startDemo(route) }
-                }.start()
-            } else {
-                requestLocation()
-            }
+            engine = SafetyEngine(data, Roads.vehicle(this), WatchLink::offer)
+            useSource(isDemo)
         }
         return START_NOT_STICKY
+    }
+
+    /** Vị trí lấy từ đâu: chạy giả theo tuyến, chạy giả qua một camera, hay GPS thật. */
+    private fun useSource(isDemo: Boolean) {
+        handler.removeCallbacks(demoTick)
+        getSystemService(LocationManager::class.java).removeUpdates(listener)
+        val along = demoRoute
+        if (along != null) {
+            state = "chạy thử theo tuyến"
+            demo = NavSession.simulate(along, SystemClock.elapsedRealtime(), DEMO_KMH).iterator()
+            handler.post(demoTick)
+        } else if (isDemo) {
+            state = "đang tìm đường để chạy thử"
+            val data = Roads.data ?: return
+            val vehicle = Roads.vehicle(this)
+            Thread {
+                val route = DemoDrive.route(data, vehicle)
+                handler.post { startDemo(route) }
+            }.start()
+        } else {
+            requestLocation()
+        }
     }
 
     private fun requestLocation() {
@@ -127,6 +146,8 @@ class DriveService : Service() {
 
     private fun onFix(fix: Fix) {
         fixes++
+        watcher?.invoke(fix)
+        Navigator.onFix(this, fix)
         lastAccuracyM = fix.accuracyM.toInt()
         engine?.onFix(fix)
     }
@@ -135,6 +156,8 @@ class DriveService : Service() {
         if (active) {
             active = false
             running = false
+            demoRoute = null
+            Navigator.stop(this) // dịch vụ bị dừng thì không còn vị trí để dẫn đường
             getSystemService(LocationManager::class.java).removeUpdates(listener)
             handler.removeCallbacksAndMessages(null)
             demo = null
@@ -151,14 +174,14 @@ class DriveService : Service() {
             NotificationChannel(CHANNEL, "Đang lái", NotificationManager.IMPORTANCE_LOW)
         )
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+            this, 0, Intent(this, HomeActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
         val stop = PendingIntent.getService(
             this, 1, Intent(this, DriveService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
-            .setContentTitle("Đang cảnh báo tốc độ và camera")
+            .setContentTitle(if (Navigator.active) "Đang dẫn đường tới ${Navigator.destinationName}" else "Đang cảnh báo tốc độ và camera")
             .setContentText("Loại xe: ${Roads.vehicle(this).label}")
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "Dừng", stop).build())
@@ -173,6 +196,7 @@ class DriveService : Service() {
         private const val EXTRA_AUTO = "auto"
         private const val EXTRA_DEMO = "demo"
         private const val INTERVAL_MS = 1_000L
+        private const val DEMO_KMH = 40.0
         private const val WAKE_LOCK_MAX_MS = 4 * 60 * 60 * 1000L
 
         @Volatile var running = false; private set
@@ -180,6 +204,10 @@ class DriveService : Service() {
         @Volatile var engine: SafetyEngine? = null; private set
         @Volatile var fixes = 0; private set
         @Volatile var lastAccuracyM = -1; private set
+        /** Màn hình đang mở nhận từng vị trí để vẽ bản đồ. */
+        var watcher: ((Fix) -> Unit)? = null
+        private var demoRoute: Route? = null
+        val isDemo get() = demoRoute != null
         private var auto = false
         private var autoTried = false
 
@@ -189,7 +217,8 @@ class DriveService : Service() {
         fun hasBackgroundLocation(c: Context) =
             c.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-        fun start(c: Context, demo: Boolean = false, auto: Boolean = false) {
+        fun start(c: Context, demo: Boolean = false, auto: Boolean = false, demoRoute: Route? = null) {
+            this.demoRoute = demoRoute
             val i = Intent(c, DriveService::class.java).putExtra(EXTRA_DEMO, demo).putExtra(EXTRA_AUTO, auto)
             try {
                 c.startForegroundService(i)
@@ -212,7 +241,7 @@ class DriveService : Service() {
         /** Hết dẫn đường: chỉ dừng nếu trước đó tự bật. */
         fun onGuidanceEnded(c: Context) {
             autoTried = false
-            if (auto) stop(c)
+            if (auto && !Navigator.active) stop(c)
         }
     }
 }

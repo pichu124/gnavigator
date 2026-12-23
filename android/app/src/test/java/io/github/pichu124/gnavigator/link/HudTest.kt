@@ -1,0 +1,32 @@
+package io.github.pichu124.gnavigator.link
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Màn hình điện thoại phải hiểu các thông điệp y như đồng hồ (watch/source/Session.mc). */
+class HudTest {
+    private val hud = Hud()
+
+    @Test fun showsGuidanceUntilEnd() {
+        hud.apply(mapOf("k" to "g", "m" to "L", "d" to 250, "n" to "Phố A", "e" to 425, "rm" to 1500))
+        assertTrue(hud.guiding)
+        assertEquals("L", hud.maneuver)
+        assertEquals(250, hud.stepM)
+        assertEquals("Phố A", hud.road)
+        hud.apply(mapOf("k" to "c", "x" to "end"))
+        assertFalse(hud.guiding)
+    }
+
+    @Test fun stopClearsSpeedButNotGuidance() {
+        hud.apply(mapOf("k" to "g", "m" to "S", "d" to 100, "n" to "x"))
+        hud.apply(mapOf("k" to "s", "lim" to 50, "c" to 2, "o" to true, "cam" to 200, "kmh" to 57, "rn" to "Phố B"))
+        assertTrue(hud.over && hud.confirmed && hud.driving)
+        assertEquals(200, hud.cameraM)
+        hud.apply(mapOf("k" to "c", "x" to "stop"))
+        assertFalse(hud.over || hud.driving)
+        assertEquals(-1, hud.cameraM)
+        assertTrue(hud.guiding)
+    }
+}

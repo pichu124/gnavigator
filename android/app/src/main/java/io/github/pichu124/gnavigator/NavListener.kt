@@ -53,6 +53,8 @@ class NavListener : NotificationListenerService() {
         val maneuver = if (hash == null) Maneuver.UNKNOWN else Maneuver.fromIconHash(hash)
         if (maneuver == Maneuver.UNKNOWN && hash != null) lastUnknownIcon = hash
         parsed++
+        // Đang dẫn đường bằng tuyến tự tính: bỏ qua chỉ dẫn của Google Maps để hai bên không lẫn nhau.
+        if (Navigator.active) return
         WatchLink.start(this)
         val g = GuidanceMessage.build(update, maneuver)
         turnAlerts.onGuidance(g)?.let(WatchLink::offer)
@@ -63,7 +65,7 @@ class NavListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (sbn.packageName != NavNotification.MAPS_PACKAGE) return
         if (sbn.notification.category != Notification.CATEGORY_NAVIGATION) return
-        WatchLink.offer(mapOf("v" to Protocol.VERSION, "k" to "c", "x" to "end"))
+        if (!Navigator.active) WatchLink.offer(mapOf("v" to Protocol.VERSION, "k" to "c", "x" to "end"))
         turnAlerts.reset()
         DriveService.onGuidanceEnded(this)
     }

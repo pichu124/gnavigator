@@ -1,0 +1,22 @@
+package io.github.pichu124.gnavigator.ui
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class FormatTest {
+    @Test fun distancesLookLikeOnTheWatch() {
+        assertEquals("30 m", Format.distanceText(34))
+        assertEquals("990 m", Format.distanceText(994))
+        assertEquals("1,0 km", Format.distanceText(995))
+        assertEquals("9,7 km", Format.distanceText(9_700))
+        assertEquals("10 km", Format.distanceText(9_960))
+        assertEquals("27 km", Format.distanceText(26_853))
+    }
+
+    @Test fun timesAreVietnamese() {
+        assertEquals("07:05", Format.clock(425))
+        assertEquals("--:--", Format.clock(-1))
+        assertEquals("1 phút", Format.duration(5.0))
+        assertEquals("1 giờ 5 phút", Format.duration(3_900.0))
+    }
+}
