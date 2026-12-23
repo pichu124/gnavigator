@@ -68,6 +68,7 @@ Biểu tượng app phải là 65×65 (SDK cảnh báo khi dùng 70×70).
   bản đồ phải vẽ lại nền. Hướng làm cho app thật: đặt ghim camera một lần khi đổi tuyến, không đặt lại theo nhịp;
   vị trí xe để `MapTrackView` tự vẽ (nó tự hiện vị trí GPS của đồng hồ) thay cho ghim "Xe"; nếu cần ghim động thì
   chỉ cập nhật khi xe đi đủ xa (ví dụ 50 m) và không dày hơn 10 giây một lần. Cần xác nhận lại trên đồng hồ thật.
+  Ở chế độ 10 s (đặt lại cả 21 ghim mỗi 10 giây) trình giả lập không thấy nhấp nháy: nhịp 10 giây dùng được.
 - **Trang 3 (màn hình, rung):** chạy ổn: Start đổi kiểu rung, Menu đổi chu kỳ đánh thức, số lần đánh thức tăng đều,
   không báo lỗi. Rung và độ sáng thật phải thử trên đồng hồ.
 
