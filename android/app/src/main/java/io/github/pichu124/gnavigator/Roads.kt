@@ -3,6 +3,7 @@ package io.github.pichu124.gnavigator
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import io.github.pichu124.gnavigator.route.SavedPlaces
 import io.github.pichu124.gnavigator.safety.RoadData
 import io.github.pichu124.gnavigator.safety.Vehicle
 
@@ -40,6 +41,19 @@ object Roads {
         if (prefs(context).getString("vehicle", null) == Vehicle.CAR.name) Vehicle.CAR else Vehicle.MOTORCYCLE
 
     fun setVehicle(context: Context, v: Vehicle) = prefs(context).edit().putString("vehicle", v.name).apply()
+
+    // Nhà, Cơ quan và nơi vừa đi: chỉ nằm trong máy (manifest tắt sao lưu lên mạng).
+    private var savedPlaces: SavedPlaces? = null
+
+    fun places(context: Context): SavedPlaces =
+        savedPlaces ?: SavedPlaces.read(prefs(context).getString("places", "")!!).also { savedPlaces = it }
+
+    fun keepPlaces(context: Context) = prefs(context).edit().putString("places", places(context).write()).apply()
+
+    fun clearPlaces(context: Context) {
+        savedPlaces = null
+        prefs(context).edit().remove("places").apply()
+    }
 
     private fun prefs(context: Context) = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 }

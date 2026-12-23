@@ -13,6 +13,8 @@ jobs:
     env:
       # Máy dựng của GitHub đặt XDG_CONFIG_HOME, làm khoá debug nằm ngoài ~/.android và không được lưu lại.
       ANDROID_USER_HOME: /home/runner/.android
+      # Dấu của chứng chỉ (công khai, có trong mọi APK), không phải khoá.
+      SIGNING_CERT_SHA256: 435c18b44caa6b81e0ed51c87ff13cf76e907eb100d43b84768ec30897cbf8a7
     defaults:
       run:
         working-directory: android
@@ -50,6 +52,15 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew --no-daemon assembleDebug testDebugUnitTest 2>&1 | tee build.log
+      # Khoá ký khác thì Android không cho cài đè, app trên máy sẽ không tự cập nhật được: dừng, đừng phát hành.
+      - name: Check signing key
+        if: github.event_name != 'pull_request'
+        run: |
+          got=$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | sed -n 's/.*certificate SHA-256 digest: //p')
+          echo "$got"
+          test "$got" = "$SIGNING_CERT_SHA256" || { echo "::error::Khoá ký đã đổi, không phát hành bản này."; exit 1; }
+      - name: Update info
+        run: ../.github/scripts/update-info.sh app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/output-metadata.json app/whatsnew.txt app/build/outputs/apk/debug/update.properties
       - name: Road match summary
         if: always()
         run: |
@@ -66,7 +77,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: gnavigator-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/debug/update.properties
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
@@ -100,6 +113,7 @@ jobs:
           set -euo pipefail
           mkdir out
           cp artifacts/gnavigator-debug-apk/*.apk out/gnavigator.apk
+          cp artifacts/gnavigator-debug-apk/update.properties out/update.properties
           cp artifacts/gnav-notiflog-debug-apk/*.apk out/gnav-notiflog.apk
           cp artifacts/gnav-linktest-debug-apk/*.apk out/gnav-linktest.apk
           cp artifacts/roads-bin/roads.bin out/roads.bin
@@ -121,6 +135,7 @@ jobs:
           | \`gnav-linktest.apk\` | gnav thử liên kết (bài thử 1) |
           | \`gnavigator.apk\` | app chính: dẫn đường, giới hạn tốc độ, camera (đã kèm sẵn roads.bin) |
           | \`roads.bin\` | dữ liệu đường và camera Hà Nội, không cần tải để dùng app |
+          | \`update.properties\` | để app tự biết có bản mới |
 
           roads.bin chứa dữ liệu © OpenStreetMap contributors, theo giấy phép ODbL 1.0 (https://opendatacommons.org/licenses/odbl/). Cách dựng: \`.github/scripts/build-roads.sh\`.
 

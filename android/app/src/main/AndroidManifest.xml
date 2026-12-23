@@ -9,8 +9,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Chỉ để mở link rút gọn khi địa điểm được chia sẻ từ Google Maps. -->
+    <!-- Mở link rút gọn khi địa điểm được chia sẻ từ Google Maps, và tải bản cập nhật của app. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Tự cập nhật: chỉ cài đè chính app này. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Connect IQ SDK làm việc qua app Garmin Connect; Android 11+ phải khai báo mới thấy được app này. -->
     <queries>
@@ -18,11 +23,12 @@
     </queries>
 
     <application
-        android:icon="@android:drawable/ic_dialog_map"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:largeHeap="true"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        android:theme="@style/Theme.Gnav">
 
         <!-- Tự xử lý khi xoay máy, để không vẽ lại từ đầu giữa lúc đi. -->
         <activity
@@ -68,5 +74,17 @@
             android:name=".DriveService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <service
+            android:name=".update.UpdateJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver
+            android:name=".update.UpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

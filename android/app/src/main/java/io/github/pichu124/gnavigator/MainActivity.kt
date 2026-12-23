@@ -2,33 +2,71 @@ package io.github.pichu124.gnavigator
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
-import android.widget.Button
+import android.view.WindowInsets
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import io.github.pichu124.gnavigator.link.WatchLink
-import io.github.pichu124.gnavigator.safety.Vehicle
+import io.github.pichu124.gnavigator.ui.Kit
+import io.github.pichu124.gnavigator.update.Updater
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Cài đặt và trạng thái: quyền, kết nối đồng hồ, số thông điệp đã gửi, các nút thử.
+ * Cài đặt: những việc cần làm để app chạy đủ (có dấu tích khi xong), cập nhật app, và thử tại nhà.
  * Màn chính là HomeActivity.
  */
 class MainActivity : Activity() {
-    private lateinit var status: TextView
-    private lateinit var vehicleButton: Button
-    private lateinit var driveButton: Button
+    /** Một việc cần chuẩn bị: biểu tượng trạng thái, lời giải thích, và nút khi còn thiếu. */
+    private inner class Item(title: String, private val check: () -> Triple<Boolean, String, String>, private val act: () -> Unit) {
+        private val mark: ImageView = kit.icon(R.drawable.ic_error, size = 26)
+        private val state: TextView = kit.text("", 16f, kit.muted)
+        private var shown = ""
+        private val slot = LinearLayout(this@MainActivity)
+        val view: View = kit.row(mark).apply {
+            val texts = kit.column(kit.text(title, 18f, strong = true), state)
+            texts.setPadding(kit.px(14), 0, kit.px(8), 0)
+            addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(slot)
+            setPadding(0, kit.px(10), 0, kit.px(10))
+        }
+
+        fun update() {
+            val (ok, text, button) = check()
+            val key = "$ok$text$button"
+            if (key == shown) return
+            shown = key
+            mark.setImageResource(if (ok) R.drawable.ic_check_circle else R.drawable.ic_error)
+            mark.imageTintList = android.content.res.ColorStateList.valueOf(if (ok) Kit.GREEN else Kit.AMBER)
+            state.text = text
+            slot.removeAllViews()
+            if (button.isNotEmpty()) slot.addView(kit.button(button, null, if (ok) kit.soft else Kit.SIGN, if (ok) kit.ink else Color.WHITE, act))
+        }
+    }
+
+    private lateinit var kit: Kit
+    private lateinit var items: List<Item>
+    private lateinit var updateText: TextView
+    private lateinit var updateNotes: TextView
+    private lateinit var updateButton: LinearLayout
+    private lateinit var details: TextView
+    private var installAfterGrant = false
     private val handler = Handler(Looper.getMainLooper())
     private val refresher = object : Runnable {
         override fun run() {
@@ -39,60 +77,109 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val pad = (16 * resources.displayMetrics.density).toInt()
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad * 3, pad, pad)
+        kit = Kit(this)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun add(v: View, top: Int = 0) = col.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = kit.px(top) })
+        fun heading(s: String) = add(kit.text(s, 22f, strong = true), 30)
+
+        add(kit.row(kit.iconButton(R.drawable.ic_arrow_back, "Quay lại") { finish() }, kit.text("Cài đặt", 28f, strong = true).apply { setPadding(kit.px(2), 0, 0, 0) }).apply { translationX = -kit.px(14).toFloat() })
+
+        heading("Chuẩn bị")
+        items = listOf(
+            Item("Vị trí", ::locationState, ::askLocation),
+            Item("Đồng hồ", ::watchState, ::findWatch),
+            Item("Chỉ dẫn từ Google Maps", {
+                if (listenerAllowed()) Triple(true, "Tự chuyển sang đồng hồ khi Google Maps dẫn đường", "")
+                else Triple(false, "Cho app đọc thông báo dẫn đường của Google Maps", "Cho phép")
+            }) { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+        )
+        items.forEach { add(it.view) }
+
+        heading("Cập nhật app")
+        updateText = kit.text("", 17f)
+        add(updateText, 6)
+        updateNotes = kit.text("", 16f, kit.muted)
+        add(updateNotes, 4)
+        updateButton = LinearLayout(this)
+        add(updateButton, 10)
+        @Suppress("UseSwitchCompatOrMaterialCode") // app không dùng AppCompat
+        val auto = Switch(this).apply {
+            text = "Tự cập nhật khi có Wi-Fi"
+            textSize = 17f
+            typeface = Kit.regular(this@MainActivity)
+            setTextColor(kit.ink)
+            minHeight = kit.px(52)
+            isChecked = Updater.auto(this@MainActivity)
+            setOnCheckedChangeListener { _, on -> Updater.setAuto(this@MainActivity, on) }
         }
-        col.addView(TextView(this).apply {
-            text = "Cài đặt · gnavigator ${versionName()}"
-            textSize = 22f
-        })
-        col.addView(button("1. Cho phép đọc thông báo") {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        })
-        col.addView(button("2. Tìm đồng hồ") {
-            WatchLink.start(this)
-            WatchLink.pickDevice()
-            refresh()
-            Toast.makeText(this, "Connect IQ: ${WatchLink.sdkState}\nĐồng hồ: ${WatchLink.deviceName ?: WatchLink.deviceState}",
-                Toast.LENGTH_LONG).show()
-        })
-        col.addView(button("3. Gửi thử sang đồng hồ") {
+        add(auto, 6)
+
+        heading("Thử tại nhà")
+        add(kit.button("Gửi thử sang đồng hồ", R.drawable.ic_watch) {
             WatchLink.start(this)
             WatchLink.sendSample()
-        })
-        col.addView(button("4. Cho phép vị trí") { askLocation() })
-        vehicleButton = button("") {
-            Roads.setVehicle(this, if (Roads.vehicle(this) == Vehicle.CAR) Vehicle.MOTORCYCLE else Vehicle.CAR)
-            if (DriveService.running) {
-                DriveService.stop(this)
-                Toast.makeText(this, "Đã đổi loại xe. Bấm lại nút bắt đầu.", Toast.LENGTH_LONG).show()
-            }
-            refresh()
-        }
-        col.addView(vehicleButton)
-        driveButton = button("") {
-            if (DriveService.running) DriveService.stop(this)
-            else if (!DriveService.hasLocation(this)) askLocation()
-            else DriveService.start(this)
-        }
-        col.addView(driveButton)
-        col.addView(button("Chạy thử tại chỗ (không cần ra đường)") {
+            Toast.makeText(this, "Đồng hồ sẽ rung và hiện mũi tên rẽ phải trong 10 giây.", Toast.LENGTH_LONG).show()
+        }, 12)
+        add(kit.button("Chạy thử qua một camera", R.drawable.ic_speed) {
             if (!DriveService.hasLocation(this)) askLocation()
             else if (DriveService.running) Toast.makeText(this, "Đang chạy rồi, hãy dừng trước.", Toast.LENGTH_SHORT).show()
-            else DriveService.start(this, demo = true)
-        })
-        status = TextView(this).apply {
-            textSize = 15f
-            setPadding(0, pad, 0, 0)
+            else {
+                DriveService.start(this, demo = true)
+                finish() // xem ngay trên màn chính
+            }
+        }, 8)
+
+        heading("Riêng tư")
+        add(kit.text("Vị trí, nơi đã lưu và lịch sử chỉ nằm trong điện thoại này.", 16f, kit.muted), 6)
+        add(kit.button("Xoá nơi đã lưu và lịch sử", R.drawable.ic_delete) {
+            AlertDialog.Builder(this).setTitle("Xoá Nhà, Cơ quan và các nơi vừa đi?")
+                .setPositiveButton("Xoá") { _, _ ->
+                    Roads.clearPlaces(this)
+                    Toast.makeText(this, "Đã xoá", Toast.LENGTH_SHORT).show()
+                }.setNegativeButton("Bỏ qua", null).show()
+        }, 10)
+
+        heading("Thông tin thêm")
+        add(kit.text("Bản đồ © những người đóng góp OpenStreetMap, giấy phép ODbL. Phông chữ Overpass, giấy phép OFL. Biểu tượng Material, giấy phép Apache 2.0.", 15f, kit.muted), 6)
+        details = kit.text("", 14f, kit.muted).apply {
+            visibility = View.GONE
             setTextIsSelectable(true)
         }
-        col.addView(status)
-        setContentView(ScrollView(this).apply { addView(col) })
+        add(kit.button("Chi tiết kỹ thuật") { details.visibility = if (details.visibility == View.GONE) View.VISIBLE else View.GONE }, 12)
+        add(details, 10)
+
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(kit.surface)
+            clipToPadding = false
+            addView(col)
+            setOnApplyWindowInsetsListener { v, i ->
+                val (top, bottom) = bars(i)
+                v.setPadding(kit.px(20), top + kit.px(8), kit.px(20), bottom + kit.px(24))
+                i
+            }
+        })
         WatchLink.start(this)
         Roads.load(this)
+        installAfterGrant = savedInstanceState == null && intent.getBooleanExtra(INSTALL, false)
+        if (installAfterGrant && !Updater.mayInstall(this)) explainInstall()
     }
+
+    @Suppress("DEPRECATION") // máy Android 10 chưa có WindowInsets.Type
+    private fun bars(i: WindowInsets): Pair<Int, Int> =
+        if (Build.VERSION.SDK_INT >= 30) i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()).let { it.top to it.bottom }
+        else i.systemWindowInsetTop to i.systemWindowInsetBottom
+
+    // --- chuẩn bị ---
+
+    private fun locationState(): Triple<Boolean, String, String> = when {
+        !DriveService.hasLocation(this) -> Triple(false, "Cần để dẫn đường và cảnh báo. Chọn vị trí chính xác.", "Cho phép")
+        !DriveService.hasBackgroundLocation(this) -> Triple(true, "Đã cho phép khi dùng app. Chọn “${alwaysLabel()}” nếu muốn tự cảnh báo khi Google Maps dẫn đường.", "Đổi")
+        else -> Triple(true, "Tự cảnh báo khi Google Maps dẫn đường", "")
+    }
+
+    /** Đúng chữ Android đang hiện, theo ngôn ngữ của máy ("Allow all the time"). */
+    private fun alwaysLabel(): CharSequence =
+        if (Build.VERSION.SDK_INT >= 30) packageManager.backgroundPermissionOptionLabel else "Luôn cho phép"
 
     /**
      * Lần đầu: hỏi quyền vị trí và thông báo. Lần sau: mở chỗ chọn "Luôn cho phép", cần để tự bật
@@ -102,29 +189,99 @@ class MainActivity : Activity() {
         if (!DriveService.hasLocation(this)) {
             val wanted = arrayListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
             if (Build.VERSION.SDK_INT >= 33) wanted.add(Manifest.permission.POST_NOTIFICATIONS)
-            requestPermissions(wanted.toTypedArray(), 1)
-        } else if (!DriveService.hasBackgroundLocation(this)) {
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 2)
-        } else {
-            Toast.makeText(this, "Đã đủ quyền vị trí.", Toast.LENGTH_SHORT).show()
+            requestPermissions(wanted.toTypedArray(), ASK_LOCATION)
+        } else requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), ASK_ALWAYS)
+    }
+
+    /** Đã từ chối hai lần thì Android không hỏi nữa: mở thẳng trang quyền của app. */
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        val refused = permissions.indices.any {
+            permissions[it] != Manifest.permission.POST_NOTIFICATIONS && permissions[it] != Manifest.permission.ACCESS_COARSE_LOCATION &&
+                results[it] != PackageManager.PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(permissions[it])
         }
+        if (refused && code == ASK_LOCATION) startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        refresh()
+    }
+
+    private fun watchState(): Triple<Boolean, String, String> = when {
+        !garminConnectInstalled() -> Triple(false, "Cài app Garmin Connect và ghép đồng hồ trước", "")
+        WatchLink.deviceName == null -> Triple(false, "Chưa thấy đồng hồ. Bật Bluetooth và mở Garmin Connect.", "Tìm lại")
+        !WatchLink.connected -> Triple(false, "${WatchLink.deviceName} đang mất kết nối", "Tìm lại")
+        WatchLink.watchApp == "chưa cài" -> Triple(false, "${WatchLink.deviceName} đã nối nhưng chưa cài gnavigator", "Tìm lại")
+        else -> Triple(true, "${WatchLink.deviceName} đã nối", "")
+    }
+
+    private fun findWatch() {
+        WatchLink.start(this)
+        WatchLink.pickDevice()
+        refresh()
+    }
+
+    // --- cập nhật ---
+
+    private var shownUpdate = ""
+
+    private fun refreshUpdate() {
+        val name = Updater.latest?.versionName
+        val current = Updater.currentName(this)
+        val text = Updater.error ?: when (Updater.step) {
+            Updater.Step.IDLE -> "Đang dùng bản $current"
+            Updater.Step.CHECKING -> "Đang kiểm tra…"
+            Updater.Step.UP_TO_DATE -> "Bản $current là mới nhất"
+            Updater.Step.AVAILABLE -> "Có bản $name (${Updater.latest?.sizeText})"
+            Updater.Step.DOWNLOADING -> "Đang tải bản $name: ${Updater.percent}%"
+            Updater.Step.READY -> "Bản $name đã tải xong"
+            Updater.Step.INSTALLING -> "Đang cài bản $name. App sẽ tự đóng khi xong."
+            Updater.Step.FAILED -> ""
+        }
+        if (updateText.text.toString() != text) updateText.text = text
+        val newer = (Updater.latest?.versionCode ?: 0) > Updater.currentCode(this)
+        val key = "${Updater.step}$newer"
+        if (key == shownUpdate) return
+        shownUpdate = key
+        updateNotes.text = if (newer) Updater.latest!!.notes.joinToString("\n") else ""
+        updateNotes.visibility = if (updateNotes.text.isEmpty()) View.GONE else View.VISIBLE
+        updateButton.removeAllViews()
+        val busy = Updater.step in listOf(Updater.Step.CHECKING, Updater.Step.DOWNLOADING, Updater.Step.INSTALLING)
+        if (!busy) updateButton.addView(
+            if (newer) kit.button("Cập nhật", R.drawable.ic_system_update, Kit.SIGN, Color.WHITE, ::installUpdate)
+            else kit.button("Kiểm tra bản mới", R.drawable.ic_system_update) { Updater.check(this); refresh() },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    }
+
+    private fun installUpdate() {
+        if (Updater.mayInstall(this)) Updater.install(this) else explainInstall()
+        refresh()
+    }
+
+    private fun explainInstall() {
+        installAfterGrant = true
+        AlertDialog.Builder(this).setTitle("Cho phép gnavigator tự cập nhật")
+            .setMessage("Ở màn hình tiếp theo, bật công tắc cho gnavigator rồi quay lại. Chỉ cần làm một lần.")
+            .setPositiveButton("Mở cài đặt") { _, _ ->
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            }
+            .setNegativeButton("Để sau") { _, _ -> installAfterGrant = false }.show()
     }
 
     override fun onResume() {
         super.onResume()
+        Updater.screen = this
+        if (installAfterGrant && Updater.mayInstall(this)) {
+            installAfterGrant = false
+            Updater.install(this)
+        }
         handler.post(refresher)
     }
 
     override fun onPause() {
+        if (Updater.screen === this) Updater.screen = null
         handler.removeCallbacks(refresher)
         super.onPause()
     }
 
-    private fun button(label: String, onClick: (View) -> Unit) = Button(this).apply {
-        text = label
-        isAllCaps = false
-        setOnClickListener(onClick)
-    }
+    // --- trạng thái ---
 
     private fun listenerAllowed(): Boolean {
         val flat = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
@@ -133,20 +290,18 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
+        items.forEach { it.update() }
+        refreshUpdate()
+        if (details.visibility == View.VISIBLE) refreshDetails()
+    }
+
+    private fun refreshDetails() {
         val r = WatchLink.relay
         val last = WatchLink.lastSentAt
         val time = if (last == 0L) "-" else SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(last))
-        vehicleButton.text = "Loại xe: ${Roads.vehicle(this).label} (bấm để đổi)"
-        driveButton.text = if (DriveService.running) "Dừng cảnh báo tốc độ và camera" else "Bắt đầu cảnh báo tốc độ và camera"
-        status.text = buildString {
-            appendLine("Đọc thông báo: " + if (listenerAllowed()) "✓ đã cho phép" else "✗ chưa cho phép (nút 1)")
+        details.text = buildString {
             appendLine("Dịch vụ đọc thông báo: " + if (NavListener.connected) "đang chạy" else "chưa chạy")
             appendLine()
-            appendLine("Vị trí: " + when {
-                !DriveService.hasLocation(this@MainActivity) -> "✗ chưa cho phép (nút 4)"
-                !DriveService.hasBackgroundLocation(this@MainActivity) -> "✓ chỉ khi dùng app: chưa tự bật theo Google Maps (bấm nút 4, chọn Allow all the time)"
-                else -> "✓ luôn cho phép"
-            })
             appendLine("Dữ liệu đường: ${Roads.state}")
             appendLine("Cảnh báo tốc độ và camera: ${DriveService.state}")
             DriveService.engine?.let { e ->
@@ -189,9 +344,10 @@ class MainActivity : Activity() {
         false
     }
 
-    private fun versionName(): String = try {
-        packageManager.getPackageInfo(packageName, 0).versionName ?: ""
-    } catch (e: Exception) {
-        ""
+    companion object {
+        /** Mở màn này để cài bản mới ngay sau khi được phép. */
+        const val INSTALL = "install"
+        private const val ASK_LOCATION = 1
+        private const val ASK_ALWAYS = 2
     }
 }

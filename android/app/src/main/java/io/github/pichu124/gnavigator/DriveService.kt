@@ -180,7 +180,7 @@ class DriveService : Service() {
             this, 1, Intent(this, DriveService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
         )
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setSmallIcon(R.drawable.ic_navigation)
             .setContentTitle(if (Navigator.active) "Đang dẫn đường tới ${Navigator.destinationName}" else "Đang cảnh báo tốc độ và camera")
             .setContentText("Loại xe: ${Roads.vehicle(this).label}")
             .setContentIntent(open)

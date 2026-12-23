@@ -1,0 +1,20 @@
+name: keep-key
+
+# GitHub xoá cache không ai đọc trong 7 ngày. Mất khoá ký là app trên máy không tự cập nhật được nữa,
+# nên cứ 3 ngày đọc lại một lần. Báo lỗi nếu khoá đã mất.
+on:
+  schedule:
+    - cron: "17 20 */3 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  touch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+          fail-on-cache-miss: true

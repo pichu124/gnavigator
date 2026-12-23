@@ -30,6 +30,8 @@ object WatchLink {
     private val app = IQApp(WATCH_APP_ID)
     private var ready = false
 
+    val connected get() = ready && deviceState == IQDevice.IQDeviceStatus.CONNECTED.name
+
     val relay = Relay(send = ::sendNow, now = { SystemClock.elapsedRealtime() }, keepAliveMs = KEEP_ALIVE_MS)
 
     /**

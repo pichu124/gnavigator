@@ -4,7 +4,9 @@ import io.github.pichu124.gnavigator.safety.Geo
 import io.github.pichu124.gnavigator.safety.RoadData
 import java.text.Normalizer
 
-class Place(val name: String, val lat: Double, val lon: Double, val distM: Double, val isRoad: Boolean)
+class Place(val name: String, val lat: Double, val lon: Double, val distM: Double, val isRoad: Boolean) {
+    fun distanceTo(la: Double, lo: Double) = Geo.offset(lat, lon, la, lo).let { (x, y) -> Geo.hypot(x, y) }
+}
 
 /** Tìm địa điểm và tên đường ngay trong dữ liệu có sẵn, không cần mạng, gõ không dấu cũng được. */
 class PlaceSearch(private val data: RoadData) {

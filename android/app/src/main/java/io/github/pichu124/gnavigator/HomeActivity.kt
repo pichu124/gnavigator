@@ -3,10 +3,9 @@ package io.github.pichu124.gnavigator
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -18,16 +17,21 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
-import android.widget.ArrayAdapter
+import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import io.github.pichu124.gnavigator.link.WatchLink
 import io.github.pichu124.gnavigator.route.Place
 import io.github.pichu124.gnavigator.route.Route
@@ -35,38 +39,50 @@ import io.github.pichu124.gnavigator.safety.Fix
 import io.github.pichu124.gnavigator.safety.Vehicle
 import io.github.pichu124.gnavigator.ui.Format
 import io.github.pichu124.gnavigator.ui.HudView
+import io.github.pichu124.gnavigator.ui.Kit
 import io.github.pichu124.gnavigator.ui.RoadMapView
+import io.github.pichu124.gnavigator.update.Updater
+import java.util.Calendar
 
 /**
- * Màn hình chính: bản đồ và chỉ dẫn giống hệt đồng hồ. Chọn nơi đến bằng ô tìm, nhấn giữ trên bản đồ,
- * hoặc "Chia sẻ" từ Google Maps. Không chọn nơi đến thì vẫn hiện chỉ dẫn đọc từ Google Maps.
+ * Màn hình chính: bản đồ, chỉ dẫn giống đồng hồ, và bảng dưới cùng đổi theo việc đang làm.
+ * Chọn nơi đến bằng ô tìm, nút Nhà / Cơ quan / nơi vừa đi, nhấn giữ trên bản đồ, hoặc "Chia sẻ" từ
+ * Google Maps. Không chọn nơi đến thì vẫn hiện chỉ dẫn đọc từ Google Maps.
  */
 class HomeActivity : Activity() {
+    /** Bảng dưới cùng đang ở trạng thái nào. */
+    private enum class Sheet { IDLE, WAIT, PREVIEW, SAVE, NAV, DRIVING }
+
+    /** Đang chọn chỗ để lưu thành Nhà hoặc Cơ quan. */
+    private enum class Slot(val label: String, val icon: Int) { HOME("Nhà", R.drawable.ic_home), WORK("Cơ quan", R.drawable.ic_work) }
+
+    private class Row(val icon: Int, val title: String, val sub: String, val place: Place?, val removable: Boolean = false)
+
     lateinit var map: RoadMapView; private set
+    private lateinit var kit: Kit
     private lateinit var hud: HudView
     private lateinit var searchBar: LinearLayout
     private lateinit var searchBox: EditText
     private lateinit var results: ListView
-    private lateinit var panel: LinearLayout
-    private lateinit var panelText: TextView
-    private lateinit var buttons: LinearLayout
-    private lateinit var recenter: TextView
+    private lateinit var sheet: LinearLayout
+    private lateinit var recenter: View
+    private var sheetTitle: TextView? = null
+    private var sheetSub: TextView? = null
+    private var watchText: TextView? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private var here: Fix? = null
     private var chosen: Place? = null
     private var preview: Route? = null
+    private var slot: Slot? = null
     private var planning = false
     private var message: String? = null
-    private var found: List<Place> = emptyList()
-    private var shownButtons = ""
+    private var rows: List<Row> = emptyList()
+    private var shownSheet = ""
     private var insetTop = 0
+    private var insetBottom = 0
 
-    private val dp get() = resources.displayMetrics.density
-    private fun px(v: Int) = (v * dp).toInt()
-    private val night get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-    private val surface get() = if (night) Color.rgb(0x26, 0x2B, 0x33) else Color.WHITE
-    private val ink get() = if (night) Color.WHITE else Color.rgb(0x20, 0x20, 0x20)
+    private fun px(v: Int) = kit.px(v)
 
     private val refresher = object : Runnable {
         override fun run() {
@@ -78,13 +94,14 @@ class HomeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        kit = Kit(this)
         val root = FrameLayout(this)
         map = RoadMapView(this)
         hud = HudView(this, WatchLink.hud)
         root.addView(map)
         root.addView(hud)
+        buildSheet(root)
         buildSearch(root)
-        buildPanel(root)
         setContentView(root)
         root.setOnApplyWindowInsetsListener { _, insets -> applyInsets(insets); insets }
         map.onFollowChanged = { refresh() }
@@ -92,6 +109,7 @@ class HomeActivity : Activity() {
 
         WatchLink.start(this)
         Roads.load(this) { map.setData(it) }
+        Updater.onAppOpened(this)
         lastKnown()?.let { onFix(it) }
         if (savedInstanceState == null) {
             handleIntent(intent)
@@ -99,79 +117,122 @@ class HomeActivity : Activity() {
         }
     }
 
-    // --- giao diện ---
+    // --- ô tìm ---
 
-    private fun card(radius: Int, color: Int = surface) = GradientDrawable().apply { setColor(color); cornerRadius = radius * dp }
-
-    private fun chip(label: String, color: Int, textColor: Int, onClick: () -> Unit) = TextView(this).apply {
-        text = label
-        textSize = 16f
-        setTextColor(textColor)
-        gravity = Gravity.CENTER
-        background = card(22, color)
-        setPadding(px(14), px(11), px(14), px(11))
-        setOnClickListener { onClick() }
-    }
-
-    @SuppressLint("SetTextI18n")
     private fun buildSearch(root: FrameLayout) {
-        searchBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         searchBox = EditText(this).apply {
             hint = "Tìm nơi đến"
-            textSize = 17f
-            setTextColor(ink)
-            setHintTextColor(Color.GRAY)
+            textSize = 19f
+            typeface = Kit.regular(this@HomeActivity)
+            setTextColor(kit.ink)
+            setHintTextColor(kit.muted)
             isSingleLine = true
-            background = card(26)
-            elevation = 4 * dp
-            setPadding(px(20), px(13), px(20), px(13))
+            background = null
+            setPadding(px(12), 0, px(8), 0)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
                 override fun afterTextChanged(s: Editable) = search(s.toString())
             })
+            setOnFocusChangeListener { _, on -> if (on) search(text.toString()) }
         }
-        searchBar.addView(searchBox, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        searchBar.addView(chip("⚙", surface, ink) { startActivity(Intent(this, MainActivity::class.java)) }.apply {
-            contentDescription = "Cài đặt"
-            elevation = 4 * dp
-        }, LinearLayout.LayoutParams(px(52), LinearLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = px(8) })
+        searchBar = kit.row(kit.icon(R.drawable.ic_search, kit.muted)).apply {
+            background = kit.plate(kit.surface, 14)
+            elevation = px(4).toFloat()
+            setPadding(px(16), 0, px(4), 0)
+            minimumHeight = px(56)
+            addView(searchBox, LinearLayout.LayoutParams(0, px(56), 1f))
+            addView(kit.iconButton(R.drawable.ic_settings, "Cài đặt", color = kit.muted) { startActivity(Intent(this@HomeActivity, MainActivity::class.java)) })
+        }
         root.addView(searchBar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         results = ListView(this).apply {
-            background = card(16)
-            elevation = 4 * dp
+            background = kit.plate(kit.surface, 14)
+            clipToOutline = true
+            elevation = px(4).toFloat()
+            divider = null
             visibility = View.GONE
-            setOnItemClickListener { _, _, i, _ -> found.getOrNull(i)?.let(::choose) }
+            setOnItemClickListener { _, _, i, _ -> rows.getOrNull(i)?.place?.let(::choose) }
         }
         root.addView(results, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
-        recenter = chip("◎", surface, ink) { map.follow() }.apply {
-            contentDescription = "Về vị trí của tôi"
-            textSize = 30f
-            setPadding(0, 0, 0, 0)
-            elevation = 4 * dp
-        }
-        root.addView(recenter, FrameLayout.LayoutParams(px(54), px(54), Gravity.BOTTOM or Gravity.END))
     }
 
-    private fun buildPanel(root: FrameLayout) {
-        panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = card(20)
-            elevation = 6 * dp
-            setPadding(px(16), px(12), px(16), px(12))
+    private fun search(query: String) {
+        if (query.trim().length < 2) {
+            showRows(if (searchBox.hasFocus()) savedRows() else emptyList())
+            return
         }
-        panelText = TextView(this).apply { textSize = 17f; setTextColor(ink) }
-        buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        panel.addView(panelText)
-        panel.addView(buttons, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            .apply { topMargin = px(10) })
-        root.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        panel.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeRecenter() }
+        val at = here?.let { it.lat to it.lon } ?: CENTER
+        Navigator.find(this, query, at.first, at.second) { list ->
+            if (searchBox.text.toString() != query) return@find
+            showRows(list.map {
+                Row(if (it.isRoad) R.drawable.ic_route else R.drawable.ic_place, it.name, "Cách ${Format.distanceText(it.distM.toInt())}", it)
+            }.ifEmpty { listOf(Row(R.drawable.ic_search, "Không thấy nơi này", "Tìm trong Google Maps rồi bấm Chia sẻ, chọn gnavigator.", null)) })
+        }
+    }
+
+    private fun savedRows(): List<Row> {
+        val s = Roads.places(this)
+        fun sub(p: Place) = here?.let { "Cách ${Format.distanceText(p.distanceTo(it.lat, it.lon).toInt())}" } ?: ""
+        return listOfNotNull(
+            s.home?.let { Row(Slot.HOME.icon, Slot.HOME.label, sub(it), it) },
+            s.work?.let { Row(Slot.WORK.icon, Slot.WORK.label, sub(it), it) },
+        ) + s.recent.map { Row(R.drawable.ic_history, it.name, sub(it), it, removable = true) }
+    }
+
+    private fun showRows(list: List<Row>) {
+        rows = list
+        results.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+        results.adapter = object : BaseAdapter() {
+            override fun getCount() = list.size
+            override fun getItem(i: Int) = list[i]
+            override fun getItemId(i: Int) = i.toLong()
+            override fun isEnabled(i: Int) = list[i].place != null
+            override fun getView(i: Int, old: View?, parent: ViewGroup): View {
+                val r = list[i]
+                val texts = kit.column(kit.text(r.title, 18f).apply { maxLines = 2 })
+                if (r.sub.isNotEmpty()) texts.addView(kit.text(r.sub, 15f, kit.muted))
+                texts.setPadding(px(14), 0, 0, 0)
+                return kit.row(kit.icon(r.icon, kit.muted)).apply {
+                    setPadding(px(16), px(10), px(6), px(10))
+                    addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    if (r.removable) addView(kit.iconButton(R.drawable.ic_close, "Xoá ${r.title}", color = kit.muted, size = 48) {
+                        Roads.places(this@HomeActivity).forget(r.place!!)
+                        Roads.keepPlaces(this@HomeActivity)
+                        shownSheet = ""
+                        search(searchBox.text.toString())
+                    }.apply { isFocusable = false })
+                }
+            }
+        }
+    }
+
+    private fun closeSearch() {
+        searchBox.setText("")
+        searchBox.clearFocus()
+        results.visibility = View.GONE
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(searchBox.windowToken, 0)
+    }
+
+    // --- bảng dưới cùng ---
+
+    private fun buildSheet(root: FrameLayout) {
+        recenter = kit.iconButton(R.drawable.ic_my_location, "Về vị trí của tôi", kit.surface, kit.link, 56) { map.follow() }.apply {
+            elevation = px(4).toFloat()
+        }
+        root.addView(recenter, FrameLayout.LayoutParams(px(56), px(56), Gravity.BOTTOM or Gravity.END))
+        sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            elevation = px(8).toFloat()
+            clipToPadding = false
+            isClickable = true // chạm vào bảng không kéo bản đồ
+        }
+        root.addView(sheet, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        sheet.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeRecenter() }
     }
 
     private fun placeRecenter() {
         val lp = recenter.layoutParams as FrameLayout.LayoutParams
-        val bottom = panel.height + (panel.layoutParams as FrameLayout.LayoutParams).bottomMargin + px(12)
+        val bottom = sheet.height + px(12)
         if (lp.bottomMargin != bottom) {
             lp.bottomMargin = bottom
             lp.rightMargin = px(12)
@@ -181,134 +242,247 @@ class HomeActivity : Activity() {
 
     @Suppress("DEPRECATION") // máy Android 10 chưa có WindowInsets.Type
     private fun applyInsets(insets: WindowInsets) {
-        val top: Int
-        val bottom: Int
+        var bars = 0
         if (Build.VERSION.SDK_INT >= 30) {
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            top = bars.top
-            bottom = maxOf(bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
+            val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            insetTop = b.top
+            bars = b.bottom
+            insetBottom = maxOf(b.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
         } else {
-            top = insets.systemWindowInsetTop
-            bottom = insets.systemWindowInsetBottom
+            insetTop = insets.systemWindowInsetTop
+            insetBottom = insets.systemWindowInsetBottom
+            bars = insetBottom
         }
-        insetTop = top
-        hud.insetTop = top
-        hud.insetBottom = bottom
-        margins(searchBar, top + px(10), 0)
-        margins(results, top + px(72), bottom + px(12))
-        margins(panel, 0, bottom + px(12))
+        hud.insetTop = insetTop
+        hud.insetBottom = bars
+        margins(searchBar, insetTop + px(10), 0)
+        margins(results, insetTop + px(74), insetBottom + px(12))
+        padSheet()
         hud.invalidate()
     }
+
+    private fun padSheet() = sheet.setPadding(px(16), px(14), px(16), insetBottom + px(14))
 
     private fun margins(v: View, top: Int, bottom: Int) {
         v.layoutParams = (v.layoutParams as FrameLayout.LayoutParams).apply { setMargins(px(12), top, px(12), bottom) }
     }
 
-    /** Nội dung bảng dưới cùng và nút, theo việc đang làm. */
+    /** Chọn trạng thái của bảng; chỉ dựng lại khi trạng thái đổi, còn lại chỉ thay chữ. */
     private fun refresh() {
         val nav = Navigator.active
         val h = WatchLink.hud
         val busy = nav || h.guiding || DriveService.running
-        if (!nav && hud.big && !busy) hud.big = false
+        if (!busy) hud.big = false
         searchBar.visibility = if (nav || h.guiding || hud.big) View.GONE else View.VISIBLE
         recenter.visibility = if (map.following || hud.big) View.GONE else View.VISIBLE
         map.visibility = if (hud.big) View.INVISIBLE else View.VISIBLE
         if (nav) map.setRoute(Navigator.route)
-        val text: String?
-        val kind: String
-        when {
-            nav -> {
-                text = when {
-                    Navigator.rerouting -> "Đi lệch tuyến, đang tính lại…"
-                    DriveService.isDemo -> "Chạy thử tới ${Navigator.destinationName}"
-                    else -> null
-                }
-                kind = "nav"
-            }
-            chosen != null -> {
-                val r = preview
-                text = when {
-                    message != null -> message
-                    r != null -> "${chosen!!.name}\n${Format.distanceText(r.lengthM.toInt())} · khoảng ${Format.duration(r.seconds)} (${Roads.vehicle(this).label.lowercase()}, chưa tính kẹt xe)"
-                    here == null -> "${chosen!!.name}\nĐang chờ vị trí…"
-                    else -> "${chosen!!.name}\nĐang tính tuyến…"
-                }
-                kind = if (r != null) "preview" else "wait"
-            }
-            else -> {
-                text = message ?: if (Roads.data == null) "Dữ liệu đường: ${Roads.state}" else null
-                kind = if (DriveService.running) "driving" else "idle"
-            }
+        val kind = when {
+            nav -> Sheet.NAV
+            chosen != null && slot != null -> Sheet.SAVE
+            chosen != null -> if (preview != null) Sheet.PREVIEW else Sheet.WAIT
+            DriveService.running || h.guiding -> Sheet.DRIVING
+            else -> Sheet.IDLE
         }
-        panelText.text = text ?: ""
-        panelText.visibility = if (text == null) View.GONE else View.VISIBLE
-        val key = "$kind|${hud.big}|${Roads.vehicle(this)}"
-        if (key != shownButtons) {
-            shownButtons = key
-            fillButtons(kind)
+        val update = if (kind == Sheet.IDLE) updateLine() else null
+        val key = "$kind|${hud.big}|${Roads.vehicle(this)}|${chosen?.name}|$slot|$update|${if (kind == Sheet.IDLE) message else null}|${DriveService.hasLocation(this)}|${Roads.places(this).write().hashCode()}"
+        if (key != shownSheet) {
+            shownSheet = key
+            fillSheet(kind, update)
         }
+        fillTexts(kind)
+        updateBack()
         hud.invalidate()
         if (busy) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
-    private fun fillButtons(kind: String) {
-        buttons.removeAllViews()
-        val soft = if (night) Color.rgb(0x3A, 0x41, 0x4C) else Color.rgb(0xE8, 0xEA, 0xED)
-        fun add(label: String, primary: Boolean = false, danger: Boolean = false, onClick: () -> Unit) {
-            val b = chip(label, if (primary) BLUE else if (danger) RED else soft, if (primary || danger) Color.WHITE else ink, onClick)
-            buttons.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (buttons.childCount > 0) leftMargin = px(8)
-            })
+    private fun fillSheet(kind: Sheet, update: String?) {
+        // Màn mũi tên nền đen nên bảng cũng tối, kể cả ban ngày.
+        val k = if (hud.big) Kit(this, night = true) else kit
+        sheet.removeAllViews()
+        sheet.background = k.plate(if (hud.big) Color.BLACK else k.surface, 18).apply {
+            cornerRadii = FloatArray(8) { if (it < 4) px(18).toFloat() else 0f }
         }
-        val page = if (hud.big) "Bản đồ" else "Mũi tên"
-        val flip = { hud.big = !hud.big; refresh() }
+        padSheet()
+        if (Build.VERSION.SDK_INT >= 30) { // chữ trên thanh trạng thái phải đọc được trên nền đang hiện
+            val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (k.night) 0 else light, light)
+        }
+        sheetTitle = null
+        sheetSub = null
+        watchText = null
         when (kind) {
-            "nav" -> {
-                add(page, onClick = flip)
-                add("Kết thúc", danger = true) { Navigator.stop(this); forget() }
-            }
-            "preview" -> {
-                add("Bắt đầu", primary = true) { begin(demo = false) }
-                add("Chạy thử") { begin(demo = true) }
-                add("Bỏ") { forget() }
-            }
-            "wait" -> add("Bỏ") { forget() }
-            "driving" -> {
-                add(page, onClick = flip)
-                add("Dừng cảnh báo", danger = true) { DriveService.stop(this); refresh() }
-            }
-            else -> {
-                add(Roads.vehicle(this).label + " ⇄") { swapVehicle() }
-                add("Cảnh báo tốc độ", primary = true) { if (DriveService.hasLocation(this)) DriveService.start(this) else askLocation() }
-            }
+            Sheet.IDLE -> idleSheet(k, update)
+            Sheet.WAIT, Sheet.PREVIEW, Sheet.SAVE -> placeSheet(k, kind)
+            Sheet.NAV, Sheet.DRIVING -> goingSheet(k, kind)
         }
     }
 
-    private fun swapVehicle() {
-        Roads.setVehicle(this, if (Roads.vehicle(this) == Vehicle.CAR) Vehicle.MOTORCYCLE else Vehicle.CAR)
+    private fun gap(v: View, top: Int = 12) = sheet.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        .apply { if (sheet.childCount > 0) topMargin = px(top) })
+
+    private fun stretch(row: LinearLayout, v: View, left: Int = 0) =
+        row.addView(v, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = px(left) })
+
+    private fun idleSheet(k: Kit, update: String?) {
+        message?.let { m ->
+            val note = k.row()
+            stretch(note, k.text(m, 17f))
+            note.addView(k.iconButton(R.drawable.ic_close, "Đóng") { forget() })
+            gap(note)
+        }
+        if (slot != null) return // đang chọn chỗ cho Nhà hoặc Cơ quan: chỉ để lời nhắc
+        if (update != null) gap(kit.button(update, R.drawable.ic_system_update, onClick = ::installUpdate))
+        if (!DriveService.hasLocation(this))
+            gap(k.button("Cho phép vị trí để bắt đầu", R.drawable.ic_location_on, Kit.SIGN, Color.WHITE) { askLocation() })
+        val saved = Roads.places(this)
+        val quick = k.row()
+        fun add(icon: Int, label: String, held: (() -> Unit)? = null, onClick: () -> Unit) = quick.addView(k.button(label, icon, onClick = onClick).apply {
+            held?.let { setOnLongClickListener { _ -> it(); true } }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { if (quick.childCount > 0) leftMargin = px(8) })
+        for (s in Slot.entries) {
+            val p = if (s == Slot.HOME) saved.home else saved.work
+            if (p != null) add(s.icon, s.label, held = { editSlot(s) }) { choose(p) } else add(s.icon, "Lưu ${s.label}") { pickFor(s) }
+        }
+        saved.recent.take(4).forEach { p -> add(R.drawable.ic_history, if (p.name.length > 22) p.name.take(21).trim() + "…" else p.name) { choose(p) } }
+        val strip = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(px(16), 0, px(16), 0)
+            addView(quick)
+        }
+        gap(strip)
+        (strip.layoutParams as LinearLayout.LayoutParams).apply { leftMargin = -px(16); rightMargin = -px(16) } // cuộn sát mép màn hình
+        gap(vehicleChoice(k))
+        gap(k.button("Bật cảnh báo tốc độ và camera", R.drawable.ic_speed, Kit.SIGN, Color.WHITE) {
+            if (DriveService.hasLocation(this)) DriveService.start(this) else askLocation()
+            refresh()
+        })
+        watchText = k.text("", 15f, k.muted)
+        gap(k.row(k.icon(R.drawable.ic_watch, k.muted, 18)).apply {
+            gravity = Gravity.CENTER
+            addView(watchText!!.apply { setPadding(px(6), 0, 0, 0) })
+        }, 10)
+    }
+
+    private fun vehicleChoice(k: Kit) = k.choice(
+        listOf(R.drawable.ic_two_wheeler to Vehicle.MOTORCYCLE.label, R.drawable.ic_directions_car to Vehicle.CAR.label),
+        if (Roads.vehicle(this) == Vehicle.MOTORCYCLE) 0 else 1,
+    ) {
+        Roads.setVehicle(this, if (it == 0) Vehicle.MOTORCYCLE else Vehicle.CAR)
+        // Hai loại xe đi đường khác nhau: tính lại tuyến đang xem.
+        if (chosen != null) {
+            preview = null
+            message = null
+            map.setRoute(null)
+            planIfReady()
+        }
         refresh()
     }
 
-    // --- nơi đến ---
-
-    private fun search(query: String) {
-        if (query.trim().length < 2) {
-            results.visibility = View.GONE
-            return
-        }
-        val at = here?.let { it.lat to it.lon } ?: CENTER
-        Navigator.find(this, query, at.first, at.second) { list ->
-            if (searchBox.text.toString() != query) return@find
-            found = list
-            val rows = list.map { "${it.name}\n${if (it.isRoad) "đường · " else ""}cách ${Format.distanceText(it.distM.toInt())}" }
-            results.adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, rows.ifEmpty { listOf("Không thấy. Thử chia sẻ địa điểm từ Google Maps sang app này.") }) {
-                override fun getView(i: Int, v: View?, parent: android.view.ViewGroup) =
-                    super.getView(i, v, parent).also { (it as TextView).setTextColor(ink) }
+    private fun placeSheet(k: Kit, kind: Sheet) {
+        sheetTitle = k.text("", 22f, k.ink, strong = true).apply { maxLines = 2 }
+        sheetSub = k.text("", 17f, k.muted)
+        val top = k.row()
+        stretch(top, k.column(sheetTitle!!, sheetSub!!))
+        if (kind != Sheet.SAVE) top.addView(k.iconButton(R.drawable.ic_star, "Lưu nơi này") { saveDialog() })
+        top.addView(k.iconButton(R.drawable.ic_close, "Bỏ nơi này") { forget() })
+        gap(top)
+        when (kind) {
+            Sheet.SAVE -> gap(k.button("Lưu làm ${slot!!.label}", slot!!.icon, Kit.SIGN, Color.WHITE) { store(slot!!, chosen!!); forget() })
+            else -> {
+                gap(vehicleChoice(k))
+                if (kind == Sheet.PREVIEW) {
+                    val go = k.row()
+                    go.addView(k.button("Bắt đầu", R.drawable.ic_navigation, Kit.SIGN, Color.WHITE) { begin(demo = false) },
+                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.6f))
+                    stretch(go, k.button("Chạy thử", onClick = { begin(demo = true) }), 8)
+                    gap(go)
+                }
             }
-            results.visibility = View.VISIBLE
         }
     }
+
+    private fun goingSheet(k: Kit, kind: Sheet) {
+        sheetTitle = k.text("", 28f, k.ink, strong = true).apply { maxLines = 1 }
+        sheetSub = k.text("", 16f, k.muted).apply { maxLines = 2 }
+        val row = k.row()
+        stretch(row, k.column(sheetTitle!!, sheetSub!!))
+        row.addView(k.iconButton(if (hud.big) R.drawable.ic_map else R.drawable.ic_watch, if (hud.big) "Xem bản đồ" else "Xem mũi tên lớn như đồng hồ", k.soft) {
+            hud.big = !hud.big
+            refresh()
+        })
+        val stop: (() -> Unit)? = when {
+            kind == Sheet.NAV -> { -> Navigator.stop(this); forget() }
+            DriveService.running -> { -> DriveService.stop(this); refresh() }
+            else -> null // chỉ dẫn của Google Maps: kết thúc ở Google Maps
+        }
+        if (stop != null) row.addView(k.button(if (kind == Sheet.NAV) "Kết thúc" else "Dừng", null, Kit.RED, Color.WHITE, stop),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = px(8) })
+        gap(row)
+    }
+
+    private fun fillTexts(kind: Sheet) {
+        val h = WatchLink.hud
+        val p = chosen
+        val r = preview
+        val title: String
+        val sub: String
+        when (kind) {
+            Sheet.NAV -> {
+                title = if (h.etaMin >= 0) "Đến ${Format.clock(h.etaMin)}" else "Đang đi"
+                sub = when {
+                    Navigator.rerouting -> "Đi lệch tuyến, đang tính lại…"
+                    DriveService.isDemo -> "Chạy thử, còn ${Format.distanceText(h.remainM.coerceAtLeast(0))}"
+                    h.remainM >= 0 -> "Còn ${Format.distanceText(h.remainM)}"
+                    else -> Navigator.destinationName
+                }
+            }
+            Sheet.DRIVING -> {
+                title = if (h.guiding) (if (h.etaMin >= 0) "Đến ${Format.clock(h.etaMin)}" else "Đang đi") else "Đang cảnh báo"
+                sub = when {
+                    h.guiding && h.remainM >= 0 -> "Theo Google Maps, còn ${Format.distanceText(h.remainM)}"
+                    h.guiding -> "Theo Google Maps"
+                    h.hereRoad.isNotEmpty() -> h.hereRoad
+                    else -> "Tốc độ và camera"
+                }
+            }
+            Sheet.PREVIEW -> {
+                title = p!!.name
+                sub = "${Format.distanceText(r!!.lengthM.toInt())}, khoảng ${Format.duration(r.seconds)} nếu không kẹt xe"
+            }
+            Sheet.SAVE -> { title = p!!.name; sub = "Xem ghim đỏ đã đúng chỗ chưa" }
+            Sheet.WAIT -> { title = p!!.name; sub = message ?: if (here == null) "Đang chờ vị trí của bạn…" else "Đang tính tuyến…" }
+            Sheet.IDLE -> { title = ""; sub = "" }
+        }
+        put(sheetTitle, title)
+        put(sheetSub, sub)
+        put(watchText, when {
+            Roads.data == null -> "Đang mở bản đồ…"
+            WatchLink.connected -> "Đồng hồ đã nối"
+            else -> "Chưa nối đồng hồ, xem trong Cài đặt"
+        })
+    }
+
+    private fun put(v: TextView?, s: String) { if (v != null && v.text.toString() != s) v.text = s }
+
+    // --- cập nhật app ---
+
+    private fun updateLine(): String? = when (Updater.step) {
+        Updater.Step.AVAILABLE, Updater.Step.READY -> "Cập nhật lên bản ${Updater.latest?.versionName}"
+        Updater.Step.DOWNLOADING -> "Đang tải bản mới ${Updater.percent / 10 * 10}%"
+        Updater.Step.INSTALLING -> "Đang cài bản mới…"
+        else -> null
+    }
+
+    /** Lần đầu phải xin quyền cài; phần đó nằm ở màn Cài đặt, kèm lời giải thích. */
+    private fun installUpdate() {
+        if (Updater.mayInstall(this)) Updater.install(this)
+        else startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.INSTALL, true))
+    }
+
+    // --- nơi đến ---
 
     private fun choose(p: Place) {
         closeSearch()
@@ -318,23 +492,24 @@ class HomeActivity : Activity() {
         map.setTarget(p.lat, p.lon)
         map.setRoute(null)
         map.showPoint(p.lat, p.lon)
-        planIfReady()
+        if (slot == null) planIfReady()
         refresh()
     }
 
     private fun planIfReady() {
         val to = chosen ?: return
         val from = here ?: return
-        if (planning || preview != null || message != null) return
+        if (planning || preview != null || message != null || slot != null) return
         planning = true
+        val vehicle = Roads.vehicle(this)
         Navigator.plan(this, from, to) { r ->
             planning = false
-            if (chosen !== to) return@plan planIfReady()
+            if (chosen !== to || Roads.vehicle(this) != vehicle) return@plan planIfReady()
             preview = r
-            if (r == null) message = "${to.name}\nKhông tìm được tuyến. Dữ liệu đường chỉ có quanh Hà Nội."
+            if (r == null) message = "Không tìm được tuyến. App chỉ có đường quanh Hà Nội."
             map.setRoute(r)
             refresh()
-            panel.post { map.showRoute(insetTop + px(80), panel.height + px(24)) }
+            sheet.post { map.showRoute(insetTop + px(86), sheet.height + px(24)) }
         }
     }
 
@@ -342,6 +517,8 @@ class HomeActivity : Activity() {
         val r = preview ?: return
         val to = chosen ?: return
         if (!DriveService.hasLocation(this)) return askLocation()
+        Roads.places(this).visited(to)
+        Roads.keepPlaces(this)
         Navigator.start(this, r, to, demo)
         map.follow()
         refresh()
@@ -351,18 +528,81 @@ class HomeActivity : Activity() {
         chosen = null
         preview = null
         message = null
+        slot = null
         map.clearTarget()
         map.setRoute(null)
         map.follow()
         refresh()
     }
 
-    private fun closeSearch() {
-        results.visibility = View.GONE
-        searchBox.setText("")
-        searchBox.clearFocus()
-        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(searchBox.windowToken, 0)
+    // --- Nhà và Cơ quan ---
+
+    private fun pickFor(s: Slot) {
+        slot = s
+        message = "Tìm địa chỉ ${s.label.lowercase()}, hoặc nhấn giữ trên bản đồ"
+        searchBox.requestFocus()
+        getSystemService(InputMethodManager::class.java).showSoftInput(searchBox, 0)
+        refresh()
     }
+
+    private fun store(s: Slot, p: Place) {
+        val saved = Roads.places(this)
+        if (s == Slot.HOME) saved.home = p else saved.work = p
+        saved.recent.filter { it.distanceTo(p.lat, p.lon) < 100 }.forEach(saved::forget)
+        Roads.keepPlaces(this)
+        Toast.makeText(this, "Đã lưu ${s.label}", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun saveDialog() {
+        val p = chosen ?: return
+        AlertDialog.Builder(this).setTitle("Lưu nơi này")
+            .setItems(Slot.entries.map { "Lưu làm ${it.label}" }.toTypedArray()) { _, i -> store(Slot.entries[i], p); refresh() }
+            .setNegativeButton("Bỏ qua", null).show()
+    }
+
+    private fun editSlot(s: Slot) {
+        AlertDialog.Builder(this).setTitle(s.label)
+            .setItems(arrayOf("Đổi chỗ khác", "Xoá")) { _, i ->
+                if (i == 0) pickFor(s) else {
+                    Roads.places(this).let { if (s == Slot.HOME) it.home = null else it.work = null }
+                    Roads.keepPlaces(this)
+                    refresh()
+                }
+            }.setNegativeButton("Bỏ qua", null).show()
+    }
+
+    // --- nút quay lại: lùi từng bước trong app trước khi thoát ---
+
+    private val backCallback by lazy { OnBackInvokedCallback { goBack() } }
+    private var backRegistered = false
+
+    private fun canGoBack() = results.visibility == View.VISIBLE || hud.big || (!Navigator.active && (chosen != null || slot != null))
+
+    private fun goBack() {
+        when {
+            results.visibility == View.VISIBLE -> { closeSearch(); if (chosen == null) forget() }
+            hud.big -> hud.big = false
+            else -> forget()
+        }
+        refresh()
+    }
+
+    private fun updateBack() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val want = canGoBack()
+        if (want == backRegistered) return
+        backRegistered = want
+        if (want) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback)
+        else onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backCallback)
+    }
+
+    @Deprecated("Chỉ dùng trên Android 12 trở xuống")
+    override fun onBackPressed() {
+        @Suppress("DEPRECATION")
+        if (canGoBack()) goBack() else super.onBackPressed()
+    }
+
+    // --- chia sẻ từ app khác ---
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -432,12 +672,14 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Updater.screen = this
         DriveService.watcher = ::onFix
         listen()
         handler.post(refresher)
     }
 
     override fun onPause() {
+        if (Updater.screen === this) Updater.screen = null
         DriveService.watcher = null
         getSystemService(LocationManager::class.java).removeUpdates(listener)
         handler.removeCallbacks(refresher)
@@ -451,7 +693,5 @@ class HomeActivity : Activity() {
 
     private companion object {
         val CENTER = 21.0285 to 105.8522
-        val BLUE = Color.rgb(0x1A, 0x73, 0xE8)
-        val RED = Color.rgb(0xD9, 0x30, 0x25)
     }
 }

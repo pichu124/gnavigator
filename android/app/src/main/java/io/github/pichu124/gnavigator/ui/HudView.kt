@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.TextPaint
@@ -33,6 +34,9 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG)
 
+    private val zero = Rect()
+    private val face: Typeface = Kit.bold(context)
+
     private fun dp(v: Float) = v * density
 
     override fun onDraw(c: Canvas) {
@@ -47,18 +51,23 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
     private fun drawOverMap(c: Canvas) {
         val w = width.toFloat()
         if (hud.guiding) {
-            val h = stripHeight()
-            fill.color = Color.BLACK
-            c.drawRect(0f, 0f, w, insetTop + h, fill)
-            val cy = insetTop + dp(46f)
-            arrow(c, hud.maneuver, dp(50f), cy, dp(0.72f))
-            val left = dp(100f)
-            if (hud.stepM < 0) label(c, "Đang tới", left, cy - dp(12f), 30f, Color.WHITE, Paint.Align.LEFT, w - left)
-            else label(c, Format.distanceText(hud.stepM), left, cy - dp(12f), 34f, Color.WHITE, Paint.Align.LEFT, w - left)
-            label(c, hud.road, left, cy + dp(22f), 19f, Color.WHITE, Paint.Align.LEFT, w - left - dp(12f))
-            label(c, summary(), w / 2, insetTop + h - dp(16f), 16f, LIGHT, Paint.Align.CENTER, w - dp(24f))
+            // Tấm biển chỉ đường: nền xanh, viền trắng lùi vào trong.
+            val plate = RectF(dp(8f), insetTop + dp(6f), w - dp(8f), insetTop + stripHeight() - dp(4f))
+            fill.color = Kit.SIGN
+            c.drawRoundRect(plate, dp(12f), dp(12f), fill)
+            stroke.color = Color.WHITE
+            stroke.strokeWidth = dp(2.5f)
+            plate.inset(dp(5f), dp(5f))
+            c.drawRoundRect(plate, dp(8f), dp(8f), stroke)
+            val cy = plate.centerY()
+            arrow(c, hud.maneuver, dp(62f), cy, dp(0.72f))
+            val left = dp(114f)
+            val room = plate.right - dp(12f) - left
+            if (hud.stepM < 0) label(c, "Đang tới", left, cy - dp(17f), 34f, Color.WHITE, Paint.Align.LEFT, room)
+            else label(c, Format.distanceText(hud.stepM), left, cy - dp(17f), 40f, Color.WHITE, Paint.Align.LEFT, room)
+            label(c, hud.road, left, cy + dp(21f), 22f, Color.WHITE, Paint.Align.LEFT, room)
         }
-        val top = insetTop + (if (hud.guiding) stripHeight() else dp(76f)) + dp(48f)
+        val top = insetTop + (if (hud.guiding) stripHeight() else dp(76f)) + dp(44f)
         if (hud.driving) {
             sign(c, dp(48f), top, dp(34f))
             if (hud.speedKmh >= 0) {
@@ -76,9 +85,9 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
         }
     }
 
-    fun stripHeight() = dp(120f)
+    fun stripHeight() = dp(126f)
 
-    private fun summary() = Format.clock(hud.etaMin) + if (hud.remainM >= 0) " · còn ${Format.distanceText(hud.remainM)}" else ""
+    private fun summary() = Format.clock(hud.etaMin) + if (hud.remainM >= 0) ", còn ${Format.distanceText(hud.remainM)}" else ""
 
     /** Khung vuông giữa màn hình, tỉ lệ các phần lấy từ GnavView.mc. */
     private fun drawBig(c: Canvas) {
@@ -116,7 +125,7 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
 
     private fun wrap(s: String, size: Float, maxW: Float): List<String> {
         text.textSize = size * density
-        text.typeface = Typeface.DEFAULT_BOLD
+        text.typeface = face
         val n = text.breakText(s, true, maxW, null)
         if (n >= s.length) return listOf(s)
         val cut = s.lastIndexOf(' ', n).let { if (it <= 0) n else it }
@@ -125,11 +134,12 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
 
     private fun label(c: Canvas, s: String, x: Float, cy: Float, sizeDp: Float, color: Int, align: Paint.Align, maxW: Float) {
         text.textSize = sizeDp * density
-        text.typeface = Typeface.DEFAULT_BOLD
+        text.typeface = face
         text.color = color
         text.textAlign = align
         val fit = TextUtils.ellipsize(s, text, maxW, TextUtils.TruncateAt.END).toString()
-        c.drawText(fit, x, cy - (text.ascent() + text.descent()) / 2, text)
+        text.getTextBounds("0", 0, 1, zero) // canh giữa theo chữ số, vì phông biển báo có phần dưới dài hơn phần trên
+        c.drawText(fit, x, cy + zero.height() / 2f, text)
     }
 
     private fun sign(c: Canvas, x: Float, y: Float, r: Float) {

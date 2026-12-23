@@ -43,3 +43,10 @@ Trong lúc workflow đang thay tệp (vài giây), link có thể báo 404; đ�
 ghi commit đã dựng. Repo công khai nên ai có link cũng tải được; APK debug không chứa khoá hay dữ liệu cá nhân.
 
 Artifact của từng lần chạy vẫn còn trong tab Actions (cần đăng nhập GitHub). Cài bằng cáp: `adb install -r <tệp>.apk`.
+
+## App điện thoại tự cập nhật
+
+- Mỗi lần push, workflow `android` đăng `gnavigator.apk` kèm `update.properties` (tạo bởi `.github/scripts/update-info.sh`) lên bản phát hành `dev`. App đọc tệp này khi mở (tối đa 6 giờ một lần) và mỗi ngày một lần lúc máy nghỉ có Wi-Fi.
+- App chỉ mời cập nhật khi **`versionCode` tăng**. Muốn đưa bản mới tới máy: tăng `versionCode`, `versionName` trong `android/app/build.gradle.kts` và viết lại `android/app/whatsnew.txt`.
+- App đối chiếu SHA-256 của tệp tải về; Android chỉ cho cài đè khi cùng khoá ký. Không cài khi đang dẫn đường hoặc đang cảnh báo.
+- Khoá ký nằm trong cache `android-debug-keystore-v1` của GitHub Actions, không nằm trong repo. Workflow `keep-key` đọc lại 3 ngày một lần để cache không bị xoá. Workflow `android` so dấu chứng chỉ (`SIGNING_CERT_SHA256`) và **không phát hành** nếu khoá đã đổi. Khi đó phải tạo khoá mới, sửa dấu này, và gỡ app cài lại một lần.
