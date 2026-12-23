@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Connect IQ SDK làm việc qua app Garmin Connect; Android 11+ phải khai báo mới thấy được app này. -->
+    <queries>
+        <package android:name="com.garmin.android.apps.connectmobile" />
+    </queries>
+
     <application
         android:icon="@android:drawable/ic_dialog_map"
         android:label="@string/app_name"

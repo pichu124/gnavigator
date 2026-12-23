@@ -31,7 +31,7 @@ object WatchLink {
 
     @Synchronized
     fun start(context: Context) {
-        if (ciq != null) return
+        if (ciq != null && !sdkState.startsWith("lỗi")) return
         val c = ConnectIQ.getInstance(context.applicationContext, ConnectIQ.IQConnectType.WIRELESS)
         ciq = c
         sdkState = "đang khởi động"
@@ -54,7 +54,7 @@ object WatchLink {
                     ready = false
                 }
             })
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             sdkState = "lỗi: ${e.javaClass.simpleName}"
             lastError = e.message
             ciq = null

@@ -12,6 +12,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import io.github.pichu124.gnavigator.link.WatchLink
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -48,6 +49,9 @@ class MainActivity : Activity() {
         col.addView(button("2. Tìm đồng hồ") {
             WatchLink.start(this)
             WatchLink.pickDevice()
+            refresh()
+            Toast.makeText(this, "Connect IQ: ${WatchLink.sdkState}\nĐồng hồ: ${WatchLink.deviceName ?: WatchLink.deviceState}",
+                Toast.LENGTH_LONG).show()
         })
         col.addView(button("3. Gửi thử sang đồng hồ") {
             WatchLink.start(this)
@@ -93,6 +97,7 @@ class MainActivity : Activity() {
             appendLine("Đọc thông báo: " + if (listenerAllowed()) "✓ đã cho phép" else "✗ chưa cho phép (nút 1)")
             appendLine("Dịch vụ đọc thông báo: " + if (NavListener.connected) "đang chạy" else "chưa chạy")
             appendLine()
+            appendLine("Garmin Connect: " + if (garminConnectInstalled()) "có" else "không thấy")
             appendLine("Connect IQ: ${WatchLink.sdkState}")
             appendLine("Đồng hồ: ${WatchLink.deviceName ?: "-"} (${WatchLink.deviceState})")
             appendLine()
@@ -104,6 +109,13 @@ class MainActivity : Activity() {
             WatchLink.lastError?.let { appendLine("Lỗi gần nhất: $it") }
             NavListener.lastUnknownIcon?.let { appendLine("Mũi tên chưa biết: $it") }
         }
+    }
+
+    private fun garminConnectInstalled(): Boolean = try {
+        packageManager.getPackageInfo("com.garmin.android.apps.connectmobile", 0)
+        true
+    } catch (e: Exception) {
+        false
     }
 
     private fun versionName(): String = try {
