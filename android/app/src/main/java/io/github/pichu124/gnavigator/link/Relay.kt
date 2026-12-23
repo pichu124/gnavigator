@@ -51,6 +51,13 @@ class Relay(
         dispatch(next)
     }
 
+    /** Thông điệp gửi gần nhất và đã bao lâu (ms); dùng để nhắc lại khi Google Maps im lặng. */
+    @Synchronized
+    fun lastSentMessage(): Map<String, Any>? = lastSent
+
+    @Synchronized
+    fun sinceLastSendMs(): Long = now() - lastSentAt
+
     /** Quên thông điệp đã gửi, ví dụ khi đồng hồ vừa kết nối lại. */
     @Synchronized
     fun reset() {

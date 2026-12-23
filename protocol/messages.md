@@ -41,5 +41,6 @@ Chưa có phía điện thoại; đồng hồ đã đọc được (màn mẫu d
 
 Phía điện thoại (`link/Relay.kt`): bỏ thông điệp giống hệt cái vừa gửi trong 10 giây (quá 10 giây gửi lại để
 đồng hồ biết điện thoại còn sống); mỗi lúc chỉ một thông điệp đang gửi, trong lúc chờ chỉ giữ cái mới nhất.
+Khi Google Maps im lặng (đứng yên), điện thoại nhắc lại thông điệp `g` cuối sau mỗi 8 giây.
 Phía đồng hồ: thông điệp đầu tiên chuyển màn từ dữ liệu mẫu sang dữ liệu thật; quá 15 giây không nhận gì thì dòng
 trên cùng hiện "Mất tín hiệu".

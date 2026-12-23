@@ -1,6 +1,8 @@
 package io.github.pichu124.gnavigator.link
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import com.garmin.android.connectiq.ConnectIQ
 import com.garmin.android.connectiq.IQApp
@@ -28,10 +30,31 @@ object WatchLink {
     private val app = IQApp(WATCH_APP_ID)
     private var ready = false
 
-    val relay = Relay(send = ::sendNow, now = { SystemClock.elapsedRealtime() })
+    val relay = Relay(send = ::sendNow, now = { SystemClock.elapsedRealtime() }, keepAliveMs = KEEP_ALIVE_MS)
+
+    /**
+     * Khi đứng yên, Google Maps không cập nhật thông báo; đồng hồ sẽ báo "Mất tín hiệu" sau 15 giây.
+     * Vì vậy nhắc lại bước hiện tại sau mỗi KEEP_ALIVE_MS im lặng (chỉ khi đang dẫn đường).
+     */
+    const val KEEP_ALIVE_MS = 8_000L
+    private val handler = Handler(Looper.getMainLooper())
+    private val keepAlive = object : Runnable {
+        override fun run() {
+            val last = relay.lastSentMessage()
+            if (last != null && last["k"] == "g" && relay.sinceLastSendMs() >= KEEP_ALIVE_MS) {
+                relay.offer(last)
+            }
+            handler.postDelayed(this, 2_000)
+        }
+    }
+    private var keepAliveStarted = false
 
     @Synchronized
     fun start(context: Context) {
+        if (!keepAliveStarted) {
+            keepAliveStarted = true
+            handler.postDelayed(keepAlive, 2_000)
+        }
         if (ciq != null && !sdkState.startsWith("lỗi")) return
         val c = ConnectIQ.getInstance(context.applicationContext, ConnectIQ.IQConnectType.WIRELESS)
         ciq = c

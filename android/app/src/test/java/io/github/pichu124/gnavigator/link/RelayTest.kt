@@ -48,4 +48,11 @@ class RelayTest {
         relay.offer(msg(300))
         assertEquals(2, out.size)
     }
+
+    @Test fun reportsLastSentAndIdleTime() {
+        relay.offer(msg(300)); relay.onComplete(true)
+        clock = 8_000
+        assertEquals(msg(300), relay.lastSentMessage())
+        assertEquals(8_000L, relay.sinceLastSendMs())
+    }
 }

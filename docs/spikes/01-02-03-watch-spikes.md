@@ -88,4 +88,7 @@ thông điệp `g` sang app `gnavigator` trên đồng hồ (protocol/messages.m
    nay ở apps-developer.garmin.com, tích "Beta App", file `.iq` từ VS Code "Monkey C: Export Project"). Điện thoại báo
    "đã cài (bản 1)"; nút gửi thử → đồng hồ chuyển từ dữ liệu mẫu sang "Thử kết nối", 250 m, rẽ phải. Chữ và mũi tên
    đọc rõ trong nhà.
+   **23/12, Google Maps thật (ngồi yên):** thông báo thật tới đồng hồ ("R 700 m Huỳnh Thúc Kháng"; 5 bước đọc được,
+   7 thông điệp gửi). Khi đứng yên Google Maps không cập nhật thông báo nên đồng hồ báo "Mất tín hiệu 35 s".
+   Sửa ở app 0.1.4: điện thoại nhắc lại bước hiện tại sau mỗi 8 giây im lặng.
 3. Mở Google Maps, bắt đầu dẫn đường; xem đồng hồ có đổi bước kịp lúc không; tắt màn hình điện thoại một lúc.
