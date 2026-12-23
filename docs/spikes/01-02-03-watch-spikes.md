@@ -84,4 +84,8 @@ thông điệp `g` sang app `gnavigator` trên đồng hồ (protocol/messages.m
    Đã thử 23/12 (app điện thoại 0.1.2, chưa cài app đồng hồ): Garmin Connect có, Connect IQ sẵn sàng, đồng hồ
    Forerunner 965 CONNECTED, app trên đồng hồ "chưa cài"; gửi thử báo `FAILURE_DURING_TRANSFER` (đúng như dự đoán
    khi chưa có app nhận).
+   **23/12, đồng hồ thật:** app `gnavigator` cài qua Connect IQ Store dạng beta (không cần cáp; trang nhà phát triển
+   nay ở apps-developer.garmin.com, tích "Beta App", file `.iq` từ VS Code "Monkey C: Export Project"). Điện thoại báo
+   "đã cài (bản 1)"; nút gửi thử → đồng hồ chuyển từ dữ liệu mẫu sang "Thử kết nối", 250 m, rẽ phải. Chữ và mũi tên
+   đọc rõ trong nhà.
 3. Mở Google Maps, bắt đầu dẫn đường; xem đồng hồ có đổi bước kịp lúc không; tắt màn hình điện thoại một lúc.

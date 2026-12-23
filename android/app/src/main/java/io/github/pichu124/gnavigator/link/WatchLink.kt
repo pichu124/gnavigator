@@ -126,7 +126,7 @@ object WatchLink {
         try {
             c.sendMessage(d, app, HashMap(msg)) { _, _, st ->
                 val ok = st == ConnectIQ.IQMessageStatus.SUCCESS
-                if (!ok) lastError = st.name
+                lastError = if (ok) null else st.name
                 relay.onComplete(ok)
             }
         } catch (e: Exception) {
