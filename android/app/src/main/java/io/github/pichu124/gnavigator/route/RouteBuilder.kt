@@ -47,7 +47,7 @@ internal class RouteBuilder(
             val (x, y) = Geo.offset(lat[i - 1], lon[i - 1], lat[i], lon[i])
             meters[i] = meters[i - 1] + Geo.hypot(x, y)
             seconds[i] = seconds[i - 1] + (meters[i] - meters[i - 1]) / speed(way[i - 1], dir) *
-                (if (data.roadClass(way[i - 1]) < 4) HIGHWAY_DELAY else CITY_DELAY)
+                (if (data.roadClass(way[i - 1]) < 4 || !Router.inCity(data, way[i - 1])) HIGHWAY_DELAY else CITY_DELAY)
         }
         return Route(lat, lon, way, seconds, steps(name), name)
     }

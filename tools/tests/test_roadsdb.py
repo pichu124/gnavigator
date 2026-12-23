@@ -1,7 +1,7 @@
 import struct
 
 from gnavtools import roadsdb
-from gnavtools.osmload import Area, OsmData, Restriction, Way
+from gnavtools.osmload import Area, OsmData, Point, Restriction, Way
 from gnavtools.speed_rules import Vehicle
 
 URBAN = (105.7, 20.9, 106.0, 21.2)
@@ -111,3 +111,11 @@ def test_select_puts_neighbours_together():
     ways = [Way(i, {"highway": "primary"}, [1, 2], [(lon, 21.01), (lon, 21.02)])
             for i, lon in enumerate([105.81, 107.01, 105.82, 107.02])]
     assert [w.id for w in roadsdb.select(ways, None)] == [0, 2, 1, 3]
+
+
+def test_towns_fill_only_missing_names(tmp_path):
+    f = tmp_path / "towns.csv"
+    f.write_text("name,lat,lon\nHạ Long,20.95,107.07\nSa Pa,22.3355,103.842\n", encoding="utf-8")
+    pois = [Point(1, {"name": "Sa Pa"}, (103.843, 22.336)), Point(2, {"name": "Hạ Long"}, (105.8, 21.0))]
+    roadsdb.add_towns(pois, f)
+    assert [(p.tags["name"], p.lonlat) for p in pois[2:]] == [("Hạ Long", (107.07, 20.95))]

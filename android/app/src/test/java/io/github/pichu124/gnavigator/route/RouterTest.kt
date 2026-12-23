@@ -216,7 +216,8 @@ class RouterTest {
         val data = TestRoads.data(listOf(way("Trần Phú", 0.0 to 0.0, 100.0 to 0.0), way("Trần Phú", 90_000.0 to 0.0, 90_100.0 to 0.0)),
             places = near + Triple("Hạ Long", 130_000.0, 0.0))
         val s = PlaceSearch(data)
-        assertTrue(s.find("ha long", lat(0.0), lon(0.0)).any { it.name == "Hạ Long" })
+        assertEquals("Hạ Long", s.find("hạ long", lat(0.0), lon(0.0))[0].name)
+        assertTrue(s.find("ha long", lat(0.0), lon(0.0)).take(8).any { it.name == "Hạ Long" })
         assertEquals(2, s.find("trần phú", lat(0.0), lon(0.0)).size)
     }
 

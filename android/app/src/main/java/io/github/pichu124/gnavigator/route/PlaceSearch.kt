@@ -31,10 +31,13 @@ class PlaceSearch(private val data: RoadData) {
         val words = fold(query).split(' ').filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList()
         val whole = words.joinToString(" ")
-        fun score(key: String, distM: Double): Double {
+        val typed = query.trim().lowercase()
+        fun score(name: String, key: String, distM: Double, road: Boolean): Double {
             val match = if (key == whole) 0.0 else if (key.startsWith(whole)) 2_000.0 else if (" $key".contains(" $whole")) 4_000.0 else 8_000.0
-            // Xa hơn vài chục km thì khoảng cách không còn quan trọng bằng tên: gõ "Hạ Long" phải ra Hạ Long.
-            val nearby = if (key == whole) 3_000.0 else 20_000.0
+            // Gõ đúng tên một nơi thì dù xa vẫn phải thấy ngay: "Hạ Long" là thành phố, không phải quán sữa chua gần nhà.
+            if (match == 0.0 && !road) return minOf(distM, 3_000.0) + distM * 0.002 - if (name.lowercase() == typed) 500 else 0
+            // Xa hơn vài chục km thì khoảng cách không còn quan trọng bằng tên.
+            val nearby = if (match == 0.0) 3_000.0 else 20_000.0
             return match + if (distM <= nearby) distM else nearby + (distM - nearby) * 0.05
         }
         val found = ArrayList<Pair<Double, Place>>()
@@ -43,7 +46,7 @@ class PlaceSearch(private val data: RoadData) {
             val la = data.placeLatE6[i] / 1e6
             val lo = data.placeLonE6[i] / 1e6
             val d = distance(lat, lon, la, lo)
-            found.add(score(placeKeys[i], d) to Place(data.placeName(i), la, lo, d, false))
+            found.add(score(data.placeName(i), placeKeys[i], d, false) to Place(data.placeName(i), la, lo, d, false))
         }
         for (i in roads.indices) {
             if (!matches(roadKeys[i], words)) continue
@@ -51,7 +54,7 @@ class PlaceSearch(private val data: RoadData) {
             val p = roads[i].second.map { w -> data.path(w).let { it[it.size / 2] } }
                 .minByOrNull { distance(lat, lon, it.first, it.second) } ?: continue
             val d = distance(lat, lon, p.first, p.second)
-            found.add(score(roadKeys[i], d) to Place(roads[i].first, p.first, p.second, d, true))
+            found.add(score(roads[i].first, roadKeys[i], d, true) to Place(roads[i].first, p.first, p.second, d, true))
         }
         found.sortBy { it.first }
         // Một nơi có thể được vẽ cả dạng điểm lẫn toà nhà: bỏ bản trùng tên sát nhau.

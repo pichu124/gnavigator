@@ -211,6 +211,18 @@ def select(ways: list[osmload.Way], detail: BBox | None) -> list[osmload.Way]:
     return sorted(filter(keep, ways), key=cell)
 
 
+def add_towns(pois: list[osmload.Point], path: Path) -> None:
+    """Thêm tên thành phố, thị trấn mà OSM không còn điểm riêng sau đợt sáp nhập (ví dụ Hạ Long)."""
+    known: dict[str, list[osmload.LonLat]] = {}
+    for p in pois:
+        known.setdefault(p.tags["name"].casefold(), []).append(p.lonlat)
+    with path.open(encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            at = (float(r["lon"]), float(r["lat"]))
+            if all(max(abs(q[0] - at[0]), abs(q[1] - at[1])) > 0.01 for q in known.get(r["name"].casefold(), [])):
+                pois.append(osmload.Point(0, {"name": r["name"], "place": "town"}, at))
+
+
 def build(data: osmload.OsmData, urban: BBox, cameras: list[tuple[LonLat, int, str]], note: str,
           areas: list[osmload.Area] | None = None) -> bytes:
     names = Names()
@@ -298,6 +310,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("osm")
     ap.add_argument("--urban", required=True, type=parse_bbox, help="khung coi là khu đông dân cư")
     ap.add_argument("--detail", type=parse_bbox, help="khung giữ cả đường nhỏ không tên; bỏ trống: giữ hết ở mọi nơi")
+    ap.add_argument("--towns", type=Path, help="CSV tên thành phố, thị trấn bổ sung (name, lat, lon)")
     ap.add_argument("--cameras", action="append", default=[], help="CSV đã định vị (gnavtools.cameras)")
     ap.add_argument("--note", default="")
     ap.add_argument("--out", required=True)
@@ -305,6 +318,8 @@ def main(argv: list[str] | None = None) -> None:
     cameras = [c for f in args.cameras for c in read_cameras(Path(f))]
     data = osmload.load(args.osm)
     data.ways = select(data.ways, args.detail)
+    if args.towns:
+        add_towns(data.pois, args.towns)
     blob = build(data, args.urban, cameras, "© OpenStreetMap contributors (ODbL). " + args.note,
                  osmload.load_areas(args.osm))
     Path(args.out).write_bytes(blob)

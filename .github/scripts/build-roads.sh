@@ -18,6 +18,6 @@ osmium extract -b "$NORTH_BBOX" -s smart osm/vietnam-latest.osm.pbf -o osm/north
 osmium extract -b "$HANOI_BBOX" -s smart osm/north.osm.pbf -o osm/hanoi.osm.pbf --overwrite
 ts=$(osmium fileinfo -e -g header.option.osmosis_replication_timestamp osm/vietnam-latest.osm.pbf || echo "?")
 python -m gnavtools.cameras data/cameras/2026-04-01.csv --osm osm/hanoi.osm.pbf --out osm/cameras/located.csv
-python -m gnavtools.roadsdb osm/north.osm.pbf --urban "$INNER_BBOX" --detail "$DETAIL_BBOX" --cameras osm/cameras/located.csv \
+python -m gnavtools.roadsdb osm/north.osm.pbf --urban "$INNER_BBOX" --detail "$DETAIL_BBOX" --towns data/towns.csv --cameras osm/cameras/located.csv \
   --note "Bản trích Geofabrik, mốc $ts. Camera: Công an TP Hà Nội công bố 2026-04-01, vị trí suy từ OSM." --out "$out"
 ls -l "$out"

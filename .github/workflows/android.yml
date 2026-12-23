@@ -2,9 +2,9 @@ name: android
 
 on:
   push:
-    paths: ["android/**", "tools/gnavtools/**", "data/cameras/**", ".github/scripts/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "tools/gnavtools/**", "data/cameras/**", "data/towns.csv", ".github/scripts/**", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["android/**", "tools/gnavtools/**", "data/cameras/**", ".github/scripts/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "tools/gnavtools/**", "data/cameras/**", "data/towns.csv", ".github/scripts/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 jobs:

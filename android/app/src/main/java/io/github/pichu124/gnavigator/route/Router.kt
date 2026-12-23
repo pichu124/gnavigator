@@ -1,6 +1,7 @@
 package io.github.pichu124.gnavigator.route
 
 import io.github.pichu124.gnavigator.safety.Geo
+import io.github.pichu124.gnavigator.safety.RoadData
 import io.github.pichu124.gnavigator.safety.Vehicle
 import java.util.BitSet
 import kotlin.math.PI
@@ -19,7 +20,7 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
     private val lon = data.lonE6
     private val speeds = if (vehicle == Vehicle.CAR) CAR_KMH else MOTORCYCLE_KMH
     private val alleyKmh = if (vehicle == Vehicle.CAR) 5.0 else 10.0
-    private val topSpeed = maxOf(speeds.max(), if (vehicle == Vehicle.CAR) MOTORWAY_MAX_KMH else 0.0) / 3.6
+    private val topSpeed = maxOf(speeds.max(), if (vehicle == Vehicle.CAR) MOTORWAY_MAX_KMH else 0.0, speeds.slice(2..LAST_MAIN_CLASS).max() * OPEN_ROAD) / 3.6
 
     private class Snap(val segment: Int, val t: Double, val distM: Double, val bearing: Double)
     private class Goal(var cost: Float, var from: Int, var snap: Snap?) // from: trạng thái trước đoạn cuối, -1 nếu cùng đoạn đầu
@@ -205,6 +206,7 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
     /** m/s ước tính khi đi trên đường này. */
     private fun speed(way: Int, dir: Int): Double {
         var kmh = if (data.isAlley(way)) alleyKmh else speeds[data.roadClass(way)]
+        if (data.roadClass(way) in 2..LAST_MAIN_CLASS && !inCity(data, way)) kmh *= OPEN_ROAD
         val limit = data.limit(way, vehicle, dir > 0).kmh
         if (limit > 0) kmh = if (vehicle == Vehicle.CAR && data.roadClass(way) == 0) minOf(limit * 0.8, MOTORWAY_MAX_KMH) else minOf(kmh, limit * 0.85)
         if (data.isRestricted(way)) kmh /= 4
@@ -283,6 +285,15 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
         /** Tốc độ trung bình ước tính (km/h) theo cấp đường, đã kể đèn đỏ; chưa đo ngoài thực tế. */
         private val CAR_KMH = doubleArrayOf(75.0, 45.0, 42.0, 32.0, 33.0, 26.0, 28.0, 22.0, 23.0, 20.0, 18.0, 13.0, 8.0, 8.0)
         private val MOTORCYCLE_KMH = doubleArrayOf(40.0, 35.0, 40.0, 30.0, 34.0, 27.0, 30.0, 24.0, 26.0, 22.0, 22.0, 18.0, 12.0, 12.0)
+
+        /** Đường chính ngoài nội thành Hà Nội chạy nhanh hơn chừng này lần; ước tính, chưa đo. */
+        private const val OPEN_ROAD = 1.25
+
+        /** Nội thành Hà Nội, nơi đông xe và nhiều đèn đỏ. */
+        internal fun inCity(data: RoadData, way: Int): Boolean {
+            val p = data.firstPoint(way)
+            return data.latE6[p] in 20_920_000..21_120_000 && data.lonE6[p] in 105_700_000..105_950_000
+        }
 
         /** Góc đổi hướng: dương là sang phải, -180..180. */
         fun signedAngle(from: Double, to: Double): Double = ((to - from + 540) % 360) - 180
