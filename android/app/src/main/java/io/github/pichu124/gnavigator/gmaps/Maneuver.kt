@@ -7,8 +7,8 @@ enum class Maneuver { STRAIGHT, LEFT, RIGHT, U_TURN, ROUNDABOUT, MERGE, CONTINUE
         /**
          * Mã ảnh: 16 ký tự hex đầu của SHA-256 ảnh PNG (cách app ghi `gnav-notiflog` lưu ảnh).
          * Lấy từ 2 chuyến ghi thật (21–22/12/2026, Maps 26.50, OnePlus Ace 3, ảnh 144×144). Cùng kiểu mũi tên
-         * cho cùng mã ở cả hai chuyến. Bảng này tạm thời: đổi phiên bản Maps hoặc mật độ màn hình có thể đổi ảnh,
-         * nên app thật cần phân loại theo hình dạng; khi đó bảng này dùng để kiểm thử.
+         * cho cùng mã ở cả hai chuyến. Ảnh ngoài bảng (kiểu khác, phiên bản Maps khác) thì nhận theo hình dạng,
+         * xem [ArrowShape].
          */
         val KNOWN_ICONS: Map<String, Maneuver> = mapOf(
             "cca684a23cd57755" to STRAIGHT,      // mũi tên thẳng, đuôi gạch: bắt đầu đi theo đường
@@ -22,5 +22,14 @@ enum class Maneuver { STRAIGHT, LEFT, RIGHT, U_TURN, ROUNDABOUT, MERGE, CONTINUE
         )
 
         fun fromIconHash(hash: String?): Maneuver = hash?.let { KNOWN_ICONS[it] } ?: UNKNOWN
+
+        /**
+         * Hình không có đầu mũi tên mà bước kế tiếp dài đúng bằng quãng còn lại thì đó là nơi đến. Đúng với cả 116 bản
+         * cập nhật có hình điểm đến ở 2 chuyến ghi, và không gặp ở kiểu mũi tên nào khác.
+         */
+        fun isArrival(u: NavUpdate): Boolean {
+            val left = u.remainingM ?: return false
+            return if (u.stepDistanceM == null) left <= 100 else u.stepDistanceM == left
+        }
     }
 }

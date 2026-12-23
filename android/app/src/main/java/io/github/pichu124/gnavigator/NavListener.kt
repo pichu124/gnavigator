@@ -2,14 +2,18 @@ package io.github.pichu124.gnavigator
 
 import android.app.Notification
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Icon
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import io.github.pichu124.gnavigator.gmaps.ArrowShape
 import io.github.pichu124.gnavigator.gmaps.GuidanceMessage
 import io.github.pichu124.gnavigator.gmaps.Maneuver
 import io.github.pichu124.gnavigator.gmaps.NavNotification
+import io.github.pichu124.gnavigator.gmaps.NavUpdate
 import io.github.pichu124.gnavigator.gmaps.NotificationFields
 import io.github.pichu124.gnavigator.gmaps.TurnAlerts
 import io.github.pichu124.gnavigator.link.WatchLink
@@ -18,10 +22,11 @@ import java.security.MessageDigest
 
 /**
  * Đọc thông báo dẫn đường của Google Maps và chuyển sang đồng hồ dưới dạng thông điệp `g`.
- * Không ghi lại nội dung thông báo; chỉ giữ vài bộ đếm để hiện trên màn hình chính.
+ * Không ghi lại nội dung thông báo; chỉ giữ vài bộ đếm và hình các mũi tên lạ ([ArrowLog]).
  */
 class NavListener : NotificationListenerService() {
     private val turnAlerts = TurnAlerts()
+    private val shapes = HashMap<String, Pair<Maneuver, Boolean>>()
 
     override fun onListenerConnected() {
         connected = true
@@ -49,9 +54,7 @@ class NavListener : NotificationListenerService() {
             return
         }
         val update = NavNotification.parse(fields) ?: return
-        val hash = iconHash(n.getLargeIcon())
-        val maneuver = if (hash == null) Maneuver.UNKNOWN else Maneuver.fromIconHash(hash)
-        if (maneuver == Maneuver.UNKNOWN && hash != null) lastUnknownIcon = hash
+        val maneuver = recognize(n.getLargeIcon(), update)
         parsed++
         // Đang dẫn đường bằng tuyến tự tính: bỏ qua chỉ dẫn của Google Maps để hai bên không lẫn nhau.
         if (Navigator.active) return
@@ -70,8 +73,27 @@ class NavListener : NotificationListenerService() {
         DriveService.onGuidanceEnded(this)
     }
 
-    /** Cùng cách băm với app ghi thông báo (notiflog), để dùng chung bảng ảnh mũi tên. */
-    private fun iconHash(icon: Icon?): String? {
+    /** Hình đã có trong bảng thì tra bảng; hình lạ thì nhận theo hình dạng và giữ lại hình để bổ sung sau. */
+    private fun recognize(icon: Icon?, update: NavUpdate): Maneuver {
+        val png = iconPng(icon)
+        if (png == null) {
+            noIcon++
+            return if (Maneuver.isArrival(update)) Maneuver.DESTINATION else Maneuver.UNKNOWN
+        }
+        // Cùng cách băm với app ghi thông báo (notiflog), để dùng chung bảng ảnh mũi tên.
+        val hash = MessageDigest.getInstance("SHA-256").digest(png).take(8).joinToString("") { "%02x".format(it) }
+        Maneuver.fromIconHash(hash).let { if (it != Maneuver.UNKNOWN) return it }
+        val (byShape, arrow) = shapes.getOrPut(hash) {
+            val b = BitmapFactory.decodeByteArray(png, 0, png.size)
+            if (b == null) Maneuver.UNKNOWN to false
+            else ArrowShape(b.width, b.height) { x, y -> Color.alpha(b.getPixel(x, y)) }.let { it.maneuver() to it.hasArrowHead() }
+        }
+        val m = if (!arrow && Maneuver.isArrival(update)) Maneuver.DESTINATION else byShape
+        runCatching { ArrowLog.keep(this, hash, png, m) }
+        return m
+    }
+
+    private fun iconPng(icon: Icon?): ByteArray? {
         if (icon == null) return null
         return try {
             val d = icon.loadDrawable(this) ?: return null
@@ -83,11 +105,10 @@ class NavListener : NotificationListenerService() {
                     d.draw(Canvas(it))
                 }
             }
-            val bytes = ByteArrayOutputStream().use {
+            ByteArrayOutputStream().use {
                 bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
                 it.toByteArray()
             }
-            MessageDigest.getInstance("SHA-256").digest(bytes).take(8).joinToString("") { "%02x".format(it) }
         } catch (e: Exception) {
             null
         }
@@ -97,6 +118,7 @@ class NavListener : NotificationListenerService() {
         @Volatile var connected = false; private set
         @Volatile var parsed = 0; private set
         @Volatile var rerouting = 0; private set
-        @Volatile var lastUnknownIcon: String? = null; private set
+        /** Số thông báo dẫn đường không kèm hình nào. */
+        @Volatile var noIcon = 0; private set
     }
 }

@@ -128,7 +128,7 @@ lối ra cao tốc) để kiểm. App thật nên phân loại theo hình dạng
 
 **Bộ đọc:** `android/app/.../gmaps/NavNotification.kt` (có kiểm thử), viết theo lần ghi 1: lọc thông báo dẫn đường đang chạy,
 tách khoảng cách bước kế tiếp, đường/hướng, thời gian và quãng còn lại, giờ đến. Dạng chữ tiếng Việt mới là đoán.
-Nhận kiểu mũi tên bằng bảng mã ảnh (`Maneuver.kt`); nhận trạng thái tìm lại đường (`isRerouting`).
+Nhận kiểu mũi tên bằng bảng mã ảnh (`Maneuver.kt`), ảnh lạ thì nhận theo hình dạng (`ArrowShape.kt`) và giữ hình lại (`ArrowLog.kt`); nhận trạng thái tìm lại đường (`isRerouting`).
 
 **Tóm tắt tệp ghi:** `python -m gnavtools.triplog <tệp.zip>` (trong `tools/`) in độ trễ, đóng băng, số cập nhật đọc được,
 kiểu mũi tên và mã ảnh lạ; không in nội dung hay toạ độ.

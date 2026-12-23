@@ -21,6 +21,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import io.github.pichu124.gnavigator.gmaps.Maneuver
 import io.github.pichu124.gnavigator.link.WatchLink
 import io.github.pichu124.gnavigator.ui.Kit
 import io.github.pichu124.gnavigator.update.Updater
@@ -128,6 +129,27 @@ class MainActivity : Activity() {
                 finish() // xem ngay trên màn chính
             }
         }, 8)
+
+        val arrows = ArrowLog.entries(this)
+        heading("Mũi tên Google Maps")
+        if (arrows.isEmpty()) add(kit.text("Gặp kiểu mũi tên lạ, app sẽ giữ hình ở đây để bạn gửi đi bổ sung.", 16f, kit.muted), 6)
+        else {
+            val unknown = arrows.count { it.maneuver == Maneuver.UNKNOWN }
+            add(kit.text("Đã gặp ${arrows.size} kiểu mũi tên mới" + (if (unknown > 0) ", $unknown kiểu chưa nhận ra và hiện dấu “?”." else ", app đều đoán được hướng.") +
+                " Ảnh chỉ có hình mũi tên, không có vị trí.", 16f, kit.muted), 6)
+            val sheet = ArrowLog.sheet(this, arrows)
+            add(ImageView(this).apply {
+                setImageBitmap(sheet)
+                adjustViewBounds = true
+                contentDescription = arrows.joinToString { ArrowLog.label(it.maneuver) }
+            }, 10)
+            add(kit.button("Gửi hình mũi tên") {
+                val uri = ArrowLog.export(this, sheet)
+                if (uri == null) Toast.makeText(this, "Không lưu được ảnh. Bạn chụp màn hình này cũng được.", Toast.LENGTH_LONG).show()
+                else startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Gửi hình mũi tên"))
+            }, 10)
+        }
 
         heading("Riêng tư")
         add(kit.text("Vị trí, nơi đã lưu và lịch sử chỉ nằm trong điện thoại này.", 16f, kit.muted), 6)
@@ -332,7 +354,7 @@ class MainActivity : Activity() {
                 else -> "lệnh ${m["x"]}"
             }) }
             WatchLink.lastError?.let { appendLine("Lỗi gần nhất: $it") }
-            NavListener.lastUnknownIcon?.let { appendLine("Mũi tên chưa biết: $it") }
+            appendLine("Thông báo không kèm hình: ${NavListener.noIcon}")
             Roads.data?.let { appendLine(); appendLine("Dữ liệu: ${it.note}") }
         }
     }

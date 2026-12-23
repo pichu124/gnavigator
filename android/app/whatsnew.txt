@@ -1,4 +1,2 @@
-Bản đồ và dẫn đường cả miền Bắc, quanh Hà Nội vẫn đủ từng ngõ
-Đi xa, đường xanh trên đồng hồ vẫn bám sát mặt đường
-Tính tuyến nhanh hơn, giờ đến khi đi tỉnh sát hơn
-Gõ tên thành phố là thấy ngay, như Hải Phòng, Sa Pa
+Nhận được nhiều kiểu mũi tên của Google Maps hơn, bớt hiện dấu “?”
+Mũi tên chưa nhận ra được giữ trong Cài đặt để bạn gửi đi bổ sung
