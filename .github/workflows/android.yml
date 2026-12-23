@@ -10,6 +10,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Máy dựng của GitHub đặt XDG_CONFIG_HOME, làm khoá debug nằm ngoài ~/.android và không được lưu lại.
+      ANDROID_USER_HOME: /home/runner/.android
     defaults:
       run:
         working-directory: android
