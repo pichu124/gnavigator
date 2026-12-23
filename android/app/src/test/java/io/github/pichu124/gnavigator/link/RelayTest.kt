@@ -144,4 +144,15 @@ class RelayTest {
         relay.reset(); finish()
         assertEquals(emptyList<Any>(), out)
     }
+
+    @Test fun routeStillArrivesWhenGuidanceNeverStops() {
+        for (i in 0..3) relay.offer(r(1, i))
+        // Mỗi lần gửi xong đã có sẵn chỉ dẫn và tốc độ mới.
+        for (n in 0 until 15) {
+            relay.offer(g(1000 - n)); relay.offer(s(n))
+            relay.onComplete(true)
+        }
+        assertEquals(listOf(0, 1, 2, 3), out.filter { it["k"] == "r" }.map { it["i"] })
+        assertEquals(true, out.count { it["k"] == "g" } >= 4)
+    }
 }

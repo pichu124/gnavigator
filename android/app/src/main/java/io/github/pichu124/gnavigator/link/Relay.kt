@@ -20,6 +20,7 @@ class Relay(
     private val delivered = HashMap<String, Item>()
     private val pending = HashMap<String, Item>()
     private var inFlight: String? = null
+    private var passedOver = 0
     private var lastSendAt = Long.MIN_VALUE / 2
 
     var offered = 0; private set
@@ -106,7 +107,7 @@ class Relay(
     private fun dispatchNext() {
         if (inFlight != null) return
         pending["a"]?.let { if (now() - it.at > ALERT_TTL_MS) pending.remove("a") }
-        val kind = ORDER.firstOrNull { it in pending } ?: pending.keys.minOrNull() ?: return
+        val kind = next() ?: return
         val msg = pending.remove(kind)!!.msg
         inFlight = kind
         lastSendAt = now()
@@ -115,9 +116,24 @@ class Relay(
         send(msg)
     }
 
+    /**
+     * Khi đang chạy, "g" và "s" đổi liên tục và có thể chiếm hết đường truyền; cứ hai lần như vậy thì
+     * nhường một lượt cho camera quanh đây hoặc một khối hình tuyến ("r:0", "r:1"…).
+     */
+    private fun next(): String? {
+        val low = if ("p" in pending) "p" else pending.keys.filter { it.startsWith("r:") }.minOrNull()
+        val high = ORDER.firstOrNull { it in pending }
+        val yields = high == null || (low != null && passedOver >= 2 && (high == "g" || high == "s"))
+        if (low != null && yields) {
+            passedOver = 0
+            return low
+        }
+        if (low != null) passedOver++
+        return high
+    }
+
     private companion object {
-        // Các khối tuyến "r:0", "r:1"… gửi sau cùng, theo thứ tự.
-        val ORDER = listOf("a", "c:end", "c:stop", "g", "s", "p")
+        val ORDER = listOf("a", "c:end", "c:stop", "g", "s")
         const val ALERT_TTL_MS = 4_000L
         const val STUCK_MS = 10_000L
     }

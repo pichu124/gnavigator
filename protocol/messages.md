@@ -71,7 +71,7 @@ Chỉ có khi điện thoại tự tính tuyến; thông báo Google Maps không
 
 Phía điện thoại (`link/Relay.kt`): bỏ thông điệp giống hệt cái vừa gửi trong 8 giây (quá 8 giây gửi lại để
 đồng hồ biết điện thoại còn sống); mỗi lúc chỉ một thông điệp đang gửi, trong lúc chờ chỉ giữ cái mới nhất
-của mỗi loại, gửi theo thứ tự `a`, `c`, `g`, `s`, `p`, `r` (mỗi khối `r` giữ riêng); cảnh báo chờ quá 4 giây thì bỏ.
+của mỗi loại, gửi theo thứ tự `a`, `c`, `g`, `s`, `p`, `r` (mỗi khối `r` giữ riêng; sau hai lần `g`/`s` thì nhường một lượt cho `p` hoặc `r`); cảnh báo chờ quá 4 giây thì bỏ.
 Khi Google Maps im lặng (đứng yên), điện thoại nhắc lại thông điệp `g` (hoặc `s`) cuối sau mỗi 8 giây.
 Phía đồng hồ: thông điệp đầu tiên chuyển màn từ dữ liệu mẫu sang dữ liệu thật; quá 15 giây không nhận gì thì dòng
 trên cùng hiện "Mất tín hiệu".
