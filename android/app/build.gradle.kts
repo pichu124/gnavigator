@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.pichu124.gnavigator"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.2.1"
+        versionCode = 9
+        versionName = "0.2.2"
     }
 
     compileOptions {

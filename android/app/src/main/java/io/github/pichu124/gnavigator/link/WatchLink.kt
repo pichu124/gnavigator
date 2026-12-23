@@ -127,8 +127,22 @@ object WatchLink {
 
     fun offer(msg: Map<String, Any>) = relay.offer(msg)
 
-    /** Thông điệp thử, để kiểm tra đường truyền khi chưa dẫn đường. */
-    fun sample(): Map<String, Any> = mapOf(
+    /**
+     * Gửi thử một bước rẽ và một lần rung, rồi tự kết thúc sau vài giây: nếu không, bước thử sẽ được
+     * nhắc lại mãi và che màn tốc độ trên đồng hồ. Dẫn đường thật đã tới thì để yên.
+     */
+    fun sendSample() {
+        val msg = sample() + ("t" to System.currentTimeMillis().toInt())
+        offer(mapOf("v" to Protocol.VERSION, "k" to "a", "p" to "R"))
+        offer(msg)
+        handler.postDelayed({
+            if (relay.isCurrent(msg)) offer(mapOf("v" to Protocol.VERSION, "k" to "c", "x" to "end"))
+        }, SAMPLE_MS)
+    }
+
+    private const val SAMPLE_MS = 10_000L
+
+    private fun sample(): Map<String, Any> = mapOf(
         "v" to Protocol.VERSION, "k" to "g", "m" to "R", "d" to 250, "n" to "Thử kết nối",
         "e" to 7 * 60 + 30, "rm" to 1500,
     )

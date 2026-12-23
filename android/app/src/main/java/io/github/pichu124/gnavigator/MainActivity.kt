@@ -60,8 +60,7 @@ class MainActivity : Activity() {
         })
         col.addView(button("3. Gửi thử sang đồng hồ") {
             WatchLink.start(this)
-            WatchLink.offer(mapOf("v" to Protocol.VERSION, "k" to "a", "p" to "R"))
-            WatchLink.offer(WatchLink.sample() + ("t" to System.currentTimeMillis().toInt()))
+            WatchLink.sendSample()
         })
         col.addView(button("4. Cho phép vị trí") { askLocation() })
         vehicleButton = button("") {
@@ -138,18 +137,18 @@ class MainActivity : Activity() {
         val last = WatchLink.lastSentAt
         val time = if (last == 0L) "-" else SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(last))
         vehicleButton.text = "Loại xe: ${Roads.vehicle(this).label} (bấm để đổi)"
-        driveButton.text = if (DriveService.running) "Dừng cảnh báo tốc độ" else "Bắt đầu cảnh báo tốc độ"
+        driveButton.text = if (DriveService.running) "Dừng cảnh báo tốc độ và camera" else "Bắt đầu cảnh báo tốc độ và camera"
         status.text = buildString {
             appendLine("Đọc thông báo: " + if (listenerAllowed()) "✓ đã cho phép" else "✗ chưa cho phép (nút 1)")
             appendLine("Dịch vụ đọc thông báo: " + if (NavListener.connected) "đang chạy" else "chưa chạy")
             appendLine()
             appendLine("Vị trí: " + when {
                 !DriveService.hasLocation(this@MainActivity) -> "✗ chưa cho phép (nút 4)"
-                !DriveService.hasBackgroundLocation(this@MainActivity) -> "✓ khi dùng app (bấm nút 4 lần nữa để tự bật)"
+                !DriveService.hasBackgroundLocation(this@MainActivity) -> "✓ chỉ khi dùng app: chưa tự bật theo Google Maps (bấm nút 4, chọn Allow all the time)"
                 else -> "✓ luôn cho phép"
             })
             appendLine("Dữ liệu đường: ${Roads.state}")
-            appendLine("Cảnh báo tốc độ: ${DriveService.state}")
+            appendLine("Cảnh báo tốc độ và camera: ${DriveService.state}")
             DriveService.engine?.let { e ->
                 appendLine("  ${e.road.ifEmpty { "chưa rõ đường" }}: ${e.speedKmh} km/h, giới hạn " + when (e.limit.confidence) {
                     0 -> "không rõ"

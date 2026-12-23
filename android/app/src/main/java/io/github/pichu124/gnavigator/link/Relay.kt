@@ -66,6 +66,10 @@ class Relay(
         dispatchNext()
     }
 
+    /** Thông điệp này có đang là trạng thái được nhắc lại không. */
+    @Synchronized
+    fun isCurrent(msg: Map<String, Any>) = current[msg["k"]] == msg
+
     /** Gọi định kỳ: nhắc lại trạng thái khi im lặng lâu, để đồng hồ biết điện thoại còn sống. */
     @Synchronized
     fun keepAlive() {

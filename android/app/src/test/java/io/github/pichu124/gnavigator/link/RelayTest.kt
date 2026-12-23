@@ -106,4 +106,13 @@ class RelayTest {
         relay.onComplete(true); relay.onComplete(true); relay.onComplete(true)
         assertEquals(listOf(g(300), cmd("end"), cmd("stop")), out)
     }
+
+    @Test fun isCurrentUntilReplacedOrEnded() {
+        relay.offer(g(300))
+        assertEquals(true, relay.isCurrent(g(300)))
+        relay.offer(g(200))
+        assertEquals(false, relay.isCurrent(g(300)))
+        relay.offer(cmd("end"))
+        assertEquals(false, relay.isCurrent(g(200)))
+    }
 }
