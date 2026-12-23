@@ -1,5 +1,6 @@
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
@@ -174,6 +175,12 @@ class GnavView extends WatchUi.View {
     function drawSigns(dc as Graphics.Dc, w as Number, h as Number) as Void {
         Signs.speed(dc, _session.state, (w * 0.11).toNumber(), (h * 0.50).toNumber(), (30 * w / 454.0).toNumber());
         Signs.camera(dc, _session.state, (w * 0.89).toNumber(), (h * 0.48).toNumber(), w / 454.0);
+        // Cài đặt chung của đồng hồ tắt rung thì mọi cảnh báo đều im: phải nói ra.
+        if (_session.live && !System.getDeviceSettings().vibrateOn) {
+            dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(w / 2, (h * 0.94).toNumber(), Graphics.FONT_XTINY, "Đồng hồ tắt rung",
+                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
     }
 
     // Không có chỉ dẫn rẽ: hiện tốc độ, tên đường đang đi, biển giới hạn và camera.
