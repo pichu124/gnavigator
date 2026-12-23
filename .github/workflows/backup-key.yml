@@ -1,0 +1,40 @@
+name: backup-key
+
+# Đưa khoá ký app Android từ cache về máy chủ dự án để cất lâu dài; dùng cùng tools/backup-key.ps1.
+# Repo công khai nên ai cũng tải được artifact: khoá chỉ rời máy dựng khi đã mã hoá bằng secret KEY_TRANSFER
+# (64 ký tự hex ngẫu nhiên do script tạo). Xong việc thì xoá secret đó.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+          fail-on-cache-miss: true
+      - name: Encrypt
+        env:
+          KEY_TRANSFER: ${{ secrets.KEY_TRANSFER }}
+          SIGNING_CERT_SHA256: 435c18b44caa6b81e0ed51c87ff13cf76e907eb100d43b84768ec30897cbf8a7
+        run: |
+          set -euo pipefail
+          k=$(tr -d '[:space:]' <<<"$KEY_TRANSFER")
+          [[ "$k" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Chưa có secret KEY_TRANSFER, hoặc dán chưa đúng. Chạy lại tools/backup-key.ps1."; exit 1; }
+          f=~/.android/debug.keystore
+          got=$(keytool -list -v -keystore "$f" -storepass android 2>/dev/null | sed -n 's/.*SHA256: //p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')
+          test "$got" = "$SIGNING_CERT_SHA256" || { echo "::error::Khoá trong cache không phải khoá đang ký app."; exit 1; }
+          mkdir out
+          iv=$(openssl rand -hex 16)
+          openssl enc -aes-256-cbc -K "$k" -iv "$iv" -in "$f" -out out/key.enc
+          echo "$iv" > out/iv.txt
+          sha256sum "$f" | cut -d' ' -f1 > out/sha256.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: khoa-ky-da-ma-hoa
+          path: out/
+          retention-days: 1

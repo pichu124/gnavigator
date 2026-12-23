@@ -5,6 +5,8 @@ __pycache__/
 /build/
 *.der
 *.pem
+*.keystore
+*.jks
 .env
 
 # Kết quả dựng Connect IQ trong VS Code (watch/bin, watch-spikes/bin)

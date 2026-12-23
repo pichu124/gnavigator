@@ -13,6 +13,7 @@ jobs:
     env:
       # Máy dựng của GitHub đặt XDG_CONFIG_HOME, làm khoá debug nằm ngoài ~/.android và không được lưu lại.
       ANDROID_USER_HOME: /home/runner/.android
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
       # Dấu của chứng chỉ (công khai, có trong mọi APK), không phải khoá.
       SIGNING_CERT_SHA256: 435c18b44caa6b81e0ed51c87ff13cf76e907eb100d43b84768ec30897cbf8a7
     defaults:
@@ -27,7 +28,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       # Giữ nguyên khoá ký bản debug giữa các lần dựng, để cài đè APK mới mà không phải gỡ app
       # (gỡ app là mất tệp ghi chưa xuất).
+      # Khoá nằm trong secret ANDROID_KEYSTORE_B64 (cất bằng tools/backup-key.ps1); chưa có secret thì lấy từ cache.
+      - name: Signing key
+        if: env.HAS_KEY == 'true'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          mkdir -p ~/.android
+          base64 -d <<<"$KEYSTORE" > ~/.android/debug.keystore
+          echo "::notice title=signing::Dùng khoá ký trong Secrets"
       - uses: actions/cache@v6
+        if: env.HAS_KEY != 'true'
         with:
           path: ~/.android/debug.keystore
           key: android-debug-keystore-v1
