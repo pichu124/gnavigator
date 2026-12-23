@@ -32,6 +32,6 @@ jobs:
           test -f osm/vietnam-latest.osm.pbf || curl -fsSL --create-dirs -o osm/vietnam-latest.osm.pbf https://download.geofabrik.de/asia/vietnam-latest.osm.pbf
           osmium fileinfo -e -g header.option.osmosis_replication_timestamp osm/vietnam-latest.osm.pbf
           # Khung bao miền Bắc; bên trong chia lại theo ranh giới tỉnh.
-          osmium extract -b 102.0,19.85,108.3,23.5 -s smart osm/vietnam-latest.osm.pbf -o osm/north.osm.pbf --overwrite
+          osmium extract -b 102.0,19.85,108.3,23.5 -s smart -S types=multipolygon,boundary osm/vietnam-latest.osm.pbf -o osm/north.osm.pbf --overwrite
           ls -l osm
           /usr/bin/time -v python .github/survey/north.py osm/north.osm.pbf 2>&1

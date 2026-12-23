@@ -149,7 +149,9 @@ def main(path):
         if not p.startswith("("):
             total.update(km[p])
         print("TỈNH", p, "|", ways_in[p], "|", "; ".join(f"{g} {km[p][g]:.0f} km, số {100 * km[p][g + '|số'] / km[p][g]:.0f}%, còn lại trong dân cư {100 * km[p][g + '|dân cư'] / km[p][g]:.0f}%" for g in order if km[p][g] > 0), "|", dict(counts[p]))
-    print("TỔNG", "; ".join(f"{g} {total[g]:.0f} km, số {100 * total[g + '|số'] / total[g]:.0f}%, dân cư {100 * total[g + '|dân cư'] / total[g]:.0f}%" for g in order))
+    print("TỔNG", "; ".join(f"{g} {total[g]:.0f} km, số {100 * total[g + '|số'] / total[g]:.0f}%, dân cư {100 * total[g + '|dân cư'] / total[g]:.0f}%" for g in order if total[g] > 0))
+    missing = [n for n in NORTH if not any(n in p for p, _ in polys)]
+    print("THIẾU TỈNH", missing)
     print("TỔNG ĐIỂM", dict(sum((c for p, c in counts.items() if not p.startswith("(")), Counter())))
     print("THẺ", json.dumps([(k, tag_n[k], round(v)) for k, v in tag_km.most_common(45)], ensure_ascii=False))
     step("thống kê")
@@ -170,6 +172,10 @@ def main(path):
     data.pois = pois
     data.ways = [w for w in every if w.highway.removesuffix("_link") in GROUPS or w.tags.get("name")]
     size("bỏ đường nhỏ không tên", data, areas)
+    here = (105.15, 20.52, 106.10, 21.44)  # vùng app đang có
+    data.ways = [w for w in every if w.highway.removesuffix("_link") in GROUPS or w.tags.get("name")
+                 or (here[0] <= w.coords[0][0] <= here[2] and here[1] <= w.coords[0][1] <= here[3])]
+    size("quanh Hà Nội đủ, tỉnh khác bỏ đường nhỏ không tên", data, areas)
     data.ways = [w for w in every if w.highway.removesuffix("_link") in GROUPS]
     data.pois = []
     size("chỉ đường chính", data, [])
