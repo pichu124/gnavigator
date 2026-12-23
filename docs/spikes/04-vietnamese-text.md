@@ -56,6 +56,11 @@ Cách chạy: `code watch`, rồi Ctrl+F5. Cần xem và chụp màn hình:
 - Kết luận trên trình giả lập: bố cục đạt. Còn xem trên đồng hồ thật, ngoài trời.
 - Lần chạy 6: hai chỉnh sửa trên đã đúng (dòng giờ đến gọn trong màn; "Vành đai 2" / "Đường Láng" không còn dấu "/" treo).
 
+### Lần chạy 7 (23/12/2026)
+
+Bản có chế độ nhận dẫn đường thật từ điện thoại (đăng ký `Communications`) biên dịch và chạy được; khi chưa có
+thông điệp, màn vẫn chạy dữ liệu mẫu, chữ "mẫu" ở đáy không đè lên tên đường.
+
 ## Còn lại
 
 - [x] Chạy lại trên trình giả lập sau khi sửa xuống dòng.
