@@ -100,6 +100,7 @@ class MainActivity : Activity() {
             appendLine("Garmin Connect: " + if (garminConnectInstalled()) "có" else "không thấy")
             appendLine("Connect IQ: ${WatchLink.sdkState}")
             appendLine("Đồng hồ: ${WatchLink.deviceName ?: "-"} (${WatchLink.deviceState})")
+            appendLine("App gnavigator trên đồng hồ: ${WatchLink.watchApp}")
             appendLine()
             appendLine("Bước dẫn đường đọc được: ${NavListener.parsed}")
             appendLine("Đang tìm lại đường: ${NavListener.rerouting}")

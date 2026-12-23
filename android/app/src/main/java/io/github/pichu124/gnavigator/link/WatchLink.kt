@@ -18,6 +18,7 @@ object WatchLink {
     @Volatile var sdkState = "chưa khởi động"; private set
     @Volatile var deviceName: String? = null; private set
     @Volatile var deviceState = "-"; private set
+    @Volatile var watchApp = "-"; private set
     @Volatile var lastError: String? = null; private set
     @Volatile var lastSentAt = 0L; private set
     @Volatile var lastMessage: Map<String, Any>? = null; private set
@@ -73,8 +74,10 @@ object WatchLink {
             device?.let { old -> runCatching { c.unregisterForDeviceEvents(old) } }
             device = d
             deviceName = d?.friendlyName
-            deviceState = d?.status?.name ?: "không thấy đồng hồ trong Garmin Connect"
+            deviceState = if (d == null) "không thấy đồng hồ trong Garmin Connect" else
+                runCatching { c.getDeviceStatus(d).name }.getOrDefault(d.status?.name ?: "UNKNOWN")
             if (d != null) {
+                checkWatchApp(c, d)
                 c.registerForDeviceEvents(d) { _, st ->
                     deviceState = st.name
                     if (st == IQDevice.IQDeviceStatus.CONNECTED) relay.reset()
@@ -82,6 +85,23 @@ object WatchLink {
             }
         } catch (e: Exception) {
             lastError = "${e.javaClass.simpleName}: ${e.message}"
+        }
+    }
+
+    private fun checkWatchApp(c: ConnectIQ, d: IQDevice) {
+        watchApp = "đang kiểm tra"
+        try {
+            c.getApplicationInfo(WATCH_APP_ID, d, object : ConnectIQ.IQApplicationInfoListener {
+                override fun onApplicationInfoReceived(info: IQApp) {
+                    watchApp = "đã cài (bản ${info.version()})"
+                }
+
+                override fun onApplicationNotInstalled(id: String) {
+                    watchApp = "chưa cài"
+                }
+            })
+        } catch (e: Exception) {
+            watchApp = "không kiểm tra được: ${e.javaClass.simpleName}"
         }
     }
 
