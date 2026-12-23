@@ -124,7 +124,7 @@ jobs:
 
           roads.bin chứa dữ liệu © OpenStreetMap contributors, theo giấy phép ODbL 1.0 (https://opendatacommons.org/licenses/odbl/). Cách dựng: \`.github/scripts/build-roads.sh\`.
 
-          Mỗi lần dựng mới thay toàn bộ tệp ở đây. Cài đè lên bản cũ được, không mất tệp ghi.
+          Mỗi lần dựng mới thay toàn bộ tệp ở đây. Từ 23/12 các bản dựng dùng chung một khoá ký nên cài đè được; bản cài trước đó phải gỡ ra một lần (xuất tệp ghi trước khi gỡ app ghi thông báo).
           NOTES
           gh release delete dev --cleanup-tag --yes || true
           gh release create dev out/* \
