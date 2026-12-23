@@ -2,14 +2,15 @@ import Toybox.Application;
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-// App đồng hồ gnavigator. Hiện chạy màn dẫn đường mẫu với dữ liệu giả (bài thử 4).
+// App đồng hồ gnavigator: màn mũi tên và trang bản đồ, dữ liệu từ app điện thoại.
+// Khi chưa có thông điệp nào thì chạy dữ liệu mẫu.
 class GnavApp extends Application.AppBase {
     function initialize() {
         AppBase.initialize();
     }
 
     function getInitialView() as [WatchUi.Views] or [WatchUi.Views, WatchUi.InputDelegates] {
-        var view = new GnavView();
+        var view = Pages.nav();
         return [view, new GnavDelegate(view)];
     }
 }

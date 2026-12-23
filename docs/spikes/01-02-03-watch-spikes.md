@@ -72,6 +72,18 @@ Biểu tượng app phải là 65×65 (SDK cảnh báo khi dùng 70×70).
 - **Trang 3 (màn hình, rung):** chạy ổn: Start đổi kiểu rung, Menu đổi chu kỳ đánh thức, số lần đánh thức tăng đều,
   không báo lỗi. Rung và độ sáng thật phải thử trên đồng hồ.
 
+### Đính chính và trang bản đồ trong app thật (23/12)
+
+- Kết luận "nhấp nháy do đặt lại ghim" ở trên là **chưa chắc**: chế độ "dừng" tắt cả việc đặt lại ghim lẫn việc gọi vẽ
+  lại (`requestUpdate`), nên chưa tách được nguyên nhân nào. Chỉ chắc rằng cập nhật thưa (10 s) thì không thấy nhấp nháy.
+- App `gnavigator` có thêm trang bản đồ (`watch/source/MapPage.mc`, lớp `MapTrackView`): nút xuống để mở, Start đổi mức
+  phóng (nửa cạnh 300 / 700 / 1500 m), Xuống/Lên/Back để về màn mũi tên. Vẽ lại tối đa 5 giây một lần hoặc khi đổi bước.
+- Khác kế hoạch: vị trí lấy từ GPS của đồng hồ (chỉ bật khi mở trang bản đồ) thay vì từ điện thoại. Lý do: Garmin tự vẽ
+  vị trí, không phải đặt lại ghim, và app điện thoại chưa cần quyền vị trí. Đổi lại tốn pin đồng hồ hơn khi mở bản đồ.
+- Chưa vẽ camera (toạ độ còn phải rà) và chưa vẽ tuyến (thông báo Google Maps không có hình tuyến).
+- Mới kiểm tra cú pháp; chưa biên dịch bằng SDK. Cần xem: có chấm vị trí không, bản đồ có bám theo xe không, có nhấp
+  nháy khi vẽ lại 5 giây một lần không.
+
 ## Thử dẫn đường thật (khi có cáp)
 
 App điện thoại `gnavigator` 0.1.0 đã nối thông: đọc thông báo Google Maps, đổi ảnh mũi tên thành kiểu bước, gửi
