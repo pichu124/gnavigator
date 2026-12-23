@@ -158,8 +158,11 @@ class RoadData private constructor(
     }
 }
 
-/** Giới hạn tốc độ. confidence: 0 không rõ, 1 mặc định theo Thông tư 38, 2 theo OSM. */
-data class Limit(val kmh: Int, val confidence: Int) {
+/**
+ * Giới hạn tốc độ. confidence: 0 không rõ, 1 mặc định theo Thông tư 38 hoặc chưa chắc đang ở đường nào,
+ * 2 theo OSM. Khi chưa chắc: [kmh] là mức thấp để hiện, [warnAbove] là mức cao để cảnh báo.
+ */
+data class Limit(val kmh: Int, val confidence: Int, val warnAbove: Int = kmh) {
     companion object { val UNKNOWN = Limit(0, 0) }
 }
 

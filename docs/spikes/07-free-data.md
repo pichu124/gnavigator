@@ -64,6 +64,22 @@ OSM gần như không có camera ở Hà Nội. Nguồn camera thực tế phả
   - Bình kiểm chứng khoảng 20 đoạn, để biết maxspeed của OSM và giá trị mặc định đúng tới đâu.
   - So 200 đoạn với HERE, nếu điều khoản cho phép (bài thử 6).
 
+## Khớp đường trên điện thoại (23/12, app 0.2.1)
+
+`RealRoadsTest` lái giả 3.000 chuyến mỗi nhóm trên roads.bin (285.225 đường, 168 camera), GPS lệch 6 m cả chuyến và
+rung 3 m mỗi điểm. Đây là mô phỏng: chỉ đo việc khớp đúng đoạn đường, **không** đo việc giá trị OSM có đúng biển ngoài đường.
+
+| Nhóm | đúng | không rõ | hiện thấp hơn | hiện cao hơn | báo vượt nhầm |
+|---|---:|---:|---:|---:|---:|
+| Xe máy, mọi đường | 2.797 | 134 | 64 | 5 | 3 |
+| Ô tô, mọi đường | 2.716 | 178 | 99 | 7 | 5 |
+| Xe máy, có đường song song khác giới hạn trong 25 m | 2.034 | 89 | 840 | 37 | 48 |
+| Ô tô, có đường song song khác giới hạn trong 25 m | 1.906 | 182 | 850 | 62 | 51 |
+
+- Khi chưa chắc đang ở đường nào: biển xám hiện mức thấp, chỉ rung khi vượt mức cao.
+- `maxspeed` chung trên 70 không dùng cho xe máy (thường là mức của ô tô) nếu không có `maxspeed:motorcycle`.
+- Ngoài khung nội đô không có `maxspeed` thì để không rõ, vì chưa biết đoạn nào là khu đông dân cư.
+
 ## Hạn chế
 
 - Quy tắc tốc độ mặc định đã đối chiếu nguyên văn Điều 6–8 Thông tư 38/2024/TT-BGTVT ngày 2026-12-21; cả sáu giá trị khớp. Bản trích: `data/legal/tt38-2024-dieu6-8.md`. Chưa có định nghĩa “đường đôi”, “khu vực đông dân cư”.

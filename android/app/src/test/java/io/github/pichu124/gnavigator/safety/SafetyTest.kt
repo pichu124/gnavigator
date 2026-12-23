@@ -95,11 +95,16 @@ class SafetyTest {
         assertEquals(60, e.limit.kmh)
     }
 
-    @Test fun carBetweenTwoStackedRoadsGetsNoLimit() {
+    @Test fun carBetweenTwoStackedRoadsShowsLowerAndWarnsAboveHigher() {
         val above = W("Trên cao", 2, 80, 2, 0.0 to 0.0, 0.0 to 3000.0)
         val below = W("Bên dưới", 0, 60, 2, 4.0 to 0.0, 4.0 to 3000.0)
         val m = RoadMatcher(data(listOf(above, below)), Vehicle.CAR)
-        assertEquals(Limit.UNKNOWN, m.match(Fix(lat(100.0), lon(2.0), 0, 10.0, 0.0, 5.0), 0.0)!!.limit)
+        assertEquals(Limit(60, 1, 80), m.match(Fix(lat(100.0), lon(2.0), 0, 10.0, 0.0, 5.0), 0.0)!!.limit)
+        val e = SafetyEngine(data(listOf(above, below)), Vehicle.CAR, out::add)
+        val y = e.driveNorth(2.0, 0.0, 75, 10)
+        assertFalse(e.over)
+        e.driveNorth(2.0, y, 90, 5, 10_000)
+        assertTrue(e.over)
     }
 
     @Test fun onewayAgainstTravelIsNotMatched() {

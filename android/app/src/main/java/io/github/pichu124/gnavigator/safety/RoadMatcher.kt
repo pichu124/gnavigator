@@ -17,12 +17,12 @@ class Match(val way: Int, val limit: Limit, val road: String)
  *
  * Bỏ đường loại xe này không được đi (nên xe máy không bị nhận nhầm lên đường trên cao dành cho ô tô).
  * Ưu tiên đường đang đi ở lần trước để không nhảy qua lại. Khi hai đường gần như ngang nhau mà
- * giới hạn khác nhau (đường trên cao và đường bên dưới) thì trả limit không rõ, không đoán.
+ * giới hạn khác nhau (đường trên cao, đường gom) thì không đoán: hiện mức thấp, chỉ cảnh báo khi vượt mức cao.
  */
 class RoadMatcher(private val data: RoadData, private val vehicle: Vehicle) {
     private var lastWay = -1
 
-    private class Candidate(val way: Int, var cost: Double, var forward: Boolean)
+    private class Candidate(val way: Int, var raw: Double, var cost: Double, var forward: Boolean)
 
     fun match(fix: Fix, heading: Double?): Match? {
         val best = HashMap<Int, Candidate>()
@@ -39,13 +39,15 @@ class RoadMatcher(private val data: RoadData, private val vehicle: Vehicle) {
                 }
                 if (turn > MAX_TURN) return@forEachNear
             }
-            var cost = dist + turn * 0.25
-            if (data.isMinor(way)) cost += 8
+            var raw = dist + turn * 0.25
+            if (data.isMinor(way)) raw += 8
+            var cost = raw
             if (way == lastWay) cost -= 12
             else if (lastName.isNotEmpty() && data.name(way) == lastName) cost -= 8
             val c = best[way]
-            if (c == null) best[way] = Candidate(way, cost, forward)
+            if (c == null) best[way] = Candidate(way, raw, cost, forward)
             else if (cost < c.cost) {
+                c.raw = raw
                 c.cost = cost
                 c.forward = forward
             }
@@ -57,11 +59,17 @@ class RoadMatcher(private val data: RoadData, private val vehicle: Vehicle) {
         }
         lastWay = top.way
         val limit = data.limit(top.way, vehicle, top.forward)
-        val unsure = best.values.any {
-            it.way != top.way && it.cost < top.cost + UNSURE_M &&
-                data.limit(it.way, vehicle, it.forward).kmh != limit.kmh
+        // So bằng khoảng cách thật, không tính phần ưu tiên đường cũ: nếu không, chọn nhầm lúc đầu
+        // sẽ được giữ mãi mà vẫn coi là chắc.
+        val limits = best.values
+            .filter { it.way != top.way && it.raw < top.raw + UNSURE_M }
+            .map { data.limit(it.way, vehicle, it.forward).kmh } + limit.kmh
+        val shown = when {
+            limits.all { it == limit.kmh } -> limit
+            limits.any { it == 0 } -> Limit.UNKNOWN
+            else -> Limit(limits.min(), 1, limits.max())
         }
-        return Match(top.way, if (unsure) Limit.UNKNOWN else limit, data.name(top.way))
+        return Match(top.way, shown, data.name(top.way))
     }
 
     private companion object {

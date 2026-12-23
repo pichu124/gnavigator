@@ -68,7 +68,7 @@ class SafetyEngine(
     }
 
     private fun updateOver(now: Long) {
-        val l = limit.kmh
+        val l = limit.warnAbove
         if (l == 0 || speedKmh <= l) {
             over = false
             overSince = -1

@@ -28,7 +28,7 @@ tối đa 2 giây một lần. Phía điện thoại: `SafetyEngine` (gói `safe
 | Khoá | Kiểu | Ý nghĩa |
 |---|---|---|
 | `lim` | số | giới hạn tốc độ (km/h); `0` = không rõ |
-| `c` | số | độ tin cậy: `0` không rõ, `1` mặc định theo loại đường, `2` OSM hoặc Bình xác nhận |
+| `c` | số | độ tin cậy: `0` không rõ, `1` mặc định theo loại đường, hoặc chưa chắc đang ở đường nào (khi đó `lim` là mức thấp, `o` tính theo mức cao), `2` OSM hoặc Bình xác nhận |
 | `o` | đúng/sai | đang vượt |
 | `cam` | số | mét tới camera phía trước; `-1` = không có |
 | `kmh` | số | tốc độ hiện tại theo GPS điện thoại |
