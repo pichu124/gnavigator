@@ -7,10 +7,14 @@
     "GNRD", u16 phiên bản, chuỗi ghi chú nguồn
     u32 số tên, mỗi tên là một chuỗi (tên 0 là chuỗi rỗng)
     u32 số đường, mỗi đường:
-        u32 tên, u8 cờ, i8 tầng,
+        u32 tên, u8 cờ, i8 tầng, u8 cấp đường (chỉ số trong CLASSES),
         u8 x 4 giới hạn (ô tô xuôi, ô tô ngược, xe máy xuôi, xe máy ngược), u8 x 2 độ tin cậy (ô tô, xe máy),
         u16 số điểm, i32 lat, i32 lon (độ x 1e6), rồi (i16 dlat, i16 dlon) cho các điểm sau
     u32 số camera, mỗi camera: i32 lat, i32 lon, u8 loại (0 phạt nguội, 1 đo tốc độ), u32 tên
+    u32 số cấm rẽ, mỗi cái: u32 đường vào, i32 lat, i32 lon của nút, u32 đường ra, u8 cờ
+        (1 "chỉ được đi" thay vì "cấm", 2 áp dụng cho ô tô, 4 áp dụng cho xe máy)
+    u32 số vùng nền, mỗi vùng: u8 loại (0 nước, 1 công viên), u16 số điểm, rồi i32 lat, i32 lon mỗi điểm
+    u32 số địa điểm có tên, mỗi điểm: u32 tên, i32 lat, i32 lon
 Chuỗi: u16 độ dài byte + UTF-8.
 
 Độ tin cậy: 0 không rõ (giới hạn 0), 1 mặc định theo Thông tư 38, 2 thẻ maxspeed của OSM.
@@ -20,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import math
 import struct
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,9 +35,16 @@ from .geo import BBox, LonLat, in_bbox, parse_bbox
 from .speed_rules import Vehicle, classify_road, default_limit, parse_maxspeed
 
 MAGIC = b"GNRD"
-VERSION = 1
+VERSION = 2
 
 ONEWAY, NO_MOTORCYCLE, NO_CAR, MINOR = 1, 2, 4, 8  # MINOR: đường nội bộ, lối vào
+RESTRICTED, ROUNDABOUT, ALLEY = 16, 32, 64  # RESTRICTED: chỉ dành cho người có việc (access=private…)
+CLASSES = ["motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link", "secondary",
+           "secondary_link", "tertiary", "tertiary_link", "unclassified", "residential", "living_street", "service"]
+RESTRICTED_VALUES = {"private", "destination", "delivery", "customers"}
+AREA_KINDS = {"water": 0, "park": 1}
+MIN_AREA_M2 = 5_000.0
+AREA_TOLERANCE_M = 8.0
 ALLOWED = {"yes", "designated", "permissive", "destination", "delivery", "customers", "private"}
 MAX_DELTA = 32_767
 MOTORCYCLE_MAX = 70
@@ -117,6 +129,52 @@ def densify(points: list[tuple[int, int]]) -> list[tuple[int, int]]:
     return out
 
 
+def simplify(points: list[LonLat], tolerance_m: float) -> list[LonLat]:
+    """Douglas-Peucker, không đệ quy."""
+    if len(points) < 3:
+        return points
+    k = math.cos(math.radians(points[0][1])) * 111_320
+    xy = [(p[0] * k, p[1] * 111_320) for p in points]
+    keep = {0, len(points) - 1}
+    stack = [(0, len(points) - 1)]
+    while stack:
+        a, b = stack.pop()
+        (ax, ay), (bx, by) = xy[a], xy[b]
+        dx, dy = bx - ax, by - ay
+        d2 = dx * dx + dy * dy
+        best, at = tolerance_m, -1
+        for i in range(a + 1, b):
+            px, py = xy[i][0] - ax, xy[i][1] - ay
+            t = max(0.0, min(1.0, (px * dx + py * dy) / d2)) if d2 else 0.0
+            d = math.hypot(px - t * dx, py - t * dy)
+            if d > best:
+                best, at = d, i
+        if at >= 0:
+            keep.add(at)
+            stack += [(a, at), (at, b)]
+    return [points[i] for i in sorted(keep)]
+
+
+def area_m2(ring: list[LonLat]) -> float:
+    k = math.cos(math.radians(ring[0][1])) * 111_320
+    pts = [((p[0] - ring[0][0]) * k, (p[1] - ring[0][1]) * 111_320) for p in ring]
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))) / 2
+
+
+def restriction_flags(tags: dict[str, str]) -> int:
+    """0 nếu không áp dụng cho ô tô lẫn xe máy (hoặc chỉ theo giờ)."""
+    flags = 0
+    exempt = set(tags.get("except", "").split(";"))
+    for bit, own, name in ((2, "restriction:motorcar", "motorcar"), (4, "restriction:motorcycle", "motorcycle")):
+        value = tags.get(own) or tags.get("restriction") or ""
+        if name in exempt or not value.startswith(("no_", "only_")):
+            continue
+        flags |= bit
+        if value.startswith("only_"):
+            flags |= 1
+    return flags if flags & 6 else 0
+
+
 class Names:
     def __init__(self) -> None:
         self.index = {"": 0}
@@ -137,10 +195,14 @@ def read_cameras(path: Path) -> list[tuple[LonLat, int, str]]:
     return out
 
 
-def build(data: osmload.OsmData, urban: BBox, cameras: list[tuple[LonLat, int, str]], note: str) -> bytes:
+def build(data: osmload.OsmData, urban: BBox, cameras: list[tuple[LonLat, int, str]], note: str,
+          areas: list[osmload.Area] | None = None) -> bytes:
     names = Names()
     ways = bytearray()
     n_ways = 0
+    way_index: dict[int, int] = {}
+    node_at: dict[int, tuple[int, int]] = {}
+    via_nodes = {r.via_node for r in data.restrictions}
     for w in data.ways:
         tags = w.tags
         coords = list(w.coords)
@@ -160,13 +222,21 @@ def build(data: osmload.OsmData, urban: BBox, cameras: list[tuple[LonLat, int, s
         flags |= 0 if moto_ok else NO_MOTORCYCLE
         flags |= 0 if car_ok else NO_CAR
         flags |= MINOR if tags.get("highway") in {"service", "living_street"} else 0
+        flags |= RESTRICTED if any(tags.get(k) in RESTRICTED_VALUES for k in ("access", "motor_vehicle", "vehicle")) else 0
+        flags |= ROUNDABOUT if tags.get("junction") in {"roundabout", "circular"} else 0
+        flags |= ALLEY if tags.get("service") in {"alley", "driveway", "parking_aisle"} else 0
+        for nid, p in zip(w.node_ids, w.coords):
+            if nid in via_nodes:
+                node_at[nid] = _e6(p)
+        way_index[w.id] = n_ways
         in_urban = in_bbox(w.coords[len(w.coords) // 2], urban)
         car, moto = limits(tags, Vehicle.CAR, in_urban), limits(tags, Vehicle.MOTORCYCLE, in_urban)
         if reverse:
             car.forward, car.backward = car.backward, car.forward
             moto.forward, moto.backward = moto.backward, moto.forward
         layer = _int(tags.get("layer")) or (1 if tags.get("bridge", "no") != "no" else 0)
-        ways += struct.pack(">IBb6BH", names.add(tags.get("name", "")), flags, layer, car.forward, car.backward,
+        ways += struct.pack(">IBb7BH", names.add(tags.get("name", "")), flags, layer,
+                            CLASSES.index(tags["highway"]), car.forward, car.backward,
                             moto.forward, moto.backward, car.confidence, moto.confidence, len(points))
         ways += struct.pack(">ii", *points[0])
         for (a, b), (c, d) in zip(points, points[1:]):
@@ -175,10 +245,35 @@ def build(data: osmload.OsmData, urban: BBox, cameras: list[tuple[LonLat, int, s
     cams = bytearray()
     for lonlat, kind, name in cameras:
         cams += struct.pack(">iiBI", *_e6(lonlat), kind, names.add(name))
+    turns = bytearray()
+    n_turns = 0
+    for r in data.restrictions:
+        flags = restriction_flags(r.tags)
+        if flags and r.from_way in way_index and r.to_way in way_index and r.via_node in node_at:
+            turns += struct.pack(">IiiIB", way_index[r.from_way], *node_at[r.via_node], way_index[r.to_way], flags)
+            n_turns += 1
+    ground = bytearray()
+    n_areas = 0
+    for a in areas or []:
+        if area_m2(a.ring) < MIN_AREA_M2:
+            continue
+        ring = simplify(a.ring[:-1] if a.ring[0] == a.ring[-1] else a.ring, AREA_TOLERANCE_M)
+        if not 3 <= len(ring) <= 65_535:
+            continue
+        ground += struct.pack(">BH", AREA_KINDS[a.kind], len(ring))
+        for p in ring:
+            ground += struct.pack(">ii", *_e6(p))
+        n_areas += 1
+    places = bytearray()
+    for p in data.pois:
+        places += struct.pack(">Iii", names.add(p.tags["name"]), *_e6(p.lonlat))
     out = bytearray(MAGIC + struct.pack(">H", VERSION) + _string(note))
     out += struct.pack(">I", len(names.index)) + b"".join(_string(n) for n in names.index)
     out += struct.pack(">I", n_ways) + ways
     out += struct.pack(">I", len(cameras)) + cams
+    out += struct.pack(">I", n_turns) + turns
+    out += struct.pack(">I", n_areas) + ground
+    out += struct.pack(">I", len(data.pois)) + places
     return bytes(out)
 
 
@@ -192,9 +287,10 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
     cameras = [c for f in args.cameras for c in read_cameras(Path(f))]
     data = osmload.load(args.osm)
-    blob = build(data, args.urban, cameras, "© OpenStreetMap contributors (ODbL). " + args.note)
+    blob = build(data, args.urban, cameras, "© OpenStreetMap contributors (ODbL). " + args.note,
+                 osmload.load_areas(args.osm))
     Path(args.out).write_bytes(blob)
-    print(f"{len(data.ways)} đường, {len(cameras)} camera, {len(blob) / 1e6:.1f} MB")
+    print(f"{len(data.ways)} đường, {len(cameras)} camera, {len(data.restrictions)} cấm rẽ, {len(data.pois)} địa điểm, {len(blob) / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":

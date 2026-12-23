@@ -1,7 +1,7 @@
 import struct
 
 from gnavtools import roadsdb
-from gnavtools.osmload import OsmData, Way
+from gnavtools.osmload import Area, OsmData, Restriction, Way
 from gnavtools.speed_rules import Vehicle
 
 URBAN = (105.7, 20.9, 106.0, 21.2)
@@ -40,7 +40,8 @@ def test_build_header_and_counts(mini):
     assert blob[:4] == b"GNRD"
     n = struct.unpack(">H", blob[6:8])[0]
     assert blob[8:8 + n].decode() == "ghi chú"
-    lat, lon, kind, _ = struct.unpack(">iiBI", blob[-13:])
+    tail = 12 + 12 * len(mini.pois)  # 3 bộ đếm (cấm rẽ, vùng, địa điểm) và các địa điểm
+    lat, lon, kind, _ = struct.unpack(">iiBI", blob[-13 - tail:-tail])
     assert (lat, lon, kind) == (21_020_000, 105_850_000, 0)
 
 
@@ -49,8 +50,8 @@ def test_reverse_oneway_is_stored_forward():
               [1, 2], [(105.80, 21.00), (105.81, 21.00)])
     blob = roadsdb.build(OsmData(ways=[way]), URBAN, [], "")
     # đầu tệp: magic 4 + phiên bản 2 + chuỗi rỗng 2 + số tên 4 + tên rỗng 2 + số đường 4
-    name, flags, layer, cf, cb = struct.unpack(">IBbBB", blob[18:26])
-    lat, lon = struct.unpack(">ii", blob[32:40])
+    name, flags, layer, cf, cb = struct.unpack(">IBbxBB", blob[18:27])
+    lat, lon = struct.unpack(">ii", blob[33:41])
     assert flags & roadsdb.ONEWAY and (cf, cb) == (60, 40)
     assert lon == 105_810_000
 
@@ -68,3 +69,29 @@ def test_high_general_maxspeed_is_unknown_for_motorcycle():
     assert roadsdb.limits(tags, Vehicle.CAR, True) == roadsdb.Limits(80, 80, 2)
     assert roadsdb.limits(tags, Vehicle.MOTORCYCLE, True) == roadsdb.Limits(0, 0, 0)
     assert roadsdb.limits({**tags, "maxspeed:motorcycle": "60"}, Vehicle.MOTORCYCLE, True) == roadsdb.Limits(60, 60, 2)
+
+
+def test_restriction_flags():
+    assert roadsdb.restriction_flags({"restriction": "no_left_turn"}) == 6
+    assert roadsdb.restriction_flags({"restriction": "only_straight_on"}) == 7
+    assert roadsdb.restriction_flags({"restriction": "no_u_turn", "except": "motorcycle;bicycle"}) == 2
+    assert roadsdb.restriction_flags({"restriction:motorcycle": "no_left_turn"}) == 4
+    assert roadsdb.restriction_flags({"restriction:conditional": "no_left_turn @ (06:00-09:00)"}) == 0
+
+
+def test_restrictions_and_areas_are_written():
+    a = Way(10, {"highway": "primary"}, [1, 2], [(105.80, 21.00), (105.81, 21.00)])
+    b = Way(11, {"highway": "primary"}, [2, 3], [(105.81, 21.00), (105.81, 21.01)])
+    ring = [(105.80, 21.00), (105.81, 21.00), (105.81, 21.01), (105.80, 21.01), (105.80, 21.00)]
+    data = OsmData(ways=[a, b], restrictions=[Restriction({"restriction": "no_left_turn"}, 10, 2, 11),
+                                              Restriction({"restriction": "no_left_turn"}, 10, 2, 99)])
+    blob = roadsdb.build(data, URBAN, [], "", [Area("water", ring)])
+    tail = 4 + 4 + 3 + 4 * 8  # số địa điểm; số vùng, đầu vùng, 4 điểm
+    n, frm, lat, lon, to, flags = struct.unpack(">IIiiIB", blob[-tail - 21:-tail])
+    assert (n, frm, lat, lon, to, flags) == (1, 0, 21_000_000, 105_810_000, 1, 6)
+    assert struct.unpack(">IBH", blob[-tail:-tail + 7]) == (1, 0, 4)
+
+
+def test_simplify_keeps_corners():
+    pts = [(105.8, 21.0), (105.805, 21.00001), (105.81, 21.0), (105.81, 21.01)]
+    assert roadsdb.simplify(pts, 8) == [pts[0], pts[2], pts[3]]

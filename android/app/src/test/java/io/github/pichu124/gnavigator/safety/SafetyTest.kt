@@ -25,11 +25,11 @@ class SafetyTest {
         val o = DataOutputStream(bytes)
         fun str(s: String) = s.toByteArray().let { o.writeShort(it.size); o.write(it) }
         fun e6(v: Double) = (v * 1e6).roundToInt()
-        o.writeBytes("GNRD"); o.writeShort(1); str("thử")
+        o.writeBytes("GNRD"); o.writeShort(2); str("thử")
         o.writeInt(ways.size + 1); str(""); ways.forEach { str(it.name) }
         o.writeInt(ways.size)
         ways.forEachIndexed { i, w ->
-            o.writeInt(i + 1); o.writeByte(w.flags); o.writeByte(0)
+            o.writeInt(i + 1); o.writeByte(w.flags); o.writeByte(0); o.writeByte(6)
             repeat(4) { o.writeByte(w.limit) }
             repeat(2) { o.writeByte(w.conf) }
             o.writeShort(w.pts.size)
@@ -44,6 +44,7 @@ class SafetyTest {
         }
         o.writeInt(cams.size)
         cams.forEach { (x, y, kind) -> o.writeInt(e6(lat(y))); o.writeInt(e6(lon(x))); o.writeByte(kind); o.writeInt(0) }
+        repeat(3) { o.writeInt(0) } // cấm rẽ, vùng nền, địa điểm
         return RoadData.parse(bytes.toByteArray())
     }
 

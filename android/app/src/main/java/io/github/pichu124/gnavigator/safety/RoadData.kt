@@ -9,6 +9,12 @@ import kotlin.math.min
 
 enum class Vehicle(val label: String) { MOTORCYCLE("Xe máy"), CAR("Ô tô") }
 
+/** Cấm rẽ tại nút (lat, lon, độ x 1e6): từ đường [from] sang đường [to]; [only]: chỉ được đi hướng này. */
+class TurnRule(val from: Int, val latE6: Int, val lonE6: Int, val to: Int, val only: Boolean, val car: Boolean, val motorcycle: Boolean)
+
+/** Vùng nền: hồ, sông, công viên. */
+class Ground(val isWater: Boolean, val latE6: IntArray, val lonE6: IntArray)
+
 class Camera(val id: Int, val lat: Double, val lon: Double, val isSpeed: Boolean, val name: String)
 
 /**
@@ -20,11 +26,18 @@ class RoadData private constructor(
     private val names: Array<String>,
     private val wayName: IntArray,
     private val wayFlags: ByteArray,
+    private val wayClass: ByteArray,
+    private val wayLayer: ByteArray,
     private val wayLimits: ByteArray, // 6 byte mỗi đường: như trong tệp
-    private val pointWay: IntArray,   // đường chứa điểm này
-    private val latE6: IntArray,
-    private val lonE6: IntArray,
+    val pointWay: IntArray,   // đường chứa điểm này
+    val latE6: IntArray,
+    val lonE6: IntArray,
     val cameras: List<Camera>,
+    val turnRules: List<TurnRule>,
+    val grounds: List<Ground>,
+    private val placeName: IntArray,
+    val placeLatE6: IntArray,
+    val placeLonE6: IntArray,
 ) {
     val wayCount get() = wayName.size
     private val wayStart = IntArray(wayName.size + 1).also { s ->
@@ -64,6 +77,17 @@ class RoadData private constructor(
     fun name(way: Int): String = names[wayName[way]]
     fun isOneway(way: Int) = wayFlags[way].toInt() and 1 != 0
     fun isMinor(way: Int) = wayFlags[way].toInt() and 8 != 0
+    /** Đường chỉ dành cho người có việc ở đó; tuyến đường tránh đi xuyên qua. */
+    fun isRestricted(way: Int) = wayFlags[way].toInt() and 16 != 0
+    fun isRoundabout(way: Int) = wayFlags[way].toInt() and 32 != 0
+    fun isAlley(way: Int) = wayFlags[way].toInt() and 64 != 0
+
+    /** Cấp đường, 0 (cao tốc) tới 13 (đường nội bộ); xem CLASSES trong roadsdb.py. */
+    fun roadClass(way: Int) = wayClass[way].toInt()
+    fun isLink(way: Int) = roadClass(way).let { it < 10 && it % 2 == 1 }
+    fun layer(way: Int) = wayLayer[way].toInt()
+    val placeCount get() = placeName.size
+    fun placeName(i: Int) = names[placeName[i]]
     fun allows(way: Int, v: Vehicle) = wayFlags[way].toInt() and (if (v == Vehicle.MOTORCYCLE) 2 else 4) == 0
 
     fun limit(way: Int, v: Vehicle, forward: Boolean): Limit {
@@ -73,7 +97,12 @@ class RoadData private constructor(
     }
 
     /** Gọi [action] với từng đoạn thẳng trong [radiusM] mét quanh điểm (có thể lặp lại một đoạn). */
-    fun forEachNear(lat: Double, lon: Double, radiusM: Double, action: (way: Int, distM: Double, bearing: Double) -> Unit) {
+    fun forEachNear(lat: Double, lon: Double, radiusM: Double, action: (way: Int, distM: Double, bearing: Double) -> Unit) =
+        forEachSegmentNear(lat, lon, radiusM) { i, d, _, bearing -> action(pointWay[i], d, bearing) }
+
+    /** Như trên nhưng cho biết đoạn nào (từ điểm i tới i + 1) và vị trí gần nhất trên đoạn, t từ 0 tới 1. */
+    fun forEachSegmentNear(lat: Double, lon: Double, radiusM: Double,
+                           action: (i: Int, distM: Double, t: Double, bearing: Double) -> Unit) {
         val kx = M_PER_E6 * cos(lat * PI / 180)
         val latE = lat * 1e6
         val lonE = lon * 1e6
@@ -91,8 +120,19 @@ class RoadData private constructor(
                 val len2 = dx * dx + dy * dy
                 val t = if (len2 == 0.0) 0.0 else (-(ax * dx + ay * dy) / len2).coerceIn(0.0, 1.0)
                 val d = Geo.hypot(ax + t * dx, ay + t * dy)
-                if (d <= radiusM) action(pointWay[i], d, Geo.bearing(dx, dy))
+                if (d <= radiusM) action(i, d, t, Geo.bearing(dx, dy))
             }
+        }
+    }
+
+    /** Gọi [action] với các đoạn trong khung (độ x 1e6); một đoạn dài có thể được gọi nhiều lần. */
+    fun forEachSegmentIn(minLatE6: Int, minLonE6: Int, maxLatE6: Int, maxLonE6: Int, action: (i: Int) -> Unit) {
+        val r0 = ((minLatE6 - minLat) / CELL_E6).coerceAtLeast(0)
+        val r1 = ((maxLatE6 - minLat) / CELL_E6).coerceAtMost(rows - 1)
+        val c0 = ((minLonE6 - minLon) / CELL_E6).coerceAtLeast(0)
+        val c1 = ((maxLonE6 - minLon) / CELL_E6).coerceAtMost(cols - 1)
+        for (r in r0..r1) for (c in c0..c1) {
+            for (k in cellStart[r * cols + c] until cellStart[r * cols + c + 1]) action(cellSegments[k])
         }
     }
 
@@ -101,7 +141,7 @@ class RoadData private constructor(
     companion object {
         private const val CELL_E6 = 2000 // khoảng 200 m
         private const val M_PER_E6 = 0.11132
-        const val VERSION = 1
+        const val VERSION = 2
 
         fun parse(bytes: ByteArray): RoadData {
             val b = ByteBuffer.wrap(bytes)
@@ -115,11 +155,13 @@ class RoadData private constructor(
             val wayName = IntArray(n)
             val flags = ByteArray(n)
             val limits = ByteArray(n * 6)
+            val classes = ByteArray(n)
+            val layers = ByteArray(n)
             // Lượt 1: đếm điểm để cấp mảng vừa đủ.
             val start = b.position()
             var total = 0
             for (w in 0 until n) {
-                b.position(b.position() + 12)
+                b.position(b.position() + 13)
                 val count = b.short.toInt() and 0xFFFF
                 total += count
                 b.position(b.position() + 8 + (count - 1) * 4)
@@ -132,7 +174,8 @@ class RoadData private constructor(
             for (w in 0 until n) {
                 wayName[w] = b.int
                 flags[w] = b.get()
-                b.get() // tầng: chưa dùng
+                layers[w] = b.get()
+                classes[w] = b.get()
                 b.get(limits, w * 6, 6)
                 val count = b.short.toInt() and 0xFFFF
                 for (i in 0 until count) {
@@ -147,7 +190,35 @@ class RoadData private constructor(
                 val speed = b.get().toInt() == 1
                 Camera(id, la, lo, speed, names[b.int])
             }
-            return RoadData(note, names, wayName, flags, limits, pointWay, lat, lon, cameras)
+            val rules = List(b.int) {
+                val from = b.int
+                val la = b.int
+                val lo = b.int
+                val to = b.int
+                val f = b.get().toInt()
+                TurnRule(from, la, lo, to, f and 1 != 0, f and 2 != 0, f and 4 != 0)
+            }
+            val grounds = List(b.int) {
+                val water = b.get().toInt() == 0
+                val la = IntArray(b.short.toInt() and 0xFFFF)
+                val lo = IntArray(la.size)
+                for (i in la.indices) {
+                    la[i] = b.int
+                    lo[i] = b.int
+                }
+                Ground(water, la, lo)
+            }
+            val places = b.int
+            val pn = IntArray(places)
+            val pa = IntArray(places)
+            val po = IntArray(places)
+            for (i in 0 until places) {
+                pn[i] = b.int
+                pa[i] = b.int
+                po[i] = b.int
+            }
+            return RoadData(note, names, wayName, flags, classes, layers, limits, pointWay, lat, lon, cameras,
+                rules, grounds, pn, pa, po)
         }
 
         private fun ByteBuffer.string(): String {

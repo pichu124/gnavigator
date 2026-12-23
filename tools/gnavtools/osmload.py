@@ -40,6 +40,21 @@ class Point:
     lonlat: LonLat
 
 
+@dataclass
+class Restriction:
+    """Cấm rẽ (type=restriction) tại một nút: từ đường from_way sang đường to_way."""
+    tags: dict[str, str]
+    from_way: int
+    via_node: int
+    to_way: int
+
+
+@dataclass
+class Area:
+    kind: str  # water | park
+    ring: list[LonLat]
+
+
 # Điểm có tên dùng làm mốc khi định vị camera ("trụ sở Liên Hợp Quốc", "bến xe Giáp Bát"…).
 POI_KEYS = ("amenity", "shop", "tourism", "office", "building", "leisure", "public_transport",
             "railway", "aeroway", "historic", "landuse", "place", "man_made", "healthcare", "bridge")
@@ -51,6 +66,7 @@ class OsmData:
     cameras: list[Point] = field(default_factory=list)
     pois: list[Point] = field(default_factory=list)
     enforcement_relations: list[dict[str, str]] = field(default_factory=list)
+    restrictions: list["Restriction"] = field(default_factory=list)
 
 
 def is_camera_node(tags: dict[str, str]) -> bool:
@@ -110,9 +126,42 @@ class _Handler(osmium.SimpleHandler):
     def relation(self, r: osmium.osm.Relation) -> None:
         if r.tags.get("type") == "enforcement":
             self.data.enforcement_relations.append({t.k: t.v for t in r.tags})
+        elif r.tags.get("type") == "restriction":
+            by_role: dict[str, list[tuple[str, int]]] = {}
+            for m in r.members:
+                by_role.setdefault(m.role, []).append((m.type, m.ref))
+            f, v, t = (by_role.get(k, []) for k in ("from", "via", "to"))
+            # Chỉ nhận dạng đơn giản: một đường vào, một nút, một đường ra.
+            if [x[0] for x in f] == ["w"] and [x[0] for x in v] == ["n"] and [x[0] for x in t] == ["w"]:
+                self.data.restrictions.append(Restriction({x.k: x.v for x in r.tags}, f[0][1], v[0][1], t[0][1]))
 
 
 def load(path: str | Path) -> OsmData:
     handler = _Handler()
     handler.apply_file(str(path), locations=True)
     return handler.data
+
+
+class _AreaHandler(osmium.SimpleHandler):
+    def __init__(self) -> None:
+        super().__init__()
+        self.areas: list[Area] = []
+
+    def area(self, a: osmium.osm.Area) -> None:
+        if a.tags.get("natural") == "water" or a.tags.get("waterway") == "riverbank":
+            kind = "water"
+        elif a.tags.get("leisure") in {"park", "garden"}:
+            kind = "park"
+        else:
+            return
+        for ring in a.outer_rings():
+            pts = [(n.lon, n.lat) for n in ring if n.location.valid()]
+            if len(pts) >= 4:
+                self.areas.append(Area(kind, pts))
+
+
+def load_areas(path: str | Path) -> list[Area]:
+    """Mặt nước và công viên, để vẽ nền bản đồ trên điện thoại."""
+    handler = _AreaHandler()
+    handler.apply_file(str(path), locations=True)
+    return handler.areas
