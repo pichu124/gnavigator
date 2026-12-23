@@ -81,4 +81,7 @@ thông điệp `g` sang app `gnavigator` trên đồng hồ (protocol/messages.m
 1. Cài app `gnavigator` lên đồng hồ (cáp, hoặc bản .prg từ VS Code).
 2. Cài gnavigator.apk (bản `dev`), bấm nút 1 cho phép đọc thông báo, nút 2 tìm đồng hồ, nút 3 gửi thử:
    đồng hồ phải chuyển sang "Thử kết nối".
+   Đã thử 23/12 (app điện thoại 0.1.2, chưa cài app đồng hồ): Garmin Connect có, Connect IQ sẵn sàng, đồng hồ
+   Forerunner 965 CONNECTED, app trên đồng hồ "chưa cài"; gửi thử báo `FAILURE_DURING_TRANSFER` (đúng như dự đoán
+   khi chưa có app nhận).
 3. Mở Google Maps, bắt đầu dẫn đường; xem đồng hồ có đổi bước kịp lúc không; tắt màn hình điện thoại một lúc.
