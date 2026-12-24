@@ -52,7 +52,12 @@ nhắc lại sau 15 giây. `K` khi còn 300 m, chỉ với camera đo tốc đ�
 
 ## `r` hình tuyến (điện thoại → đồng hồ)
 
-Chỉ có khi điện thoại tự tính tuyến; thông báo Google Maps không có hình tuyến. Mỗi lần gửi một khúc từ chỗ đang đi tới
+**Khi Google Maps dẫn**: thông báo của Google không có hình tuyến, nên điện thoại tự tìm góc rẽ trái/phải sắp tới trên bản đồ của mình
+(`route/CornerFinder.kt`: đúng phía, đúng khoảng cách, đúng tên phố, không ngược chiều hay cấm rẽ) và gửi một khúc ngắn từ chỗ đang đi, qua góc,
+tới 300 m sau góc. Chỉ gửi từ 300 m trước chỗ rẽ và khi hai lần tìm liền nhau ra cùng một góc; không chắc thì không gửi. Đi qua góc 100 m, đi lệch
+hoặc Google tìm lại đường thì gửi `q` rỗng để đồng hồ xoá (`route/GoogleLine.kt`). Số hiệu bắt đầu từ 100001 để không trùng tuyến tự tính.
+
+**Khi điện thoại tự tính tuyến**: mỗi lần gửi một khúc từ chỗ đang đi tới
 20 km phía trước, rút gọn còn tối đa 240 điểm (`RouteGuide.shapeMessages`) và chia khối 60 điểm; còn dưới 5 km thì điện thoại gửi khúc kế tiếp với số hiệu mới. Đồng hồ vẽ khi đủ mọi khối cùng số hiệu (`Session.onRouteChunk`).
 
 | Khoá | Kiểu | Ý nghĩa |
@@ -74,5 +79,6 @@ Phía điện thoại (`link/Relay.kt`): bỏ thông điệp giống hệt cái 
 đồng hồ biết điện thoại còn sống); mỗi lúc chỉ một thông điệp đang gửi, trong lúc chờ chỉ giữ cái mới nhất
 của mỗi loại, gửi theo thứ tự `a`, `c`, `g`, `s`, `p`, `r` (mỗi khối `r` giữ riêng; sau hai lần `g`/`s` thì nhường một lượt cho `p` hoặc `r`); cảnh báo chờ quá 4 giây thì bỏ.
 Khi Google Maps im lặng (đứng yên), điện thoại nhắc lại thông điệp `g` (hoặc `s`) cuối sau mỗi 8 giây.
+`p` và `r` chỉ phát một lần, nên lần gửi hỏng được gửi lại, tối đa 5 lần.
 Phía đồng hồ: thông điệp đầu tiên chuyển màn từ dữ liệu mẫu sang dữ liệu thật; quá 15 giây không nhận gì thì dòng
 trên cùng hiện "Mất tín hiệu".

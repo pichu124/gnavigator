@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Icon
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import io.github.pichu124.gnavigator.gmaps.ArrowShape
@@ -17,6 +18,7 @@ import io.github.pichu124.gnavigator.gmaps.NavUpdate
 import io.github.pichu124.gnavigator.gmaps.NotificationFields
 import io.github.pichu124.gnavigator.gmaps.TurnAlerts
 import io.github.pichu124.gnavigator.link.WatchLink
+import io.github.pichu124.gnavigator.route.CornerFinder
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 
@@ -51,6 +53,7 @@ class NavListener : NotificationListenerService() {
         )
         if (NavNotification.isRerouting(fields)) {
             rerouting++
+            if (!Navigator.active) DriveService.line?.clear()
             return
         }
         val update = NavNotification.parse(fields) ?: return
@@ -63,6 +66,8 @@ class NavListener : NotificationListenerService() {
         turnAlerts.onGuidance(g)?.let(WatchLink::offer)
         WatchLink.offer(g)
         DriveService.onGuidance(this)
+        DriveService.line?.onGuidance(GuidanceMessage.code(maneuver), update.stepDistanceM,
+            CornerFinder.keys(update.road, update.toward), SystemClock.elapsedRealtime())
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
@@ -70,6 +75,7 @@ class NavListener : NotificationListenerService() {
         if (sbn.notification.category != Notification.CATEGORY_NAVIGATION) return
         if (!Navigator.active) WatchLink.offer(mapOf("v" to Protocol.VERSION, "k" to "c", "x" to "end"))
         turnAlerts.reset()
+        DriveService.line?.forget()
         DriveService.onGuidanceEnded(this)
     }
 

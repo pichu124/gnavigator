@@ -10,7 +10,8 @@ data class Fix(
     val accuracyM: Double,
 )
 
-class Match(val way: Int, val limit: Limit, val road: String)
+/** [segment], [t]: đang ở đoạn từ điểm nào tới điểm kế tiếp, và chỗ nào trên đoạn (0..1); [forward]: đi theo chiều vẽ. */
+class Match(val way: Int, val limit: Limit, val road: String, val forward: Boolean, val segment: Int, val t: Double)
 
 /**
  * Tìm đường đang đi từ vị trí và hướng đi.
@@ -22,13 +23,14 @@ class Match(val way: Int, val limit: Limit, val road: String)
 class RoadMatcher(private val data: RoadData, private val vehicle: Vehicle) {
     private var lastWay = -1
 
-    private class Candidate(val way: Int, var raw: Double, var cost: Double, var forward: Boolean)
+    private class Candidate(val way: Int, val raw: Double, val cost: Double, val forward: Boolean, val segment: Int, val t: Double)
 
     fun match(fix: Fix, heading: Double?): Match? {
         val best = HashMap<Int, Candidate>()
         val lastName = if (lastWay >= 0) data.name(lastWay) else ""
-        data.forEachNear(fix.lat, fix.lon, RADIUS_M + fix.accuracyM.coerceAtMost(15.0)) { way, dist, bearing ->
-            if (!data.allows(way, vehicle)) return@forEachNear
+        data.forEachSegmentNear(fix.lat, fix.lon, RADIUS_M + fix.accuracyM.coerceAtMost(15.0)) { i, dist, t, bearing ->
+            val way = data.pointWay[i]
+            if (!data.allows(way, vehicle)) return@forEachSegmentNear
             var forward = true
             var turn = 0.0
             if (heading != null) {
@@ -37,7 +39,7 @@ class RoadMatcher(private val data: RoadData, private val vehicle: Vehicle) {
                     turn = 180 - turn
                     forward = false
                 }
-                if (turn > MAX_TURN) return@forEachNear
+                if (turn > MAX_TURN) return@forEachSegmentNear
             }
             var raw = dist + turn * 0.25
             if (data.isMinor(way)) raw += 8
@@ -45,12 +47,7 @@ class RoadMatcher(private val data: RoadData, private val vehicle: Vehicle) {
             if (way == lastWay) cost -= 12
             else if (lastName.isNotEmpty() && data.name(way) == lastName) cost -= 8
             val c = best[way]
-            if (c == null) best[way] = Candidate(way, raw, cost, forward)
-            else if (cost < c.cost) {
-                c.raw = raw
-                c.cost = cost
-                c.forward = forward
-            }
+            if (c == null || cost < c.cost) best[way] = Candidate(way, raw, cost, forward, i, t)
         }
         val top = best.values.minByOrNull { it.cost }
         if (top == null) {
@@ -69,7 +66,7 @@ class RoadMatcher(private val data: RoadData, private val vehicle: Vehicle) {
             limits.any { it == 0 } -> Limit.UNKNOWN
             else -> Limit(limits.min(), 1, limits.max())
         }
-        return Match(top.way, shown, data.name(top.way))
+        return Match(top.way, shown, data.name(top.way), top.forward, top.segment, top.t)
     }
 
     private companion object {

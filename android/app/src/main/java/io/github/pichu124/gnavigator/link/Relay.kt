@@ -22,6 +22,8 @@ class Relay(
     private var inFlight: String? = null
     private var passedOver = 0
     private var lastSendAt = Long.MIN_VALUE / 2
+    private var lastStateAt = Long.MIN_VALUE / 2 // lần gửi g hoặc s gần nhất
+    private val retries = HashMap<String, Int>()
 
     var offered = 0; private set
     var sent = 0; private set
@@ -51,6 +53,7 @@ class Relay(
         } else if (kind != "a") {
             if (type == "r" && msg["i"] == 0) forgetRoute() // tuyến mới có thể ít khối hơn tuyến cũ
             current[kind] = msg
+            retries.remove(kind)
         }
         val last = delivered[kind]
         if (kind != "a" && type != "c" && last != null && last.msg == msg && now() - last.at < keepAliveMs) {
@@ -79,11 +82,22 @@ class Relay(
     @Synchronized
     fun isCurrent(msg: Map<String, Any>) = current[msg["k"]] == msg
 
-    /** Gọi định kỳ: nhắc lại trạng thái khi im lặng lâu, để đồng hồ biết điện thoại còn sống. */
+    /**
+     * Gọi định kỳ: nhắc lại trạng thái khi im lặng lâu, để đồng hồ biết điện thoại còn sống.
+     * Hình tuyến và camera chỉ được phát một lần, nên lần gửi hỏng phải gửi lại ở đây (vài lần rồi thôi).
+     */
     @Synchronized
     fun keepAlive() {
+        for ((kind, msg) in current) {
+            if (kind != "p" && !kind.startsWith("r:")) continue
+            val n = retries[kind] ?: 0
+            if (kind in delivered || kind in pending || n >= MAX_RETRIES) continue
+            retries[kind] = n + 1
+            pending[kind] = Item(msg, now())
+        }
+        dispatchNext()
         val msg = current["g"] ?: current["s"] ?: return
-        if (now() - lastSendAt >= keepAliveMs) offer(msg)
+        if (now() - lastStateAt >= keepAliveMs) offer(msg)
     }
 
     /** Đồng hồ vừa kết nối lại: gửi lại toàn bộ trạng thái. */
@@ -92,6 +106,7 @@ class Relay(
         delivered.clear()
         pending.clear()
         inFlight = null
+        retries.clear()
         for ((kind, msg) in current) pending[kind] = Item(msg, now())
         dispatchNext()
     }
@@ -111,6 +126,7 @@ class Relay(
         val msg = pending.remove(kind)!!.msg
         inFlight = kind
         lastSendAt = now()
+        if (kind == "g" || kind == "s") lastStateAt = lastSendAt
         delivered[kind] = Item(msg, lastSendAt)
         sent++
         send(msg)
@@ -136,5 +152,6 @@ class Relay(
         val ORDER = listOf("a", "c:end", "c:stop", "g", "s")
         const val ALERT_TTL_MS = 4_000L
         const val STUCK_MS = 10_000L
+        const val MAX_RETRIES = 5
     }
 }

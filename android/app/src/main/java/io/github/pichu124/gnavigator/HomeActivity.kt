@@ -276,7 +276,7 @@ class HomeActivity : Activity() {
         searchBar.visibility = if (nav || h.guiding || hud.big) View.GONE else View.VISIBLE
         recenter.visibility = if (map.following || hud.big) View.GONE else View.VISIBLE
         map.visibility = if (hud.big) View.INVISIBLE else View.VISIBLE
-        if (nav) map.setRoute(Navigator.route)
+        if (nav) map.setRoute(Navigator.route) else if (chosen == null) map.setRoute(DriveService.line?.route)
         val kind = when {
             nav -> Sheet.NAV
             chosen != null && slot != null -> Sheet.SAVE

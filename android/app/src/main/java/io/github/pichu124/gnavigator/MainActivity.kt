@@ -358,6 +358,7 @@ class MainActivity : Activity() {
             appendLine()
             appendLine("Bước dẫn đường đọc được: ${NavListener.parsed}")
             appendLine("Đang tìm lại đường: ${NavListener.rerouting}")
+            appendLine("Góc rẽ khi Google Maps dẫn: ${DriveService.cornerCounts(this@MainActivity)}")
             appendLine("Thông điệp: gửi ${r.sent}, bỏ qua ${r.skipped}, lỗi ${r.failed}")
             appendLine("Gửi lần cuối: $time")
             WatchLink.lastMessage?.let { m -> appendLine("  " + when (m["k"]) {

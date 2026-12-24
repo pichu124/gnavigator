@@ -37,17 +37,20 @@ object Navigator {
     val route: Route? get() = if (active) session?.guide?.route else null
     val destinationName get() = destination?.name ?: ""
 
-    private fun graph(context: Context, done: (RoadGraph?) -> Unit) = Roads.load(context) { data ->
+    private fun graphInBackground(context: Context, done: (RoadGraph?) -> Unit) = Roads.load(context) { data ->
         worker.execute {
             val g = graph ?: runCatching { RoadGraph(data) }.getOrNull()?.also { graph = it }
             done(g)
         }
     }
 
+    /** Mạng đường (dựng một lần); trả lời ở luồng chính. */
+    fun graph(context: Context, done: (RoadGraph?) -> Unit) = graphInBackground(context) { g -> main.post { done(g) } }
+
     fun plan(context: Context, from: Fix, to: Place, onDone: (Route?) -> Unit) {
         val vehicle = Roads.vehicle(context)
         val heading = from.bearing.takeIf { (from.speedMps ?: 0.0) >= 2 }
-        graph(context) { g ->
+        graphInBackground(context) { g ->
             val r = g?.let { runCatching { Router(it, vehicle).route(from.lat, from.lon, heading, to.lat, to.lon, to.name) }.getOrNull() }
             main.post { onDone(r) }
         }

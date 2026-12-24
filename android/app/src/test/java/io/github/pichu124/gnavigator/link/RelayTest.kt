@@ -155,4 +155,22 @@ class RelayTest {
         assertEquals(listOf(0, 1, 2, 3), out.filter { it["k"] == "r" }.map { it["i"] })
         assertEquals(true, out.count { it["k"] == "g" } >= 4)
     }
+
+    @Test fun lostRouteIsSentAgainButNotForever() {
+        val r = mapOf<String, Any>("k" to "r", "id" to 7, "i" to 0, "of" to 1, "q" to emptyList<Int>())
+        relay.offer(g(300)); relay.onComplete(true)
+        relay.offer(r); relay.onComplete(false)
+        clock = 2_000
+        relay.keepAlive()
+        assertEquals(listOf(g(300), r, r), out)
+        relay.onComplete(true)
+        clock = 4_000
+        relay.keepAlive()
+        assertEquals("tới nơi rồi thì thôi", 3, out.size)
+
+        relay.offer(r + ("id" to 8)); relay.onComplete(false)
+        repeat(20) { clock += 2_000; relay.keepAlive(); relay.onComplete(false) }
+        assertEquals(1 + 5, out.count { it["id"] == 8 })
+        assertEquals("vẫn nhắc lại chỉ dẫn trong lúc tuyến gửi hỏng", 1 + 4, out.count { it == g(300) })
+    }
 }

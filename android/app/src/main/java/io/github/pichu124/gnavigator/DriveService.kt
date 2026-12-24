@@ -20,6 +20,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import io.github.pichu124.gnavigator.link.WatchLink
+import io.github.pichu124.gnavigator.route.GoogleLine
 import io.github.pichu124.gnavigator.route.NavSession
 import io.github.pichu124.gnavigator.route.Route
 import io.github.pichu124.gnavigator.safety.DemoDrive
@@ -68,7 +69,9 @@ class DriveService : Service() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gnav:drive").apply { acquire(WAKE_LOCK_MAX_MS) }
         Roads.load(this) { data ->
             if (!active) return@load
-            engine = SafetyEngine(data, Roads.vehicle(this), WatchLink::offer)
+            val vehicle = Roads.vehicle(this)
+            engine = SafetyEngine(data, vehicle, WatchLink::offer)
+            Navigator.graph(this) { g -> if (active && g != null) line = GoogleLine(g, vehicle, WatchLink::offer) { countCorner(this, it) } }
             useSource(isDemo)
         }
         return START_NOT_STICKY
@@ -150,6 +153,7 @@ class DriveService : Service() {
         Navigator.onFix(this, fix)
         lastAccuracyM = fix.accuracyM.toInt()
         engine?.onFix(fix)
+        if (Navigator.active) line?.forget() else line?.onFix(fix)
     }
 
     override fun onDestroy() {
@@ -162,6 +166,8 @@ class DriveService : Service() {
             handler.removeCallbacksAndMessages(null)
             demo = null
             engine = null
+            line?.clear(counted = false)
+            line = null
             wakeLock?.let { if (it.isHeld) it.release() }
             WatchLink.offer(mapOf("v" to Protocol.VERSION, "k" to "c", "x" to "stop"))
             if (state == "đang chạy") state = "đã dừng"
@@ -202,6 +208,8 @@ class DriveService : Service() {
         @Volatile var running = false; private set
         @Volatile var state = "chưa chạy"; private set
         @Volatile var engine: SafetyEngine? = null; private set
+        /** Vẽ góc rẽ trên bản đồ khi Google Maps dẫn đường; chỉ dùng ở luồng chính. */
+        var line: GoogleLine? = null; private set
         @Volatile var fixes = 0; private set
         @Volatile var lastAccuracyM = -1; private set
         /** Màn hình đang mở nhận từng vị trí để vẽ bản đồ. */
@@ -230,6 +238,14 @@ class DriveService : Service() {
         fun stop(c: Context) {
             if (running) c.stopService(Intent(c, DriveService::class.java))
         }
+
+        private fun corners(c: Context) = c.getSharedPreferences("corners", Context.MODE_PRIVATE)
+
+        private fun countCorner(c: Context, e: GoogleLine.Event) =
+            corners(c).let { it.edit().putInt(e.name, it.getInt(e.name, 0) + 1).apply() }
+
+        /** Từ trước tới nay: gặp bao nhiêu chỗ rẽ, vẽ được bao nhiêu, xe có đi đúng đường đã vẽ không. */
+        fun cornerCounts(c: Context) = GoogleLine.Event.entries.joinToString(", ") { "${corners(c).getInt(it.name, 0)} ${it.label}" }
 
         /** Google Maps đang dẫn đường: tự bật, mỗi chuyến thử một lần. Cần quyền vị trí "Luôn cho phép". */
         fun onGuidance(c: Context) {
