@@ -93,6 +93,14 @@ jobs:
             echo "::notice title=cameras $area $(basename "$f")::${msg}"
           done
 
+      - name: Expressways open to motorcycles
+        run: |
+          set -euo pipefail
+          osmium tags-filter osm/vietnam-latest.osm.pbf w/highway=motorway,motorway_link w/motorroad=yes -o osm/expressways.osm.pbf --overwrite
+          python tools/expressway_report.py osm/expressways.osm.pbf | tee osm/expressways.txt
+          msg=$(sed -e 's/%/%25/g' osm/expressways.txt | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=expressways::${msg}"
+
       - name: Pick field-check roads
         run: |
           set -euo pipefail
