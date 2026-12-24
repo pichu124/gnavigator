@@ -275,7 +275,7 @@ def _has_words(text: str, part: str) -> bool:
 
 
 def locate_landmark(index: StreetIndex, street_a: str, frags: list[str]) -> Located | None:
-    """Tìm mốc theo tên điểm OSM; nếu có street_a thì lấy điểm trên đường gần mốc nhất."""
+    """Tìm mốc theo tên điểm OSM; lấy điểm trên street_a gần mốc nhất."""
     hits: list[tuple[str, osmload.Point]] = []
     for name, poi in index.pois:
         for f in frags:
@@ -285,16 +285,12 @@ def locate_landmark(index: StreetIndex, street_a: str, frags: list[str]) -> Loca
                 break
     if not hits:
         return None
-    road = index.ways(street_a) if street_a else []
+    road = index.ways(street_a)
     spots: list[tuple[LonLat, str]] = []
     for name, poi in hits:
-        if road:
-            hit = _nearest_on_ways(road, poi.lonlat)
-            if hit is None or hit[1] > LANDMARK_MAX_M:
-                continue
+        hit = _nearest_on_ways(road, poi.lonlat)
+        if hit is not None and hit[1] <= LANDMARK_MAX_M:
             spots.append((hit[0], poi.tags["name"]))
-        else:
-            spots.append((poi.lonlat, poi.tags["name"]))
     if not spots:
         return None
     clusters = _clusters([p for p, _ in spots])
@@ -332,11 +328,11 @@ def locate_row(index: StreetIndex, row: dict[str, str]) -> Located:
     if row.get("lat") and row.get("lon"):
         return Located("point", (float(row["lon"]), float(row["lat"])), "fixed", 1, "toạ độ đọc tay trên bản đồ OSM")
     loc = locate(index, street_a, row.get("street_b") or "", row.get("kind") or "")
-    if loc.match in {"manual", "street_not_found", "not_found"} and loc.site_kind == "point":
+    # Phải có đường để neo: chỉ theo tên mốc thì hay nhầm (quán "Trường Sa" ở quận khác, tâm một khu đô thị).
+    if loc.match in {"manual", "street_not_found", "not_found"} and loc.site_kind == "point" and index.ways(street_a):
         frags = landmark_fragments(row.get("location") or "", row.get("transcription_note") or "", street_a)
         if frags:
-            # Với mốc, street_a chỉ dùng khi tìm thấy đường đó.
-            lm = locate_landmark(index, street_a if index.ways(street_a) else "", frags)
+            lm = locate_landmark(index, street_a, frags)
             if lm is not None:
                 return lm
     return loc

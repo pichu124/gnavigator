@@ -142,6 +142,12 @@ def test_landmark_too_far_from_street_is_ignored(synth):
     assert locate_row(synth, row).match == "manual"
 
 
+def test_landmark_without_a_known_street_is_not_guessed(synth):
+    for street in ("", "Phố Không Có"):
+        row = {"street_a": street, "street_b": "", "location": "Trước cổng Học viện Ngân hàng"}
+        assert locate_row(synth, row).lonlat is None
+
+
 def test_landmark_fragments_skip_street_and_short_bits():
     frags = landmark_fragments("Kim Mã - trụ sở Liên Hợp Quốc", "mốc: trụ sở Liên Hợp Quốc; nguồn ghi \"x\"", "Kim Mã")
     assert frags == ["trụ sở liên hợp quốc"]
