@@ -56,12 +56,20 @@ def test_reverse_oneway_is_stored_forward():
     assert lon == 105_810_000
 
 
-def test_read_cameras_skips_planned_and_unlocated(tmp_path):
+def test_read_cameras_marks_doubtful_and_skips_unlocated(tmp_path):
     f = tmp_path / "c.csv"
     f.write_text("location,camera_type,status,match,lat,lon\n"
                  "A,camera AI,,exact,21.0,105.8\nB,camera AI,planned,exact,21.0,105.8\n"
-                 "C,camera AI,,ambiguous,,\nD,camera đo tốc độ,,near,21.1,105.9\n", encoding="utf-8")
-    assert [(c[1], c[2]) for c in roadsdb.read_cameras(f)] == [(0, "A"), (1, "D")]
+                 "C,camera AI,,ambiguous,,\nD,camera đo tốc độ,,near,21.1,105.9\n"
+                 "E,đo tốc độ,unsure,fixed,21.2,105.9\n", encoding="utf-8")
+    assert [(c[1], c[2]) for c in roadsdb.read_cameras(f)] == [(0, "A"), (2, "B"), (1, "D"), (3, "E")]
+
+
+def test_doubtful_camera_next_to_another_is_dropped():
+    sure, plan = 0, roadsdb.CAMERA_UNSURE
+    cams = [((105.8000, 21.0), plan, "sát điểm đã có"), ((105.8003, 21.0), sure, "đã có"), ((105.8003, 21.0), sure, "đã có 2"),
+            ((105.81, 21.0), plan, "dự kiến"), ((105.8101, 21.0), plan, "dự kiến ghi hai lần")]
+    assert [c[2] for c in roadsdb.drop_doubtful_twins(cams)] == ["đã có", "đã có 2", "dự kiến"]
 
 
 def test_high_general_maxspeed_is_unknown_for_motorcycle():

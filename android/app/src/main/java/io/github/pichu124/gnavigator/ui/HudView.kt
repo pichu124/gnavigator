@@ -34,6 +34,7 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG)
 
+    private val mark = CameraMark(context)
     private val zero = Rect()
     private val face: Typeface = Kit.bold(context)
 
@@ -78,7 +79,7 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
                 label(c, "km/h", dp(48f), y + dp(17f), 12f, LIGHT, Paint.Align.CENTER, dp(66f))
             }
         }
-        if (hud.cameraM >= 0) {
+        if (hud.cameraM >= 0 || hud.maybeCameraM >= 0) {
             fill.color = Color.BLACK
             c.drawRoundRect(RectF(w - dp(98f), top - dp(38f), w - dp(14f), top + dp(38f)), dp(12f), dp(12f), fill)
             camera(c, w - dp(56f), top - dp(4f), dp(1.15f))
@@ -120,7 +121,7 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
             else -> label(c, "Chưa dẫn đường", cx, y(0.5f), 36 * sp, Color.WHITE, Paint.Align.CENTER, side * 0.7f)
         }
         sign(c, cx - side * 0.385f, y(0.50f), 34 * u)
-        if (hud.cameraM >= 0) camera(c, cx + side * 0.375f, y(0.48f), 1.1f * u)
+        if (hud.cameraM >= 0 || hud.maybeCameraM >= 0) camera(c, cx + side * 0.375f, y(0.48f), 1.1f * u)
     }
 
     private fun wrap(s: String, size: Float, maxW: Float): List<String> {
@@ -153,12 +154,10 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
     }
 
     private fun camera(c: Canvas, x: Float, y: Float, s: Float) {
-        fill.color = YELLOW
-        c.drawRoundRect(RectF(x - 20 * s, y - 19 * s, x + 20 * s, y + 7 * s), 5 * s, 5 * s, fill)
-        c.drawRect(x - 8 * s, y - 24 * s, x + 8 * s, y - 18 * s, fill)
-        fill.color = Color.BLACK
-        c.drawCircle(x, y - 6 * s, 8 * s, fill)
-        label(c, Format.distanceText(hud.cameraM), x, y + 21 * s, 17 * s / density, YELLOW, Paint.Align.CENTER, 74 * s)
+        val sure = hud.cameraM >= 0
+        mark.body(c, x, y, s, sure)
+        val m = if (sure) hud.cameraM else hud.maybeCameraM
+        label(c, Format.distanceText(m), x, y + 21 * s, 17 * s / density, if (sure) CameraMark.YELLOW else LIGHT, Paint.Align.CENTER, 74 * s)
     }
 
     /** Cùng hình với watch/source/Arrows.mc: khung toạ độ khoảng -50..50 nhân hệ số s. */
@@ -229,7 +228,6 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
 
     private companion object {
         val RED = Color.rgb(0xE5, 0x1C, 0x23)
-        val YELLOW = Color.rgb(0xFF, 0xD6, 0x00)
         val LIGHT = Color.rgb(0xBD, 0xBD, 0xBD)
         val DARK = Color.rgb(0x61, 0x61, 0x61)
         val DIM = Color.rgb(0x6E, 0x6E, 0x6E)

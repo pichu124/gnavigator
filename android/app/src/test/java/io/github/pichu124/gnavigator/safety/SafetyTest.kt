@@ -103,6 +103,26 @@ class SafetyTest {
         assertEquals(listOf("K"), alerts())
     }
 
+    @Test fun doubtfulCameraIsShownApartAndNeverVibrates() {
+        // 2 = chưa chắc, 3 = chưa chắc và đo tốc độ
+        val e = SafetyEngine(data(listOf(north), listOf(Triple(0.0, 600.0, 2), Triple(0.0, 650.0, 3))), Vehicle.CAR, out::add)
+        e.driveNorth(0.0, 200.0, 70, 15)
+        assertEquals("vượt tốc độ vẫn rung, camera thì không", listOf("V"), alerts())
+        val s = out.last { it["k"] == "s" }
+        assertEquals(-1, s["cam"])
+        assertTrue(s["cu"] as Int in 0..500)
+        assertTrue("bản đồ của đồng hồ chỉ có một kiểu ghim", out.filter { it["k"] == "p" }.all { (it["q"] as List<*>).isEmpty() })
+    }
+
+    @Test fun certainCameraHidesDoubtfulOne() {
+        val e = SafetyEngine(data(listOf(north), listOf(Triple(0.0, 400.0, 2), Triple(0.0, 500.0, 0))), Vehicle.CAR, out::add)
+        e.driveNorth(0.0, 300.0, 36, 1)
+        assertEquals(200, e.cameraM)
+        assertEquals(-1, e.maybeCameraM)
+        e.driveNorth(0.0, 510.0, 36, 1, 20_000)
+        assertEquals(listOf(-1, -1), listOf(e.cameraM, e.maybeCameraM))
+    }
+
     @Test fun poorGpsIsIgnored() {
         val e = SafetyEngine(data(listOf(north)), Vehicle.CAR, out::add)
         e.onFix(Fix(lat(0.0), lon(0.0), 0, 10.0, 0.0, 80.0))

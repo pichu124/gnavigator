@@ -15,6 +15,7 @@ import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.animation.LinearInterpolator
 import io.github.pichu124.gnavigator.route.Route
+import io.github.pichu124.gnavigator.safety.Camera
 import io.github.pichu124.gnavigator.safety.RoadData
 import java.util.concurrent.Executors
 import kotlin.math.PI
@@ -69,6 +70,7 @@ class RoadMapView(context: Context) : View(context) {
         style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val mark = CameraMark(context)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Kit.bold(context) }
     private val matrix = Matrix()
 
@@ -208,7 +210,11 @@ class RoadMapView(context: Context) : View(context) {
         }
         drawRoute(c, ax, ay)
         frame?.let { drawLabels(c, it) }
-        data?.let { d -> for (cam in d.cameras) camera(c, Flat.x(cam.lon), Flat.y(cam.lat)) }
+        data?.let { d ->
+            // Dấu chắc chắn vẽ sau để không bị dấu chưa chắc che.
+            for (cam in d.cameras) if (!cam.sure) camera(c, cam)
+            for (cam in d.cameras) if (cam.sure) camera(c, cam)
+        }
         target?.let { (x, y) -> pin(c, x, y) }
         if (hasPosition) car(c)
     }
@@ -263,17 +269,11 @@ class RoadMapView(context: Context) : View(context) {
         }
     }
 
-    private fun camera(c: Canvas, wx: Double, wy: Double) {
+    private fun camera(c: Canvas, cam: Camera) {
         if (mpp * dp > 15) return // nhìn rộng thì camera chỉ che mất đường
-        val (x, y) = screen(wx, wy)
+        val (x, y) = screen(Flat.x(cam.lon), Flat.y(cam.lat))
         if (x < 0 || y < 0 || x > width || y > height) return
-        val r = (if (mpp * dp > 5) 5f else 10f) * dp
-        fill.color = Color.BLACK
-        c.drawCircle(x, y, r + dp, fill)
-        fill.color = CAMERA
-        c.drawCircle(x, y, r, fill)
-        fill.color = Color.BLACK
-        c.drawCircle(x, y, r * 0.45f, fill)
+        mark.dot(c, x, y, (if (mpp * dp > 5) 5f else 10f) * dp, dp, cam.sure)
     }
 
     private fun pin(c: Canvas, wx: Double, wy: Double) {
@@ -400,7 +400,6 @@ class RoadMapView(context: Context) : View(context) {
         const val SHRINK = 0.7 // ảnh nền nhỏ hơn màn hình một chút cho đỡ tốn bộ nhớ
         val ROUTE = Color.rgb(0x1A, 0x73, 0xE8)
         val ROUTE_EDGE = Color.rgb(0x0B, 0x47, 0xA1)
-        val CAMERA = Color.rgb(0xFF, 0xD6, 0x00)
         val PIN = Color.rgb(0xD9, 0x30, 0x25)
     }
 }

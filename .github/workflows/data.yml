@@ -10,6 +10,7 @@ on:
 env:
   # Khung bao gần đúng; ranh giới hành chính để Giai đoạn 2.
   HANOI_BBOX: "105.28,20.56,106.03,21.39"
+  HAIPHONG_BBOX: "106.40,20.60,106.85,21.02"
   INNER_BBOX: "105.74,20.95,105.92,21.10"
 
 jobs:
@@ -60,6 +61,7 @@ jobs:
           fi
           osmium fileinfo -e -g header.option.osmosis_replication_timestamp osm/vietnam-latest.osm.pbf > osm/timestamp.txt || true
           osmium extract -b "$HANOI_BBOX" -s smart osm/vietnam-latest.osm.pbf -o osm/hanoi.osm.pbf --overwrite
+          osmium extract -b "$HAIPHONG_BBOX" -s smart osm/vietnam-latest.osm.pbf -o osm/haiphong.osm.pbf --overwrite
           ls -la osm
 
       - name: Coverage report
@@ -80,14 +82,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p osm/cameras
-          for f in data/cameras/*.csv; do
+          for f in data/cameras/*.csv data/cameras/hai-phong/*.csv; do
             [ -e "$f" ] || continue
-            out="osm/cameras/$(basename "$f" .csv)-located.csv"
-            python -m gnavtools.cameras "$f" --osm osm/hanoi.osm.pbf --out "$out" | tee "$out.summary.txt"
+            case "$f" in */hai-phong/*) area=haiphong ;; *) area=hanoi ;; esac
+            out="osm/cameras/$area-$(basename "$f" .csv)-located.csv"
+            python -m gnavtools.cameras "$f" --osm "osm/$area.osm.pbf" --out "$out" | tee "$out.summary.txt"
             python -m gnavtools.camera_report "$out" > "$out.review.md"
             cat "$out.review.md" >> "$GITHUB_STEP_SUMMARY"
             msg=$(sed -e 's/%/%25/g' "$out.review.md" | awk '{printf "%s%%0A", $0}')
-            echo "::notice title=cameras $(basename "$f")::${msg}"
+            echo "::notice title=cameras $area $(basename "$f")::${msg}"
           done
 
       - name: Pick field-check roads

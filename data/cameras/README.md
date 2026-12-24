@@ -1,12 +1,15 @@
 # Danh sách camera
 
 Mỗi đợt công bố của Công an TP Hà Nội là một tệp CSV, đặt tên theo ngày công bố: `YYYY-MM-DD.csv`.
+Tỉnh, thành khác nằm trong thư mục riêng (`hai-phong/`), vì tên phố hay trùng nhau: mỗi nơi được định vị
+trong khung bản đồ của nơi đó (`.github/scripts/build-roads.sh`).
 Danh sách dự kiến (chưa xác nhận đã lắp) thêm hậu tố: `YYYY-MM-DD-du-kien-<tháng dự kiến>.csv`.
 
 | Tệp | Số điểm | Trạng thái |
 |---|---:|---|
 | `2026-04-01.csv` | 195 | 1.837 camera AI đang vận hành (ảnh 1–6 trong bài) |
 | `2026-04-01-du-kien-2026-07.csv` | 276 | 2.460 camera dự kiến vận hành tháng 7/2026 (ảnh 1-1 đến 8 trong bài) |
+| `hai-phong/2025-03-31.csv` | 33 | 30 nút phạt nguội và 3 chỗ đo tốc độ, vận hành từ 31/3/2025 |
 
 Tin báo chí ngày 1/7/2026 nói đợt 2 đã vận hành tại 238 nút giao, ít hơn 276 điểm dự kiến; đến 21/12/2026
 chưa thấy danh sách vị trí chính thức sau khi lắp. Khi có danh sách đó, thêm tệp mới và bỏ tệp dự kiến.
@@ -28,7 +31,11 @@ Danh sách gốc là ảnh đăng trên báo; bước chép ảnh thành CSV gia
 | `source_date` | có | Ngày công bố, `YYYY-MM-DD` |
 | `kind` | không | `point` (mặc định) hoặc `line` (camera theo cả tuyến `street_a`) |
 | `transcription_note` | không | Ghi chú khi chép từ ảnh: sửa chính tả tên đường, mốc, chữ đọc chưa chắc |
-| `status` | không | `operating` (mặc định, đã vận hành) hoặc `planned` (dự kiến; app cảnh báo với độ tin cậy thấp hơn) |
+| `status` | không | `operating` (mặc định, đã vận hành), `planned` (dự kiến) hoặc `unsure` (đã vận hành nhưng vị trí chỉ ước được) |
+| `lat`, `lon` | không | Toạ độ đọc tay trên bản đồ OSM khi tên đường không đủ để tìm; lý do ghi ở `transcription_note` |
+
+Điểm `planned` và `unsure` được đánh dấu "chưa chắc" trong app: vẽ rỗng, nét đứt, dấu hỏi; không bao giờ rung.
+Điểm chưa chắc cách một điểm khác dưới 60 m thì bỏ, vì nút đó đã có dấu.
 
 ## Định vị
 
@@ -39,6 +46,7 @@ python -m gnavtools.cameras data/cameras/2026-04-01.csv --osm hanoi.osm.pbf --ou
 
 Cột `match` trong kết quả:
 
+- `fixed`: toạ độ đọc tay có sẵn trong tệp.
 - `exact`: hai đường có đúng một nút chung.
 - `near`: hai đường không chung nút nhưng đi sát nhau dưới 40 m (nút có đảo giao thông, nhánh rẽ); lấy chỗ sát nhất. Nên xem lại.
 - `landmark`: theo mốc có tên trong OSM (trường học, bến xe, trụ sở…), lấy điểm trên `street_a` gần mốc nhất (trong 300 m). Nên xem lại.
@@ -49,6 +57,8 @@ Cột `match` trong kết quả:
 - `street_not_found`: không thấy tên đường trong OSM; sửa tên hoặc rà tay.
 - `manual`: điểm chỉ có một tên (mốc như "trụ sở Liên Hợp Quốc", nút mang tên riêng như "Ngã tư Sở"); rà tay.
 - `line`: camera theo cả tuyến phố (`kind=line`).
+
+Khi tên đường không đủ, công cụ dùng thêm số hiệu trên bản đồ (QL32, ĐT.419).
 
 Workflow `data` tự định vị mọi tệp trong thư mục này và đưa danh sách cần rà tay vào artifact `hanoi-osm-coverage`.
 

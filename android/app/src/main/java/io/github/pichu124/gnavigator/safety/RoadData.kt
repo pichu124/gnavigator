@@ -15,7 +15,8 @@ class TurnRule(val from: Int, val latE6: Int, val lonE6: Int, val to: Int, val o
 /** Vùng nền: hồ, sông, công viên. */
 class Ground(val isWater: Boolean, val latE6: IntArray, val lonE6: IntArray)
 
-class Camera(val id: Int, val lat: Double, val lon: Double, val isSpeed: Boolean, val name: String)
+/** [sure] = false: mới có trong danh sách dự kiến, hoặc vị trí chỉ ước được; chỉ hiện, không rung. */
+class Camera(val id: Int, val lat: Double, val lon: Double, val isSpeed: Boolean, val sure: Boolean, val name: String)
 
 /**
  * Dữ liệu đường và camera, đọc từ roads.bin (định dạng: tools/gnavtools/roadsdb.py).
@@ -190,8 +191,8 @@ class RoadData private constructor(
             val cameras = List(b.int) { id ->
                 val la = b.int / 1e6
                 val lo = b.int / 1e6
-                val speed = b.get().toInt() == 1
-                Camera(id, la, lo, speed, names[b.int])
+                val kind = b.get().toInt()
+                Camera(id, la, lo, kind and 1 != 0, kind and 2 == 0, names[b.int])
             }
             val rules = List(b.int) {
                 val from = b.int

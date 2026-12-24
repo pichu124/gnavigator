@@ -11,7 +11,7 @@
         u32 tên, u8 cờ, i8 tầng, u8 cấp đường (chỉ số trong CLASSES),
         u8 x 4 giới hạn (ô tô xuôi, ô tô ngược, xe máy xuôi, xe máy ngược), u8 x 2 độ tin cậy (ô tô, xe máy),
         u16 số điểm, i32 lat, i32 lon (độ x 1e6), rồi (i16 dlat, i16 dlon) cho các điểm sau
-    u32 số camera, mỗi camera: i32 lat, i32 lon, u8 loại (0 phạt nguội, 1 đo tốc độ), u32 tên
+    u32 số camera, mỗi camera: i32 lat, i32 lon, u8 loại (bit 1 đo tốc độ, bit 2 chưa chắc chắn), u32 tên
     u32 số cấm rẽ, mỗi cái: u32 đường vào, i32 lat, i32 lon của nút, u32 đường ra, u8 cờ
         (1 "chỉ được đi" thay vì "cấm", 2 áp dụng cho ô tô, 4 áp dụng cho xe máy)
     u32 số vùng nền, mỗi vùng: u8 loại (0 nước, 1 công viên), u16 số điểm, rồi i32 lat, i32 lon mỗi điểm
@@ -32,7 +32,7 @@ from pathlib import Path
 
 from . import osmload
 from .cameras import LOCATED
-from .geo import BBox, LonLat, in_bbox, parse_bbox
+from .geo import BBox, LonLat, haversine_m, in_bbox, parse_bbox
 from .speed_rules import Vehicle, classify_road, default_limit, parse_maxspeed
 
 MAGIC = b"GNRD"
@@ -44,6 +44,8 @@ CLASSES = ["motorway", "motorway_link", "trunk", "trunk_link", "primary", "prima
            "secondary_link", "tertiary", "tertiary_link", "unclassified", "residential", "living_street", "service"]
 RESTRICTED_VALUES = {"private", "destination", "delivery", "customers"}
 AREA_KINDS = {"water": 0, "park": 1}
+CAMERA_SPEED, CAMERA_UNSURE = 1, 2
+CAMERA_TWIN_M = 60.0  # hai điểm trong khoảng này coi là cùng một nút
 MIN_AREA_M2 = 5_000.0
 AREA_TOLERANCE_M = 8.0
 ALLOWED = {"yes", "designated", "permissive", "destination", "delivery", "customers", "private"}
@@ -186,15 +188,26 @@ class Names:
 
 
 def read_cameras(path: Path) -> list[tuple[LonLat, int, str]]:
-    """Chỉ lấy điểm đã định vị được và đã vận hành (bỏ danh sách dự kiến)."""
+    """Các điểm đã định vị được; điểm dự kiến (planned) hoặc vị trí chỉ ước được (unsure) mang cờ CAMERA_UNSURE."""
     out = []
     with path.open(encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
-            if row["match"] not in LOCATED or not row["lat"] or row.get("status") == "planned":
+            if row["match"] not in LOCATED or not row["lat"]:
                 continue
-            kind = 1 if "tốc độ" in (row.get("camera_type") or "") else 0
+            kind = CAMERA_SPEED if "tốc độ" in (row.get("camera_type") or "") else 0
+            if row.get("status") in ("planned", "unsure"):
+                kind |= CAMERA_UNSURE
             out.append(((float(row["lon"]), float(row["lat"])), kind, row["location"]))
     return out
+
+
+def drop_doubtful_twins(cameras: list[tuple[LonLat, int, str]]) -> list[tuple[LonLat, int, str]]:
+    """Bỏ điểm chưa chắc nằm sát một điểm đã có, để một nút không hiện hai dấu trái nghĩa nhau."""
+    kept = [c for c in cameras if not c[1] & CAMERA_UNSURE]
+    for c in cameras:
+        if c[1] & CAMERA_UNSURE and all(haversine_m(c[0], k[0]) > CAMERA_TWIN_M for k in kept):
+            kept.append(c)
+    return kept
 
 
 def select(ways: list[osmload.Way], detail: BBox | None) -> list[osmload.Way]:
@@ -315,7 +328,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--note", default="")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
-    cameras = [c for f in args.cameras for c in read_cameras(Path(f))]
+    cameras = drop_doubtful_twins([c for f in args.cameras for c in read_cameras(Path(f))])
+    unsure = sum(1 for c in cameras if c[1] & CAMERA_UNSURE)
     data = osmload.load(args.osm)
     data.ways = select(data.ways, args.detail)
     if args.towns:
@@ -323,7 +337,7 @@ def main(argv: list[str] | None = None) -> None:
     blob = build(data, args.urban, cameras, "© OpenStreetMap contributors (ODbL). " + args.note,
                  osmload.load_areas(args.osm))
     Path(args.out).write_bytes(blob)
-    print(f"{len(data.ways)} đường, {len(cameras)} camera, {len(data.restrictions)} cấm rẽ, {len(data.pois)} địa điểm, {len(blob) / 1e6:.1f} MB")
+    print(f"{len(data.ways)} đường, {len(cameras)} camera ({unsure} chưa chắc), {len(data.restrictions)} cấm rẽ, {len(data.pois)} địa điểm, {len(blob) / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":

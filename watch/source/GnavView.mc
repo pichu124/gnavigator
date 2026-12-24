@@ -96,6 +96,9 @@ class GnavView extends WatchUi.View {
         if (_session.state.cameraM >= 0) {
             msg["cam"] = (_session.state.cameraM > STEP_PER_TICK_M) ? _session.state.cameraM - STEP_PER_TICK_M : -1;
         }
+        if (_session.state.maybeCameraM >= 0) {
+            msg["cu"] = (_session.state.maybeCameraM > STEP_PER_TICK_M) ? _session.state.maybeCameraM - STEP_PER_TICK_M : -1;
+        }
         _session.state.apply(msg);
         WatchUi.requestUpdate();
     }

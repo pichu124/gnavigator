@@ -19,20 +19,33 @@ module Signs {
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
-    // Biểu tượng camera vàng và khoảng cách bên dưới.
+    // Biểu tượng camera và khoảng cách bên dưới. Chắc chắn: vàng đặc, ống kính đen.
+    // Chưa chắc: chỉ có viền xám và dấu hỏi thay ống kính, để liếc qua không nhầm.
     function camera(dc as Graphics.Dc, state as NavState, x as Number, y as Number, s as Float) as Void {
-        if (state.cameraM < 0) {
+        var sure = state.cameraM >= 0;
+        var meters = sure ? state.cameraM : state.maybeCameraM;
+        if (meters < 0) {
             return;
         }
         var bw = (40 * s).toNumber();
         var bh = (26 * s).toNumber();
-        dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(x - bw / 2, y - bh / 2 - (6 * s).toNumber(), bw, bh, (5 * s).toNumber());
-        dc.fillRectangle(x - (8 * s).toNumber(), y - bh / 2 - (11 * s).toNumber(), (16 * s).toNumber(), (6 * s).toNumber());
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(x, y - (6 * s).toNumber(), (8 * s).toNumber());
-        var d = Format.distance(state.cameraM);
-        dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
+        var top = y - bh / 2 - (6 * s).toNumber();
+        var color = sure ? Graphics.COLOR_YELLOW : Graphics.COLOR_LT_GRAY;
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(x - (8 * s).toNumber(), top - (5 * s).toNumber(), (16 * s).toNumber(), (6 * s).toNumber());
+        if (sure) {
+            dc.fillRoundedRectangle(x - bw / 2, top, bw, bh, (5 * s).toNumber());
+            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(x, y - (6 * s).toNumber(), (8 * s).toNumber());
+        } else {
+            dc.setPenWidth(2);
+            dc.drawRoundedRectangle(x - bw / 2, top, bw, bh, (5 * s).toNumber());
+            dc.setPenWidth(1);
+            dc.drawText(x, y - (6 * s).toNumber(), Graphics.FONT_XTINY, "?",
+                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+        var d = Format.distance(meters);
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x, y + (22 * s).toNumber(), Graphics.FONT_XTINY, d[0] + " " + d[1],
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }

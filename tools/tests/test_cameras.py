@@ -173,3 +173,28 @@ def test_landmark_needs_whole_words():
     from gnavtools.cameras import _has_words
     assert _has_words("chung cư ngõ 106 lê trọng tấn", "ngõ 10") is False
     assert _has_words("học viện ngân hàng", "ngân hàng") is True
+
+
+def test_road_number_stands_in_for_name():
+    def numbered(wid, tags, coords, start):
+        return osmload.Way(wid, {"highway": "trunk", **tags}, list(range(start, start + len(coords))), coords)
+    index = StreetIndex([
+        numbered(1, {"name": "Cầu Giấy", "ref": "QL32"}, [(105.80, 21.0), (105.81, 21.0)], 1),
+        numbered(2, {"name": "Quốc lộ 32"}, [(105.81, 21.0), (105.82, 21.0)], 2),
+        numbered(3, {"ref": "ĐT.419;ĐT.420"}, [(105.80, 21.0), (105.80, 21.01)], 10),
+        numbered(4, {"name": "Tỉnh lộ 360"}, [(105.82, 21.0), (105.82, 21.01)], 3),
+    ])
+    index.by_ref["tỉnh 419"][0].node_ids[0] = 1  # chung nút với đầu Cầu Giấy
+    assert locate(index, "Quốc lộ 32", "Đường tỉnh 360").lonlat == pytest.approx((105.82, 21.0))
+    # Đoạn mang tên "Quốc lộ 32" không cắt đường 419, nhưng đoạn mang số hiệu QL32 thì có.
+    assert locate(index, "Quốc lộ 32", "Đường 419").lonlat == pytest.approx((105.80, 21.0))
+
+
+def test_name_with_older_name_in_brackets():
+    index = StreetIndex([_way(1, "Phố Lương Khánh Thiện (Phố Ga)", [(106.0, 20.0), (106.1, 20.0)], 1)])
+    assert index.ways("Lương Khánh Thiện") and index.ways("Phố Lương Khánh Thiện (Phố Ga)")
+
+
+def test_hand_read_position_wins(synth):
+    loc = locate_row(synth, {"street_a": "Phố A", "street_b": "Phố B", "location": "x", "lat": "20.9", "lon": "105.7"})
+    assert (loc.match, loc.lonlat) == ("fixed", (105.7, 20.9))

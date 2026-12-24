@@ -13,6 +13,7 @@ object DemoDrive {
             if (usable(data, w, vehicle)) endingAt.getOrPut(data.path(w).last()) { ArrayList(1) }.add(w)
         }
         for (cam in data.cameras) {
+            if (!cam.sure) continue
             var way = -1
             var best = 25.0
             data.forEachNear(cam.lat, cam.lon, 25.0) { w, d, _ ->

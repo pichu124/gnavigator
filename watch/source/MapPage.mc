@@ -215,8 +215,8 @@ class MapPage extends WatchUi.MapTrackView {
         dc.setColor(_hasFix ? Graphics.COLOR_WHITE : Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, (h * 0.87).toNumber(), Graphics.FONT_TINY, lines[0], center);
         Signs.speed(dc, state, (w * 0.12).toNumber(), (h * 0.50).toNumber(), (34 * w / 454.0).toNumber());
-        if (state.cameraM >= 0) {
-            // Nền đen để chữ vàng đọc được trên bản đồ.
+        if (state.cameraM >= 0 || state.maybeCameraM >= 0) {
+            // Nền đen để chữ đọc được trên bản đồ.
             dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
             dc.fillRoundedRectangle((w * 0.76).toNumber(), (h * 0.41).toNumber(), (w * 0.22).toNumber(), (h * 0.16).toNumber(), 10);
             Signs.camera(dc, state, (w * 0.87).toNumber(), (h * 0.48).toNumber(), w / 454.0);

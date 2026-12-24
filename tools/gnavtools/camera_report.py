@@ -9,8 +9,9 @@ import csv
 import sys
 from collections import Counter
 
-ORDER = ["exact", "clustered", "near", "landmark", "by_neighbors", "ambiguous", "not_found", "street_not_found", "manual", "line"]
+ORDER = ["fixed", "exact", "clustered", "near", "landmark", "by_neighbors", "ambiguous", "not_found", "street_not_found", "manual", "line"]
 LABEL = {
+    "fixed": "toạ độ đọc tay trên bản đồ OSM",
     "exact": "khớp đúng một nút",
     "clustered": "khớp nhiều nút gần nhau (đường đôi)",
     "near": "hai đường không chung nút nhưng đi sát nhau",
@@ -32,13 +33,13 @@ def report(path: str) -> str:
     for key in ORDER:
         if counts.get(key):
             out.append(f"| {key}: {LABEL[key]} | {counts[key]} |")
-    check = [r for r in rows if r["match"] in {"near", "landmark", "by_neighbors"}]
+    check = [r for r in rows if r["match"] in {"near", "landmark", "by_neighbors", "fixed"}]
     if check:
         out += ["", "## Tự định vị, nên xem lại", "", "| STT | Vị trí (nguyên văn) | Kết quả | Toạ độ | Ghi chú |",
                 "|---:|---|---|---|---|"]
         for r in check:
             out.append(f"| {r['site_id']} | {r['location']} | {r['match']} | {r['lat']},{r['lon']} | {r.get('note', '')} |")
-    review = [r for r in rows if r["match"] not in {"exact", "clustered", "line", "near", "landmark", "by_neighbors"}]
+    review = [r for r in rows if r["match"] not in {"exact", "clustered", "line", "near", "landmark", "by_neighbors", "fixed"}]
     if review:
         out += ["", "## Cần rà tay", "", "| STT | Vị trí (nguyên văn) | Kết quả | Ghi chú |", "|---:|---|---|---|"]
         for r in review:

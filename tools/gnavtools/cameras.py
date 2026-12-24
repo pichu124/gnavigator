@@ -26,7 +26,9 @@ INPUT_COLUMNS = [
     "camera_type", "camera_count", "source", "source_date",
 ]
 # Cột tuỳ chọn: kind = point (mặc định) | line; transcription_note = ghi chú khi chép từ ảnh;
-# status = operating (mặc định, đã vận hành) | planned (danh sách dự kiến, chưa xác nhận đã lắp).
+# status = operating (mặc định, đã vận hành) | planned (danh sách dự kiến, chưa xác nhận đã lắp)
+#          | unsure (đã vận hành nhưng vị trí chỉ ước được).
+# lat, lon = toạ độ đọc tay trên bản đồ OSM, lý do ghi trong transcription_note; có thì dùng luôn.
 OPTIONAL_COLUMNS = ["kind", "transcription_note", "status"]
 OUTPUT_COLUMNS = INPUT_COLUMNS + OPTIONAL_COLUMNS + ["site_kind", "lat", "lon", "match", "candidates", "note"]
 
@@ -40,7 +42,7 @@ LANDMARK_MAX_M = 300.0
 # Bước chọn theo lân cận: số điểm lân cận lấy làm mốc, khoảng cách tối đa tới mốc.
 NEIGHBORS = 4
 NEIGHBOR_MAX_M = 3000.0
-LOCATED = {"exact", "clustered", "near", "landmark", "by_neighbors", "line"}
+LOCATED = {"exact", "clustered", "near", "landmark", "by_neighbors", "fixed", "line"}
 
 
 _TONE_MARKS = {"\u0300", "\u0301", "\u0303", "\u0309", "\u0323"}
@@ -70,12 +72,28 @@ def normalize_name(name: str) -> str:
         if text.startswith(prefix):
             text = text[len(prefix):]
             break
-    return text
+    # "Tỉnh lộ 360" và "Đường tỉnh 360" là một.
+    return re.sub(r"^tỉnh lộ (?=\d)", "tỉnh ", text)
+
+
+_REF = re.compile(r"(QL|ĐT|DT|TL)\s*\.?\s*(\d+\w*)", re.IGNORECASE)
+
+
+def ref_names(ref: str) -> set[str]:
+    """Tên gọi suy từ số hiệu đường: QL32 → quốc lộ 32; ĐT.419 → tỉnh 419, và 419 (danh sách hay viết "Đường 419")."""
+    names: set[str] = set()
+    for part in ref.split(";"):
+        m = _REF.fullmatch(part.strip())
+        if m:
+            number = m.group(2).casefold()
+            names |= {f"quốc lộ {number}"} if m.group(1).upper() == "QL" else {f"tỉnh {number}", number}
+    return names
 
 
 class StreetIndex:
     def __init__(self, ways: list[osmload.Way], pois: list[osmload.Point] | None = None) -> None:
         self.by_name: dict[str, list[osmload.Way]] = defaultdict(list)
+        self.by_ref: dict[str, list[osmload.Way]] = defaultdict(list)
         self.node_coord: dict[int, LonLat] = {}
         self.pois: list[tuple[str, osmload.Point]] = [
             (normalize_name(p.tags["name"]), p) for p in (pois or []) if p.tags.get("name")
@@ -86,20 +104,26 @@ class StreetIndex:
                 for value in way.tags.get(key, "").split(";"):
                     if value.strip():
                         names.add(normalize_name(value))
+                        # "Phố Lương Khánh Thiện (Phố Ga)": danh sách chỉ viết phần trước ngoặc.
+                        names.add(normalize_name(re.sub(r"\s*\([^)]*\)$", "", value.strip())))
             for n in names:
                 self.by_name[n].append(way)
+            for n in ref_names(way.tags.get("ref", "")) - names:
+                self.by_ref[n].append(way)
             for nid, xy in zip(way.node_ids, way.coords):
                 self.node_coord[nid] = xy
 
-    def ways(self, name: str) -> list[osmload.Way]:
-        return self.by_name.get(normalize_name(name), [])
+    def ways(self, name: str, with_ref: bool = False) -> list[osmload.Way]:
+        key = normalize_name(name)
+        found = self.by_name.get(key, [])
+        return found + self.by_ref.get(key, []) if with_ref or not found else found
 
 
 @dataclass
 class Located:
     site_kind: str  # point | line
     lonlat: LonLat | None
-    # exact | clustered | near | landmark | by_neighbors | ambiguous | not_found | street_not_found | line | manual
+    # fixed | exact | clustered | near | landmark | by_neighbors | ambiguous | not_found | street_not_found | line | manual
     match: str
     candidates: int
     note: str = ""
@@ -134,6 +158,14 @@ def locate(index: StreetIndex, street_a: str, street_b: str, kind: str = "") -> 
     ways_b = index.ways(street_b)
     if not ways_b:
         return Located("point", None, "street_not_found", 0, f"không thấy: {street_b}")
+    loc = _crossing(index, ways_a, ways_b)
+    if loc.match == "not_found":
+        # Tên trên bản đồ chỉ phủ một đoạn; phần còn lại nhận ra theo số hiệu đường.
+        loc = _crossing(index, index.ways(street_a, True), index.ways(street_b, True))
+    return loc
+
+
+def _crossing(index: StreetIndex, ways_a: list[osmload.Way], ways_b: list[osmload.Way]) -> Located:
     nodes_a = {n for w in ways_a for n in w.node_ids}
     shared = sorted({n for w in ways_b for n in w.node_ids} & nodes_a)
     if not shared:
@@ -297,6 +329,8 @@ def resolve_by_neighbors(rows: list[tuple[int | None, Located]]) -> None:
 
 def locate_row(index: StreetIndex, row: dict[str, str]) -> Located:
     street_a = row.get("street_a") or ""
+    if row.get("lat") and row.get("lon"):
+        return Located("point", (float(row["lon"]), float(row["lat"])), "fixed", 1, "toạ độ đọc tay trên bản đồ OSM")
     loc = locate(index, street_a, row.get("street_b") or "", row.get("kind") or "")
     if loc.match in {"manual", "street_not_found", "not_found"} and loc.site_kind == "point":
         frags = landmark_fragments(row.get("location") or "", row.get("transcription_note") or "", street_a)

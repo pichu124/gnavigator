@@ -23,6 +23,7 @@ import android.widget.TextView
 import android.widget.Toast
 import io.github.pichu124.gnavigator.gmaps.Maneuver
 import io.github.pichu124.gnavigator.link.WatchLink
+import io.github.pichu124.gnavigator.ui.CameraMark
 import io.github.pichu124.gnavigator.ui.Kit
 import io.github.pichu124.gnavigator.update.Updater
 import java.text.SimpleDateFormat
@@ -129,6 +130,16 @@ class MainActivity : Activity() {
                 finish() // xem ngay trên màn chính
             }
         }, 8)
+
+        heading("Dấu camera trên màn hình")
+        fun mark(sure: Boolean, title: String, note: String) = add(kit.row(
+            CameraMark.Sample(this, sure).apply { layoutParams = LinearLayout.LayoutParams(kit.px(40), kit.px(40)) },
+            kit.column(kit.text(title, 17f, strong = true), kit.text(note, 16f, kit.muted)).apply {
+                setPadding(kit.px(12), 0, 0, 0)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }), 10)
+        mark(true, "Camera đang hoạt động", "Rung nếu bạn đang vượt tốc độ khi sắp tới.")
+        mark(false, "Chưa chắc chắn", "Có trong danh sách dự kiến, hoặc chưa rõ đúng chỗ. Chỉ hiện để bạn để ý, không rung.")
 
         val arrows = ArrowLog.entries(this)
         heading("Mũi tên Google Maps")
@@ -332,7 +343,11 @@ class MainActivity : Activity() {
                     1 -> "${e.limit.kmh} (theo luật)"
                     else -> "${e.limit.kmh} (theo OSM)"
                 } + if (e.over) ", ĐANG VƯỢT" else "")
-                appendLine("  Camera phía trước: " + if (e.cameraM < 0) "không" else "${e.cameraM} m")
+                appendLine("  Camera phía trước: " + when {
+                    e.cameraM >= 0 -> "${e.cameraM} m"
+                    e.maybeCameraM >= 0 -> "${e.maybeCameraM} m (chưa chắc)"
+                    else -> "không"
+                })
                 appendLine("  GPS: ${DriveService.fixes} lần, sai số ${DriveService.lastAccuracyM} m")
             }
             appendLine()

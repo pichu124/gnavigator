@@ -13,6 +13,7 @@ class Hud {
     var confirmed = false; private set
     var over = false; private set
     var cameraM = -1; private set
+    var maybeCameraM = -1; private set
     var speedKmh = -1; private set
     var hereRoad = ""; private set
 
@@ -33,6 +34,7 @@ class Hud {
                 confirmed = (msg["c"] as? Int ?: 0) >= 2
                 over = msg["o"] as? Boolean ?: false
                 cameraM = msg["cam"] as? Int ?: -1
+                maybeCameraM = msg["cu"] as? Int ?: -1
                 speedKmh = msg["kmh"] as? Int ?: -1
                 hereRoad = msg["rn"] as? String ?: ""
             }
@@ -41,6 +43,7 @@ class Hud {
                 limit = 0
                 over = false
                 cameraM = -1
+                maybeCameraM = -1
                 speedKmh = -1
                 hereRoad = ""
             }

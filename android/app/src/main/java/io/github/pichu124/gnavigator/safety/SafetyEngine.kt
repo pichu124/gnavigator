@@ -24,6 +24,8 @@ class SafetyEngine(
     var over = false; private set
     var speedKmh = 0; private set
     var cameraM = -1; private set
+    /** Mét tới camera chưa chắc chắn; chỉ có khi phía trước không có camera nào chắc chắn. */
+    var maybeCameraM = -1; private set
 
     private var heading: Double? = null
     private var candidate = Limit.UNKNOWN
@@ -88,20 +90,25 @@ class SafetyEngine(
 
     private fun updateCamera(fix: Fix) {
         cameraM = -1
+        maybeCameraM = -1
         val h = heading ?: return
         val hx = sin(h * PI / 180)
         val hy = cos(h * PI / 180)
         var best: Camera? = null
         var bestAhead = Double.MAX_VALUE
+        var maybeAhead = Double.MAX_VALUE
         for (c in data.cameras) {
             val (x, y) = Geo.offset(fix.lat, fix.lon, c.lat, c.lon)
             val ahead = x * hx + y * hy
             val side = abs(x * hy - y * hx)
-            if (ahead > 0 && ahead <= CAMERA_AHEAD_M && side <= CAMERA_SIDE_M && ahead < bestAhead) {
+            if (ahead <= 0 || ahead > CAMERA_AHEAD_M || side > CAMERA_SIDE_M) continue
+            if (!c.sure) maybeAhead = minOf(maybeAhead, ahead)
+            else if (ahead < bestAhead) {
                 best = c
                 bestAhead = ahead
             }
         }
+        if (best == null && maybeAhead < Double.MAX_VALUE) maybeCameraM = maybeAhead.roundToInt()
         val cam = best ?: return
         cameraM = bestAhead.roundToInt()
         // Camera phạt nguội có ở hầu hết nút lớn: chỉ rung khi đang vượt tốc độ (docs/plan.md).
@@ -114,30 +121,37 @@ class SafetyEngine(
     }
 
     private fun sendState(now: Long) {
-        val cam = when {
-            cameraM < 0 -> -1
-            cameraM > 100 -> cameraM / 50 * 50
-            else -> cameraM / 10 * 10
-        }
+        val cam = rounded(cameraM)
+        val maybe = rounded(maybeCameraM)
         val msg = mapOf<String, Any>(
             "v" to Protocol.VERSION, "k" to "s", "lim" to limit.kmh, "c" to limit.confidence,
-            "o" to over, "cam" to cam, "kmh" to speedKmh, "rn" to road,
+            "o" to over, "cam" to cam, "cu" to maybe, "kmh" to speedKmh, "rn" to road,
         )
         val last = lastState
         if (msg == last) return
-        val urgent = last == null || URGENT.any { last[it] != msg[it] } || (last["cam"] == -1) != (cam == -1)
+        val urgent = last == null || URGENT.any { last[it] != msg[it] } || (last["cam"] == -1) != (cam == -1) ||
+            (last["cu"] == -1) != (maybe == -1)
         if (!urgent && now - lastStateAt < STATE_EVERY_MS) return
         lastState = msg
         lastStateAt = now
         emit(msg)
     }
 
-    /** Camera quanh đây cho trang bản đồ; gửi lại khi đã đi đủ xa. */
+    private fun rounded(m: Int) = when {
+        m < 0 -> -1
+        m > 100 -> m / 50 * 50
+        else -> m / 10 * 10
+    }
+
+    /**
+     * Camera quanh đây cho trang bản đồ; gửi lại khi đã đi đủ xa. Bản đồ của đồng hồ chỉ có một kiểu ghim
+     * nên không gửi camera chưa chắc chắn, để không nhầm với camera thật.
+     */
     private fun sendCamerasNearby(fix: Fix) {
         val at = pointsAt
         if (at != null && Geo.offset(at.lat, at.lon, fix.lat, fix.lon).let { (x, y) -> Geo.hypot(x, y) } < POINTS_MOVE_M) return
         pointsAt = fix
-        val near = data.cameras
+        val near = data.cameras.filter { it.sure }
             .map { c -> c to Geo.offset(fix.lat, fix.lon, c.lat, c.lon).let { (x, y) -> Geo.hypot(x, y) } }
             .filter { it.second <= POINTS_RADIUS_M }
             .sortedBy { it.second }

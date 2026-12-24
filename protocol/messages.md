@@ -31,6 +31,7 @@ tối đa 2 giây một lần. Phía điện thoại: `SafetyEngine` (gói `safe
 | `c` | số | độ tin cậy: `0` không rõ, `1` mặc định theo loại đường, hoặc chưa chắc đang ở đường nào (khi đó `lim` là mức thấp, `o` tính theo mức cao), `2` OSM hoặc Bình xác nhận |
 | `o` | đúng/sai | đang vượt |
 | `cam` | số | mét tới camera phía trước; `-1` = không có |
+| `cu` | số | như `cam`, cho camera chưa chắc chắn (dự kiến lắp, hoặc vị trí ước); chỉ khác `-1` khi `cam` là `-1`. Vẽ kiểu khác, không bao giờ kèm `K`. Bản đồng hồ 0.3.0 trở về trước bỏ qua khoá này |
 | `kmh` | số | tốc độ hiện tại theo GPS điện thoại |
 | `rn` | chữ | tên đường đang đi; rỗng nếu không rõ |
 
@@ -47,7 +48,7 @@ nhắc lại sau 15 giây. `K` khi còn 300 m, chỉ với camera đo tốc đ�
 
 | Khoá | Kiểu | Ý nghĩa |
 |---|---|---|
-| `q` | mảng số | tối đa 12 điểm trong 2 km: vĩ độ, kinh độ xen kẽ, đơn vị 1/100000 độ. Gửi lại sau mỗi 500 m |
+| `q` | mảng số | tối đa 12 điểm trong 2 km: vĩ độ, kinh độ xen kẽ, đơn vị 1/100000 độ. Gửi lại sau mỗi 500 m. Chỉ có camera chắc chắn |
 
 ## `r` hình tuyến (điện thoại → đồng hồ)
 

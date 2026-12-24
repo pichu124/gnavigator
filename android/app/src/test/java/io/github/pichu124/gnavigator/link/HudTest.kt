@@ -29,4 +29,13 @@ class HudTest {
         assertEquals(-1, hud.cameraM)
         assertTrue(hud.guiding)
     }
+
+    @Test fun keepsDoubtfulCameraApart() {
+        hud.apply(mapOf("k" to "s", "lim" to 50, "c" to 2, "o" to false, "cam" to -1, "cu" to 300, "kmh" to 40, "rn" to "x"))
+        assertEquals(listOf(-1, 300), listOf(hud.cameraM, hud.maybeCameraM))
+        hud.apply(mapOf("k" to "s", "lim" to 50, "c" to 2, "o" to false, "cam" to 200, "kmh" to 40, "rn" to "x"))
+        assertEquals(listOf(200, -1), listOf(hud.cameraM, hud.maybeCameraM))
+        hud.apply(mapOf("k" to "c", "x" to "stop"))
+        assertEquals(-1, hud.maybeCameraM)
+    }
 }

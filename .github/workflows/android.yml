@@ -145,7 +145,7 @@ jobs:
           | \`gnav-notiflog.apk\` | gnav ghi thông báo (bài thử 5) |
           | \`gnav-linktest.apk\` | gnav thử liên kết (bài thử 1) |
           | \`gnavigator.apk\` | app chính: dẫn đường, giới hạn tốc độ, camera (đã kèm sẵn roads.bin) |
-          | \`roads.bin\` | dữ liệu đường miền Bắc và camera Hà Nội, không cần tải để dùng app |
+          | \`roads.bin\` | dữ liệu đường miền Bắc, camera Hà Nội và Hải Phòng, không cần tải để dùng app |
           | \`update.properties\` | để app tự biết có bản mới |
 
           roads.bin chứa dữ liệu © OpenStreetMap contributors, theo giấy phép ODbL 1.0 (https://opendatacommons.org/licenses/odbl/). Cách dựng: \`.github/scripts/build-roads.sh\`.

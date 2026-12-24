@@ -1,2 +1,2 @@
-Nhận được nhiều kiểu mũi tên của Google Maps hơn, bớt hiện dấu “?”
-Mũi tên chưa nhận ra được giữ trong Cài đặt để bạn gửi đi bổ sung
+Thêm camera Hải Phòng và camera đợt 2 của Hà Nội
+Camera chưa chắc chắn hiện viền đứt có dấu “?”, không rung
