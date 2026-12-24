@@ -24,6 +24,12 @@ def test_limits_by_direction_and_vehicle():
 def test_access():
     assert not roadsdb.access({"highway": "motorway"}, Vehicle.MOTORCYCLE)
     assert roadsdb.access({"highway": "motorway", "motorcycle": "yes"}, Vehicle.MOTORCYCLE)
+    for general in ({"access": "yes"}, {"motor_vehicle": "yes", "access": "yes"}):
+        assert not roadsdb.access({"highway": "motorway", **general}, Vehicle.MOTORCYCLE)
+        assert not roadsdb.access({"highway": "trunk", "motorroad": "yes", **general}, Vehicle.MOTORCYCLE)
+        assert roadsdb.access({"highway": "motorway", **general}, Vehicle.CAR)
+        assert roadsdb.access({"highway": "trunk", **general}, Vehicle.MOTORCYCLE)
+    assert not roadsdb.access({"highway": "motorway", "motorcycle": "yes", "name": "Cầu Cao Bồ"}, Vehicle.MOTORCYCLE)
     assert not roadsdb.access({"highway": "trunk", "motorcycle": "no"}, Vehicle.MOTORCYCLE)
     assert roadsdb.access({"highway": "trunk", "motor_vehicle": "no", "motorcycle": "yes"}, Vehicle.MOTORCYCLE)
     assert not roadsdb.access({"highway": "trunk", "motor_vehicle": "no", "motorcycle": "yes"}, Vehicle.CAR)

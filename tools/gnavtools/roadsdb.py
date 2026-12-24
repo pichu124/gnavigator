@@ -64,15 +64,17 @@ class Limits:
 def access(tags: dict[str, str], vehicle: Vehicle) -> bool:
     """Xe có được đi không: thẻ riêng nhất thắng (motorcycle > motor_vehicle > vehicle > access)."""
     own = "motorcycle" if vehicle is Vehicle.MOTORCYCLE else "motorcar"
+    if vehicle is Vehicle.MOTORCYCLE and (tags.get("highway", "").startswith("motorway") or tags.get("motorroad") == "yes"):
+        # Đường cao tốc và đường dành cho ô tô: chỉ thẻ riêng cho xe máy mới tính. Thẻ chung (access=yes,
+        # motor_vehicle=yes) có cả ở cao tốc cấm xe máy như Mai Sơn - Quốc lộ 45.
+        # Riêng Cao Bồ - Mai Sơn, OSM ghi motorcycle=yes cho cả 20 km dù là cao tốc: bỏ qua thẻ đó.
+        return tags.get("motorcycle") in ALLOWED and "Cao Bồ" not in tags.get("name", "")
     for key in (own, "motor_vehicle", "vehicle", "access"):
         value = tags.get(key)
         if value == "no":
             return False
         if value in ALLOWED:
             return True
-    if vehicle is Vehicle.MOTORCYCLE:
-        # Đường cao tốc và đường trên cao dành cho ô tô: cấm xe máy nếu không có thẻ nói khác.
-        return not tags.get("highway", "").startswith("motorway") and tags.get("motorroad") != "yes"
     return True
 
 

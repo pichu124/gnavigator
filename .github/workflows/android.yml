@@ -152,7 +152,14 @@ jobs:
 
           Mỗi lần dựng mới thay toàn bộ tệp ở đây. Từ 23/12 các bản dựng dùng chung một khoá ký nên cài đè được; bản cài trước đó phải gỡ ra một lần (xuất tệp ghi trước khi gỡ app ghi thông báo).
           NOTES
-          gh release delete dev --cleanup-tag --yes || true
-          gh release create dev out/* \
-            --target "$GITHUB_SHA" --prerelease \
-            --title "Bản dựng mới nhất ($short)" --notes-file notes.md
+          title="Bản dựng mới nhất ($short)"
+          # Không xoá bản cũ trước: lỡ đăng lỗi thì điện thoại vẫn còn bản để tải.
+          # Không đặt --target: GitHub từ chối (403) nếu nhánh đã có thay đổi workflow mới hơn commit này.
+          if ! gh release view dev >/dev/null 2>&1; then
+            gh release create dev --prerelease --title "$title" --notes-file notes.md
+          fi
+          # update.properties lên sau cùng: app chỉ thấy có bản mới khi APK đã ở đó.
+          mv out/update.properties .
+          for i in 1 2 3; do gh release upload dev out/* --clobber && break; [ "$i" -lt 3 ]; sleep 10; done
+          for i in 1 2 3; do gh release upload dev update.properties --clobber && break; [ "$i" -lt 3 ]; sleep 10; done
+          gh release edit dev --title "$title" --notes-file notes.md
