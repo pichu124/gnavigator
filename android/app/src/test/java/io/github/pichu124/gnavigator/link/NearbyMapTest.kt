@@ -140,4 +140,23 @@ class NearbyMapTest {
         ms = 2_500
         assertEquals(240, points())
     }
+
+    @Test fun farPieceOnlyForWatchesThatDrawIt() {
+        val ways = listOf(TestWay("A", 0, 50, 2, *(-14..14).map { it * 500.0 to 100.0 }.toTypedArray()))
+        fun layers(far: Boolean) = NearbyMap(TestRoads.data(ways), far = { far })
+            .due(TestRoads.lat(0.0), TestRoads.lon(0.0), null, 30).map { it.layer }
+        assertEquals(listOf(NearbyMap.NEAR_SLOW, NearbyMap.WIDE), layers(false))
+        assertEquals(listOf(NearbyMap.NEAR_SLOW, NearbyMap.WIDE, NearbyMap.FAR), layers(true))
+    }
+
+    @Test fun farPieceCountsInTwoMetres() {
+        val map = NearbyMap(TestRoads.data(listOf(TestWay("A", 0, 50, 2, *(-14..14).map { it * 500.0 to 100.0 }.toTypedArray()))))
+        val m = map.messages(NearbyMap.Cut(NearbyMap.FAR, TestRoads.lat(0.0), TestRoads.lon(0.0))).single()
+        assertEquals(2, m["u"])
+        val q = (m["q"] as List<*>).map { it as Int }
+        val east = q.map { ((it and 0x1FFF) - 4096) * 2.0 }.sorted()
+        assertEquals(-7_000.0, east.first(), 15.0)
+        assertEquals(7_000.0, east.last(), 15.0)
+        q.forEach { assertEquals(100.0, ((it shr 13 and 0x1FFF) - 4096) * 2.0, 3.0) }
+    }
 }

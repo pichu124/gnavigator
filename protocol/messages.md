@@ -76,7 +76,7 @@ hoặc Google tìm lại đường thì gửi `q` rỗng để đồng hồ xoá
 ## `b` bản đồ quanh xe (điện thoại → đồng hồ)
 
 Các con đường quanh xe, để đồng hồ (từ 0.4.0) tự vẽ bản đồ mà không cần GPS hay bản đồ có sẵn của Garmin. Cắt từ `roads.bin`
-(OpenStreetMap) bằng `link/NearbyMap.kt`. Có hai lớp, mỗi lớp là một mảnh vuông đặt lệch về phía trước xe, chia khối 120 điểm;
+(OpenStreetMap) bằng `link/NearbyMap.kt`. Có ba lớp, mỗi lớp là một mảnh vuông đặt lệch về phía trước xe, chia khối 120 điểm;
 đồng hồ dùng khi đủ mọi khối cùng số hiệu (`Session.onPiece`).
 
 | Lớp | Nửa cạnh | Cắt lại sau | Đường nhỏ nhất | Tối đa |
@@ -84,20 +84,22 @@ Các con đường quanh xe, để đồng hồ (từ 0.4.0) tự vẽ bản đ�
 | `0` gần, dưới 60 km/h | 900 m | 300 m | ngõ | 600 điểm |
 | `0` gần, từ 60 km/h (về lại khi dưới 45) | 1700 m | 700 m | đường khu dân cư | 480 điểm |
 | `1` rộng | 2900 m | 1200 m | đường huyện, đường phố chính | 480 điểm |
+| `2` xa (đồng hồ từ 0.5.0) | 8000 m | 2500 m | tỉnh lộ, trục đường chính | 360 điểm |
 
 Chỗ dày đường thì bỏ bớt đường nhỏ ở xa trước. Khi một thông điệp mất hơn 1 giây để gửi thì mỗi mảnh chỉ còn tối đa 240 điểm. Chỉ gửi khi biết app đồng hồ đủ mới: đã nghe lời chào `hi`, hoặc Connect IQ báo
-từ bản 4 trở lên.
+từ bản 4 trở lên. Lớp `2` chỉ gửi khi lời chào gần nhất có `l` từ 3 trở lên, và nhường hai lớp kia đi trước, tối đa 2 phút.
 
 | Khoá | Kiểu | Ý nghĩa |
 |---|---|---|
-| `l` | số | lớp: `0` gần, `1` rộng |
+| `l` | số | lớp: `0` gần, `1` rộng, `2` xa |
 | `id`, `i`, `of` | số | số hiệu mảnh, khối thứ mấy (từ 0), tổng số khối |
 | `y`, `x` | số | gốc của mảnh: vĩ độ, kinh độ, đơn vị 1/100000 độ |
-| `q` | mảng số | mỗi số là một điểm: bit 0–12 là mét về phía đông + 4096, bit 13–25 là mét về phía bắc + 4096, bit 26–28 là cấp đường (`0` cao tốc, quốc lộ … `5` ngõ), bit 29 bật ở điểm đầu của một nét |
+| `u` | số | một đơn vị trong `q` bằng mấy mét; không có thì là 1 |
+| `q` | mảng số | mỗi số là một điểm: bit 0–12 là số đơn vị về phía đông + 4096, bit 13–25 là số đơn vị về phía bắc + 4096, bit 26–28 là cấp đường (`0` cao tốc, quốc lộ … `5` ngõ), bit 29 bật ở điểm đầu của một nét |
 
 ## `hi` lời chào (đồng hồ → điện thoại)
 
-Chỉ có khoá `k`. App đồng hồ gửi khi vừa mở, và mỗi 10 giây khi trang bản đồ còn thiếu dữ liệu mà cũng không có gì đang tới. Điện thoại gửi lại toàn bộ
+Khoá `l` là số lớp bản đồ mà app đồng hồ vẽ được (0.4.0 không gửi, tính là 2). App đồng hồ gửi khi vừa mở, và mỗi 10 giây khi trang bản đồ còn thiếu dữ liệu mà cũng không có gì đang tới. Điện thoại gửi lại toàn bộ
 trạng thái, vì những gì gửi lúc app đồng hồ chưa mở có thể đã mất.
 
 ## `c` lệnh (điện thoại → đồng hồ)

@@ -39,7 +39,7 @@ App chỉ đáng làm nếu vượt [app Google Maps chính thức trên Garmin]
 | 2 | Biết hướng rẽ mà không cần nhìn | Mỗi loại lượt rẽ có một kiểu rung riêng; Bình phân biệt đúng trái và phải khi chạy thử |
 | 3 | Được báo camera phạt nguội và khi vượt tốc độ | Biết trước camera trên đường đang đi; báo quá tốc độ theo giới hạn của đoạn đường |
 | 4 | Biết kẹt xe hoặc trễ giờ đến mà không mở điện thoại | Đồng hồ báo khi giờ đến trễ thêm; tô màu kẹt xe trên tuyến nếu nguồn dẫn đường cho phép |
-| 5 | Xem được bản đồ quanh mình trên cổ tay | Trang bản đồ Garmin có vị trí hiện tại, camera gần đó, và đường tuyến nếu nguồn cho phép |
+| 5 | Xem được bản đồ quanh mình trên cổ tay | Trang bản đồ tự vẽ có vị trí hiện tại, camera gần đó, và đường tuyến nếu nguồn cho phép |
 | 6 | Chi phí vận hành 0 đồng | Cấu hình mặc định không có khoản phí định kỳ nào |
 
 **Người dùng và thiết bị.** Một người dùng là Bình, tại Hà Nội. Đồng hồ là Garmin Forerunner 965: màn AMOLED tròn 454×454, Connect IQ API 5.2 ([bảng thiết bị của Garmin](https://developer.garmin.com/connect-iq/compatible-devices/)). Điện thoại chạy Android. Giao diện app và giọng đọc bằng tiếng Việt.
@@ -73,7 +73,7 @@ Mười quyết định dưới đây đã thống nhất; còn một quyết đ
 | 1 | Chỉ làm cho Forerunner 965 và Android, dùng cá nhân, Hà Nội trước | Một người dùng, một thiết bị |
 | 2 | Xe máy: đồng hồ là màn hình chính | Điện thoại nằm trong túi khi chạy xe |
 | 3 | Ô tô: Google Maps trên điện thoại vẫn là màn hình chính; app này thêm giọng đọc và rung (đề xuất của người soạn) | Không phải làm màn hình bản đồ riêng trên điện thoại |
-| 4 | Trên đồng hồ, màn dẫn đường tự vẽ là màn chính; bản đồ Garmin là trang phụ | Kiểm soát được độ dễ đọc. Từ 25/12 có thêm bản đồ tự vẽ chạy theo xe, vì bản đồ Garmin đứng yên trên đường thật ([ghi chép](spikes/01-02-03-watch-spikes.md)) |
+| 4 | Trên đồng hồ, màn dẫn đường tự vẽ là màn chính; bản đồ tự vẽ chạy theo xe là trang phụ | Kiểm soát được độ dễ đọc. Bỏ bản đồ Garmin từ đồng hồ 0.5.0 vì không vẽ kịp trên đường thật ([ghi chép](spikes/01-02-03-watch-spikes.md)) |
 | 5 | Không dựng máy chủ, không tự vận hành bộ tìm đường | Quá nặng cho một app dùng cá nhân |
 | 6 | Mục tiêu 0 đồng; không dùng Vietmap Live Pro | Đã trả tiền cho app đó thì không cần tự làm |
 | 7 | Camera lấy từ thông báo vị trí của Công an Hà Nội, điểm tự đánh dấu và OpenStreetMap | Nguồn công khai và dữ liệu tự ghi nhận, lưu lâu dài được |
@@ -162,7 +162,7 @@ App chạy như một dịch vụ tiền cảnh có thông báo thường trực
 | Thành phần | Trách nhiệm |
 |---|---|
 | Màn dẫn đường | Tự vẽ: mũi tên lớn, khoảng cách bằng số lớn, tên đường có dấu, giờ đến; biển giới hạn tốc độ và biểu tượng camera ở góc |
-| Trang bản đồ | `LiveMap` tự vẽ các con đường quanh xe, chạy theo xe. Trang phụ: lớp [`WatchUi.MapView`](https://developer.garmin.com/connect-iq/api-docs/Toybox/WatchUi/MapView.html) của Garmin: vị trí hiện tại, điểm camera gần đó, đường tuyến nếu nguồn cho phép |
+| Trang bản đồ | `LiveMap` tự vẽ các con đường quanh xe, chạy theo xe, bốn mức nhìn từ 250 m tới 5 km; có điểm camera gần đó và đường tuyến nếu nguồn cho phép |
 | Cảnh báo | Lớp phủ cho camera, quá tốc độ, đường cấm, mất kết nối |
 | Rung | Mỗi sự kiện một kiểu rung |
 | Nút đánh dấu | Một lần bấm để lưu camera; chọn nhanh giá trị biển tốc độ |

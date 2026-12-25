@@ -1,7 +1,7 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 
-// Phần chung của hai trang bản đồ, vẽ đè lên bản đồ. Dải trên: mũi tên và khoảng cách tới bước kế tiếp,
+// Khung chữ và biển báo vẽ đè lên trang bản đồ. Dải trên: mũi tên và khoảng cách tới bước kế tiếp,
 // hoặc tốc độ khi không có chỉ dẫn. Dải dưới: tên đường. Mép trái: biển tốc độ. Mép phải: camera.
 module MapFrame {
     const TOP = 0.22;     // phần màn hình dành cho dải trên và chỗ bắt đầu dải dưới

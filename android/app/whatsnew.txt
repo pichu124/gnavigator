@@ -1,2 +1,1 @@
-Khi kết nối với đồng hồ chậm, bản đồ gửi gọn hơn nên hiện sớm hơn và vị trí xe cập nhật nhanh hơn
-Chi tiết kỹ thuật ghi thêm thời gian gửi từng loại sang đồng hồ trong chuyến gần nhất
+Gửi thêm bản đồ đường lớn trong khoảng 5 km quanh xe, cho mức nhìn rộng mới trên đồng hồ (cần app đồng hồ 0.5.0)

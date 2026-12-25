@@ -8,11 +8,13 @@ class RoadPiece {
     var lat as Number;
     var lon as Number;
     var points as Array<Number>;
+    var unit as Number; // toạ độ điểm tính bằng mấy mét
 
-    function initialize(la as Number, lo as Number, q as Array<Number>) {
+    function initialize(la as Number, lo as Number, q as Array<Number>, u as Number) {
         lat = la;
         lon = lo;
         points = q;
+        unit = u;
     }
 }
 
@@ -71,7 +73,7 @@ class Quiet extends Communications.ConnectionListener {
     }
 }
 
-// Phiên dẫn đường dùng chung cho màn mũi tên và các trang bản đồ: nhận thông điệp từ điện thoại
+// Phiên dẫn đường dùng chung cho màn mũi tên và trang bản đồ: nhận thông điệp từ điện thoại
 // (protocol/messages.md) và giữ trạng thái mới nhất, dù đang mở trang nào.
 class Session {
     const STALE_MS = 15000;
@@ -81,9 +83,7 @@ class Session {
     var guiding as Boolean = true;   // đang có chỉ dẫn rẽ (dữ liệu mẫu cũng tính là có)
     var driving as Boolean = false;  // điện thoại đang gửi tốc độ, kể cả khi không đặt điểm đến
     var cameras as Array<Number> = [] as Array<Number>; // lat, lon xen kẽ, độ x 100000
-    var camerasVersion as Number = 0;
     var route as Array<Number> = [] as Array<Number>;   // hình tuyến: lat, lon xen kẽ, độ x 100000
-    var routeVersion as Number = 0;
     private var _routeBox as ChunkBox = new ChunkBox();
 
     var hasPosition as Boolean = false; // điện thoại (từ 0.5.6) gửi vị trí kèm tốc độ
@@ -92,8 +92,8 @@ class Session {
     var heading as Number = 0;          // độ, 0 = bắc, theo chiều kim đồng hồ
     var headingKnown as Boolean = false; // chưa rõ hướng thì đừng đẩy xe tới
     var positionMs as Number = 0;       // xe ở chỗ đó lúc nào, theo đồng hồ này
-    var pieces as Array<RoadPiece?> = [null, null] as Array<RoadPiece?>; // 0: gần, mọi đường; 1: rộng, đường lớn
-    private var _pieceBoxes as Array<ChunkBox> = [new ChunkBox(), new ChunkBox()] as Array<ChunkBox>;
+    var pieces as Array<RoadPiece?> = [null, null, null] as Array<RoadPiece?>; // 0: gần, mọi đường; 1: rộng; 2: xa, chỉ trục chính
+    private var _pieceBoxes as Array<ChunkBox> = [new ChunkBox(), new ChunkBox(), new ChunkBox()] as Array<ChunkBox>;
 
     var mapRxMs as Number = 0;       // lần cuối nhận camera, tuyến hoặc bản đồ
     var mapOpen as Boolean = false;  // trang bản đồ tự chọn lúc vẽ lại
@@ -107,10 +107,10 @@ class Session {
         }
     }
 
-    // Báo điện thoại rằng app đồng hồ đang mở, để điện thoại gửi lại mọi thứ từ đầu.
+    // Báo điện thoại rằng app đồng hồ đang mở, để điện thoại gửi lại mọi thứ từ đầu. l: vẽ được mấy lớp bản đồ.
     function sayHello() as Void {
         if (System.getDeviceSettings().phoneConnected) {
-            Communications.transmit({"k" => "hi"}, null, new Quiet());
+            Communications.transmit({"k" => "hi", "l" => pieces.size()}, null, new Quiet());
         }
     }
 
@@ -137,15 +137,12 @@ class Session {
             if (x instanceof String && x.equals("end")) {
                 guiding = false;
                 _routeBox.forget();
-                if (route.size() > 0) {
-                    route = [] as Array<Number>;
-                    routeVersion += 1;
-                }
+                route = [] as Array<Number>;
             } else if (x instanceof String && x.equals("stop")) {
                 driving = false;
                 hasPosition = false;
                 headingKnown = false;
-                pieces = [null, null] as Array<RoadPiece?>;
+                pieces = [null, null, null] as Array<RoadPiece?>;
                 state.clearSpeed();
             }
         } else if (k.equals("g")) {
@@ -168,13 +165,11 @@ class Session {
             var q = data.get("q");
             if (q instanceof Array) {
                 cameras = q as Array<Number>;
-                camerasVersion += 1;
             }
         } else if (k.equals("r")) {
             var line = _routeBox.add(data);
             if (line != null) {
                 route = line;
-                routeVersion += 1;
             }
         } else if (k.equals("b")) {
             onPiece(data);
@@ -182,10 +177,6 @@ class Session {
         if (!mapOpen) {
             WatchUi.requestUpdate();
         }
-    }
-
-    function positionIsFresh() as Boolean {
-        return hasPosition && System.getTimer() - positionMs < STALE_MS;
     }
 
     private function onPosition(data as Dictionary) as Void {
@@ -215,7 +206,8 @@ class Session {
         }
         var points = _pieceBoxes[l].add(data);
         if (points != null) {
-            pieces[l] = new RoadPiece(y, x, points);
+            var u = data.get("u");
+            pieces[l] = new RoadPiece(y, x, points, (u instanceof Number) ? u : 1);
         }
     }
 

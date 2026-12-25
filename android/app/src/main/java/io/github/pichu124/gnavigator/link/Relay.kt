@@ -219,8 +219,9 @@ class Relay(
      */
     private fun next(): String? {
         // Cùng loại thì cái nào chờ lâu hơn đi trước: hai lớp bản đồ thay nhau, không lớp nào bị bỏ đói.
+        // Lớp xa đổi rất thưa và ít khi cần gấp nên nhường hai lớp kia, nhưng không nhường mãi.
         val low = LOW.firstNotNullOfOrNull { prefix ->
-            pending.entries.filter { it.key.startsWith(prefix) }.minWithOrNull(compareBy({ it.value.at }, { it.key }))?.key
+            pending.entries.filter { it.key.startsWith(prefix) }.minWithOrNull(compareBy({ it.key.startsWith(FAR) && now() - it.value.at < FAR_WAIT_MS }, { it.value.at }, { it.key }))?.key
         }
         val high = ORDER.firstOrNull { it in pending }
         val yields = high == null || (low != null && passedOver >= 1 && (high == "g" || high == "s"))
@@ -235,6 +236,8 @@ class Relay(
     private companion object {
         val ORDER = listOf("a", "c:end", "c:stop", "g", "s")
         val LOW = listOf("p", "r:", "b")
+        const val FAR = "b2:"
+        const val FAR_WAIT_MS = 120_000L
         const val ALERT_TTL_MS = 4_000L
         const val STUCK_MS = 10_000L
         const val MAX_RETRIES = 5

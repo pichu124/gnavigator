@@ -31,6 +31,8 @@ object WatchLink {
      * Biết nhờ lời chào của đồng hồ hoặc số bản trên Connect IQ, cái nào tới trước cũng được; nhớ lại cho lần sau.
      */
     @Volatile var drawsMap = false; private set
+    /** App đồng hồ có mức nhìn rộng 5 km (từ 0.5.0) không; nó tự báo trong lời chào. */
+    @Volatile var drawsFar = false; private set
     private var prefs: SharedPreferences? = null
     @Volatile private var askedAt = 0L
 
@@ -66,6 +68,7 @@ object WatchLink {
         if (prefs == null) {
             prefs = context.applicationContext.getSharedPreferences("watch", Context.MODE_PRIVATE)
             if (prefs!!.getBoolean(DRAWS_MAP, false)) drawsMap = true
+            drawsFar = prefs!!.getBoolean(DRAWS_FAR, false)
         }
         if (ciq != null && !sdkState.startsWith("lỗi")) {
             askWatchApp() // đồng hồ có thể vừa được cập nhật
@@ -128,8 +131,10 @@ object WatchLink {
                 }
                 // App đồng hồ (từ 0.4.0) chào khi vừa mở: gửi lại từ đầu, vì những gì gửi lúc nó chưa mở có thể đã mất.
                 c.registerForAppEvents(d, app) { _, _, data, _ ->
-                    if ((data?.firstOrNull() as? Map<*, *>)?.get("k") == "hi") {
+                    val hello = data?.firstOrNull() as? Map<*, *>
+                    if (hello?.get("k") == "hi") {
                         canDrawMap()
+                        canDrawFar(((hello["l"] as? Number)?.toInt() ?: 2) >= 3)
                         relay.resend()
                     }
                 }
@@ -143,6 +148,12 @@ object WatchLink {
         if (drawsMap) return
         drawsMap = true
         prefs?.edit()?.putBoolean(DRAWS_MAP, true)?.apply()
+    }
+
+    private fun canDrawFar(can: Boolean) {
+        if (drawsFar == can) return
+        drawsFar = can
+        prefs?.edit()?.putBoolean(DRAWS_FAR, can)?.apply()
     }
 
     /** Hàm start được gọi theo từng thông báo của Google Maps, nên đừng hỏi dày. */
@@ -196,6 +207,7 @@ object WatchLink {
     private const val SAMPLE_MS = 10_000L
     private const val ASK_EVERY_MS = 10 * 60_000L
     private const val DRAWS_MAP = "draws_map"
+    private const val DRAWS_FAR = "draws_far"
     private const val FIRST_WITH_MAP = 4 // Connect IQ đếm số lần tải lên: 0.3.0 là bản 3
 
     private fun sample(): Map<String, Any> = mapOf(

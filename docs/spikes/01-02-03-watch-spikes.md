@@ -97,7 +97,10 @@ Biểu tượng app phải là 65×65 (SDK cảnh báo khi dùng 70×70).
   1 m, 95 % dưới 2 m khi mỗi thông điệp mất 0,45–0,7 giây; khi mất 1,5 giây thì 95 % dưới 25 m, lúc cua lệch nhiều nhất khoảng 85 m.
   Mở app đồng hồ giữa chuyến: bản đồ hiện sau khoảng 7 giây khi kết nối tốt, 30–40 giây khi mỗi thông điệp mất 1,5 giây, lâu nhất 75 giây
   khi còn hỏng 1/10 số lần gửi (160 lượt mô phỏng, lượt nào cũng nhận được).
-- **Chưa thử trên đồng hồ thật:** tốc độ vẽ, độ trễ Bluetooth thật, pin, và màn hình tự tắt khi hạ tay.
+- **Chạy thật ngày 25/12 (đồng hồ 0.4.0):** bản đồ tự vẽ trôi đều theo xe. Trang bản đồ Garmin chỉ vẽ được nửa màn hình. Cả chuyến
+  trung bình hơn 2,5 giây một thông điệp, chậm hơn mức đã giả lập, nên điện thoại 0.5.7 gửi mảnh gọn hơn khi đường truyền chậm.
+- **Đồng hồ 0.5.0:** bỏ trang bản đồ Garmin (và quyền GPS trên đồng hồ), thêm mức nhìn rộng 5 km (lớp `2`, điện thoại từ 0.5.8).
+- **Chưa đo trên đồng hồ thật:** tốc độ vẽ, pin, và màn hình tự tắt khi hạ tay.
 
 ## Thử dẫn đường thật (khi có cáp)
 

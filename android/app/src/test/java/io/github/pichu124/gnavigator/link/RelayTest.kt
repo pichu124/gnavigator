@@ -363,4 +363,24 @@ class RelayTest {
         relay.resetTimes()
         assertEquals("", relay.times())
     }
+
+    @Test fun farMapWaitsForTheCloserLayers() {
+        relay.offer(s(50)) // đang gửi
+        fun far(i: Int) = mapOf<String, Any>("v" to 1, "k" to "b", "l" to 2, "id" to 9, "i" to i, "of" to 1)
+        relay.offer(far(0))
+        clock = 500
+        relay.offer(b(0, 1, 0))
+        relay.onComplete(true)
+        assertEquals(0, out.last()["l"])
+        relay.onComplete(true)
+        assertEquals(2, out.last()["l"])
+    }
+
+    @Test fun farMapDoesNotYieldForever() {
+        relay.offer(s(50))
+        relay.offer(mapOf("v" to 1, "k" to "b", "l" to 2, "id" to 9, "i" to 0, "of" to 1))
+        clock = 120_000
+        relay.offer(b(0, 1, 0)) // lần gửi đầu kẹt quá lâu nên được bỏ, tới lượt bản đồ
+        assertEquals(2, out.last()["l"])
+    }
 }

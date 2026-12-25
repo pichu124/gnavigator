@@ -13,7 +13,7 @@ import Toybox.WatchUi;
 // và hướng vừa biết nên bản đồ trôi đều.
 class LiveMap extends WatchUi.View {
     const TICK_MS = 500;
-    const HALF_SIZES_M = [250, 450, 1500];  // số mét từ tâm ra mép màn, đổi bằng nút Start
+    const HALF_SIZES_M = [250, 450, 1500, 5000];  // số mét từ tâm ra mép màn, đổi bằng nút Start
     const CAR_Y = 0.68;                     // chỗ đặt xe, tính từ mép trên
     const MAX_AHEAD_MS = 5000;              // không đoán xa hơn, lỡ xe đã dừng
     const SLOW_DRAW_MS = 200;               // vẽ lâu hơn chừng này thì vẽ thưa lại một nửa
@@ -22,7 +22,8 @@ class LiveMap extends WatchUi.View {
     const ROUTE_COLOR = 0x2E8BFF;
     // Theo cấp đường: 0 cao tốc và quốc lộ, 1 đường chính, 2–3 nhỏ dần, 4 phố, 5 ngõ.
     const COLORS = [0xF0A830, 0xD9C36A, 0xB4B8BE, 0x9298A0, 0x656B75, 0x444951];
-    const WIDTHS = [[13, 11, 9, 7, 5, 3], [10, 8, 7, 5, 3, 2], [7, 5, 4, 2, 1, 1]];
+    const WIDTHS = [[13, 11, 9, 7, 5, 3], [10, 8, 7, 5, 3, 2], [7, 5, 4, 2, 1, 1], [5, 4, 3, 2, 1, 1]];
+    const LAYERS = [[0, 1, 2], [0, 1, 2], [1, 0, 2], [2, 1, 0]]; // mỗi mức dùng lớp nào, chưa có thì lớp nào thay
 
     private var _session as Session;
     private var _timer as Timer.Timer?;
@@ -80,10 +81,16 @@ class LiveMap extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    // Mức xa dùng mảnh rộng (chỉ đường lớn); mảnh cần dùng chưa tới thì dùng tạm mảnh kia.
+    // Mức càng xa dùng mảnh càng rộng, càng ít đường nhỏ; mảnh cần dùng chưa tới thì dùng tạm mảnh khác.
     private function layer() as RoadPiece? {
-        var want = _session.pieces[(_zoom == 2) ? 1 : 0];
-        return (want != null) ? want : _session.pieces[(_zoom == 2) ? 0 : 1];
+        var order = LAYERS[_zoom] as Array<Number>;
+        for (var i = 0; i < order.size(); i++) {
+            var p = _session.pieces[order[i]];
+            if (p != null) {
+                return p;
+            }
+        }
+        return null;
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
@@ -105,7 +112,7 @@ class LiveMap extends WatchUi.View {
             drawHelp(dc);
         } else {
             drawMap(dc, piece);
-            if (piece == null) {
+            if (piece == null || (_zoom == 3 && _session.pieces[2] == null)) {
                 note = "Đang nhận bản đồ";
             }
         }
@@ -167,10 +174,10 @@ class LiveMap extends WatchUi.View {
     private function drawRoads(dc as Graphics.Dc, piece as RoadPiece, carE as Float, carN as Float) as Void {
         var q = piece.points;
         var widths = WIDTHS[_zoom] as Array<Number>;
-        var a = _a;
-        var b = _b;
-        var tx = _w / 2 - carE * a + carN * b;
-        var ty = _h * CAR_Y + carE * b + carN * a;
+        var a = _a * piece.unit; // từ đơn vị của mảnh ra điểm ảnh
+        var b = _b * piece.unit;
+        var tx = _w / 2 - carE * _a + carN * _b;
+        var ty = _h * CAR_Y + carE * _b + carN * _a;
         var left = 0;
         var top = _h * MapFrame.TOP;
         var right = _w;
@@ -217,7 +224,7 @@ class LiveMap extends WatchUi.View {
     // Tuyến tự tính, hoặc khúc qua góc rẽ sắp tới khi Google Maps dẫn.
     private function drawRoute(dc as Graphics.Dc, perLon as Float, east as Float, north as Float) as Void {
         var r = _session.route;
-        dc.setPenWidth((_zoom == 2) ? 7 : 10);
+        dc.setPenWidth((_zoom >= 2) ? 7 : 10);
         dc.setColor(ROUTE_COLOR, Graphics.COLOR_TRANSPARENT);
         var px = 0.0;
         var py = 0.0;
@@ -228,7 +235,7 @@ class LiveMap extends WatchUi.View {
             var y = screenY(e, n);
             if (i > 0 && !((x < 0 && px < 0) || (x > _w && px > _w) || (y < 0 && py < 0) || (y > _h && py > _h))) {
                 dc.drawLine(px, py, x, y);
-                dc.fillCircle(x, y, (_zoom == 2) ? 3 : 5);
+                dc.fillCircle(x, y, (_zoom >= 2) ? 3 : 5);
             }
             px = x;
             py = y;
@@ -244,6 +251,11 @@ class LiveMap extends WatchUi.View {
             var x = screenX(e, n);
             var y = screenY(e, n);
             if (x > 0 && x < _w && y > 0 && y < _h) {
+                if (_zoom == 3) { // nhìn rộng thì các camera nằm sát nhau, dấu to sẽ che hết đường
+                    dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
+                    dc.fillCircle(x, y, 3);
+                    continue;
+                }
                 dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
                 dc.fillCircle(x, y, 11);
                 dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
@@ -270,7 +282,7 @@ class LiveMap extends WatchUi.View {
     }
 }
 
-// Xuống: bản đồ Garmin. Lên, Back: màn mũi tên. Start: đổi mức phóng.
+// Xuống, Lên, Back: màn mũi tên. Start: đổi mức phóng.
 class LiveMapDelegate extends WatchUi.BehaviorDelegate {
     private var _view as LiveMap;
 
@@ -280,7 +292,7 @@ class LiveMapDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onNextPage() as Boolean {
-        Pages.showGarmin();
+        Pages.showNav();
         return true;
     }
 

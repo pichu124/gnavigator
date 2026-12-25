@@ -78,7 +78,7 @@ class DriveService : Service() {
             if (!active) return@load
             val vehicle = Roads.vehicle(this)
             engine = SafetyEngine(data, vehicle, WatchLink::offer)
-            nearby = NearbyMap(data, WatchLink.relay::mapWaiting, WatchLink.relay::linkMs)
+            nearby = NearbyMap(data, WatchLink.relay::mapWaiting, WatchLink.relay::linkMs, far = { WatchLink.drawsFar })
             Navigator.graph(this) { g -> if (active && g != null) line = GoogleLine(g, vehicle, WatchLink::offer) { countCorner(this, it) } }
             useSource(isDemo)
         }

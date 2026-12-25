@@ -27,14 +27,16 @@ class NearbyMap(
     private val data: RoadData,
     private val waiting: (layer: Int) -> Boolean = { false },
     private val linkMs: () -> Long = { 0 },
+    /** Đồng hồ có mức nhìn rộng 5 km (app đồng hồ từ 0.5.0) không. */
+    private val far: () -> Boolean = { false },
     private var id: Int = (System.nanoTime() / 1_000_000 % 1_000_000).toInt(),
 ) {
     /**
      * Đi [moveM] mét thì cắt lại; tâm mảnh ở [leadM] mét phía trước xe. [lowest]: cấp đường thấp nhất còn gửi,
-     * xem [RoadData.roadClass].
+     * xem [RoadData.roadClass]. [unitM]: toạ độ điểm tính bằng mấy mét, để mảnh rộng vẫn vừa số bit.
      */
     class Layer(val id: Int, val radiusM: Double, val moveM: Double, val leadM: Double, val toleranceM: Double,
-                val maxPoints: Int, val lowest: Int)
+                val maxPoints: Int, val lowest: Int, val unitM: Int = 1)
 
     /** Một mảnh cần cắt: lớp nào, tâm ở đâu. */
     class Cut(val layer: Layer, val lat: Double, val lon: Double)
@@ -47,7 +49,7 @@ class NearbyMap(
     /** Những mảnh cần cắt vì xe đã đi đủ xa; gọi mỗi khi có vị trí mới. [heading] null: chưa rõ hướng. */
     fun due(lat: Double, lon: Double, heading: Double?, kmh: Int): List<Cut> {
         fast = kmh >= (if (fast) SLOW_KMH else FAST_KMH)
-        return listOf(if (fast) NEAR_FAST else NEAR_SLOW, WIDE).filter { layer ->
+        return listOfNotNull(if (fast) NEAR_FAST else NEAR_SLOW, WIDE, if (far()) FAR else null).filter { layer ->
             val old = last[layer.id]
             val moved = if (old == null) 0.0 else Geo.offset(old.lat, old.lon, lat, lon).let { (x, y) -> Geo.hypot(x, y) }
             val now = old == null || moved >= TOO_FAR * layer.moveM ||
@@ -71,7 +73,7 @@ class NearbyMap(
         id++
         return chunks.mapIndexed { i, q ->
             mapOf("v" to Protocol.VERSION, "k" to "b", "l" to layer.id, "id" to id, "i" to i, "of" to chunks.size,
-                "y" to y, "x" to x, "q" to q)
+                "y" to y, "x" to x, "q" to q) + if (layer.unitM == 1) emptyMap() else mapOf("u" to layer.unitM)
         }
     }
 
@@ -93,7 +95,7 @@ class NearbyMap(
         chosen.sortByDescending { it.kind } // đường nhỏ vẽ trước, đường lớn đè lên
         val out = ArrayList<Int>(budget - left)
         for (line in chosen) for (i in 0 until line.size) {
-            out.add((line.xs[i].roundToInt() + OFFSET) or ((line.ys[i].roundToInt() + OFFSET) shl 13) or
+            out.add(((line.xs[i] / layer.unitM).roundToInt() + OFFSET) or (((line.ys[i] / layer.unitM).roundToInt() + OFFSET) shl 13) or
                 (line.kind shl 26) or (if (i == 0) 1 shl 29 else 0))
         }
         return out
@@ -253,10 +255,11 @@ class NearbyMap(
     }
 
     companion object {
-        // Đồng hồ nhìn được xa nhất 0,5 km phía trước ở lớp gần, 1,5 km ở lớp rộng.
+        // Đồng hồ nhìn được xa nhất 0,5 km phía trước ở lớp gần, 1,5 km ở lớp rộng, 6,8 km ở lớp xa.
         val NEAR_SLOW = Layer(0, radiusM = 900.0, moveM = 300.0, leadM = 250.0, toleranceM = 3.0, maxPoints = 600, lowest = 13)
         val NEAR_FAST = Layer(0, radiusM = 1_700.0, moveM = 700.0, leadM = 800.0, toleranceM = 6.0, maxPoints = 480, lowest = 11)
         val WIDE = Layer(1, radiusM = 2_900.0, moveM = 1_200.0, leadM = 700.0, toleranceM = 12.0, maxPoints = 480, lowest = 9)
+        val FAR = Layer(2, radiusM = 8_000.0, moveM = 2_500.0, leadM = 1_800.0, toleranceM = 30.0, maxPoints = 360, lowest = 6, unitM = 2)
         private const val FAST_KMH = 60
         private const val SLOW_KMH = 45
         private val WEIGHT = doubleArrayOf(0.2, 0.3, 0.5, 0.7, 1.0, 3.0)
