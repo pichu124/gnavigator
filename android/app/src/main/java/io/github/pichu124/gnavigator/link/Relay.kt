@@ -1,6 +1,7 @@
 package io.github.pichu124.gnavigator.link
 
 import io.github.pichu124.gnavigator.Protocol
+import java.util.Locale
 
 /**
  * Chọn thông điệp nào thực sự gửi sang đồng hồ, theo từng loại (khoá `k`).
@@ -24,7 +25,9 @@ class Relay(
     private val pending = HashMap<String, Item>()
     private var inFlight: String? = null
     private var merged = false // thông điệp g đang gửi có kèm cả s
-    private var linkMs = 500L // một thông điệp mất chừng bao lâu để sang tới nơi
+    private class Times(var n: Int = 0, var sum: Long = 0, var max: Long = 0)
+    private val times = LinkedHashMap<String, Times>()
+    @Volatile private var linkMs = 500L // một thông điệp mất chừng bao lâu để sang tới nơi
     private var positionAt = 0L // vị trí trong "s" hiện tại có từ lúc nào; nhắc lại thì vẫn là vị trí cũ
     private var passedOver = 0
     private var lastSendAt = Long.MIN_VALUE / 2
@@ -91,7 +94,12 @@ class Relay(
         val kind = inFlight ?: return
         inFlight = null
         if (ok) {
-            linkMs = (linkMs * 3 + (now() - lastSendAt)) / 4
+            val ms = now() - lastSendAt
+            linkMs = (linkMs * 3 + ms) / 4
+            val t = times.getOrPut(label(kind)) { Times() }
+            t.n++
+            t.sum += ms
+            t.max = maxOf(t.max, ms)
             retries.clear() // đường truyền còn sống: những cái đã bỏ cuộc được thử lại
         }
         if (!ok) {
@@ -149,6 +157,25 @@ class Relay(
     /** Mảnh bản đồ của lớp này còn khối nào chưa sang không. */
     @Synchronized
     fun mapWaiting(layer: Int) = mapKind(layer).let { k -> inFlight?.startsWith(k) == true || pending.keys.any { it.startsWith(k) } }
+
+    /** Thời gian gửi một thông điệp, trung bình vài lần gần đây. */
+    fun linkMs() = linkMs
+
+    @Synchronized
+    fun resetTimes() = times.clear()
+
+    /** Mỗi loại đã gửi được bao nhiêu lần, trung bình và lâu nhất mấy giây; để biết đường truyền thật nhanh chậm ra sao. */
+    @Synchronized
+    fun times(): String = times.entries.joinToString("; ") { (name, t) ->
+        "$name ${t.n} lần, trung bình %.1f giây, lâu nhất %.1f".format(Locale.US, t.sum / 1000.0 / t.n, t.max / 1000.0)
+    }
+
+    private fun label(kind: String) = when {
+        kind.startsWith("b") -> "bản đồ"
+        kind == "g" -> if (merged) "chỉ đường kèm vị trí" else "chỉ đường"
+        kind == "s" -> "vị trí"
+        else -> "loại khác"
+    }
 
     private fun forget(kind: String) {
         current.remove(kind)

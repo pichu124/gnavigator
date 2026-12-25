@@ -89,16 +89,16 @@ class NearbyMapTest {
         assertEquals(listOf(NearbyMap.NEAR_SLOW, NearbyMap.WIDE), at(0.0))
         assertEquals(emptyList<Any>(), at(150.0))
         waiting = true
-        assertEquals("mảnh trước chưa sang hết", emptyList<Any>(), at(250.0))
+        assertEquals("mảnh trước chưa sang hết", emptyList<Any>(), at(320.0))
         waiting = false
-        assertEquals(listOf(NearbyMap.NEAR_SLOW), at(260.0))
+        assertEquals(listOf(NearbyMap.NEAR_SLOW), at(330.0))
         waiting = true
-        assertEquals("mảnh trước đã quá cũ", listOf(NearbyMap.NEAR_SLOW), at(870.0))
+        assertEquals("mảnh trước đã quá cũ", listOf(NearbyMap.NEAR_SLOW), at(1_240.0))
         waiting = false
-        assertEquals(listOf(NearbyMap.WIDE), at(872.0))
-        assertEquals("chạy nhanh thì đổi ngay sang mảnh rộng hơn", listOf(NearbyMap.NEAR_FAST), at(875.0, 70))
-        assertEquals("chậm lại một chút thì chưa đổi", emptyList<Any>(), at(876.0, 50))
-        assertEquals(listOf(NearbyMap.NEAR_SLOW), at(877.0, 40))
+        assertEquals(listOf(NearbyMap.WIDE), at(1_242.0))
+        assertEquals("chạy nhanh thì đổi ngay sang mảnh rộng hơn", listOf(NearbyMap.NEAR_FAST), at(1_245.0, 70))
+        assertEquals("chậm lại một chút thì chưa đổi", emptyList<Any>(), at(1_246.0, 50))
+        assertEquals(listOf(NearbyMap.NEAR_SLOW), at(1_247.0, 40))
     }
 
     @Test fun pieceIsCentredAheadOfTheVehicle() {
@@ -129,5 +129,15 @@ class NearbyMapTest {
                 assertTrue(d.first().start)
             }
         }
+    }
+
+    @Test fun slowLinkGetsASmallerPiece() {
+        val ways = (0 until 400).map { TestWay("N$it", 0, 50, 2, it * 2.0 - 400 to -300.0, it * 2.0 - 400 to 300.0) }
+        var ms = 500L
+        val map = NearbyMap(TestRoads.data(ways), linkMs = { ms })
+        fun points() = map.messages(NearbyMap.Cut(near, TestRoads.lat(0.0), TestRoads.lon(0.0))).sumOf { (it["q"] as List<*>).size }
+        assertEquals(600, points())
+        ms = 2_500
+        assertEquals(240, points())
     }
 }

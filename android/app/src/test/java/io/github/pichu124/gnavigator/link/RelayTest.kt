@@ -354,4 +354,13 @@ class RelayTest {
         relay.reset(); finish()
         assertEquals("có tuyến thật rồi thì thôi", listOf(r(2, 0)), out.filter { it["k"] == "r" })
     }
+
+    @Test fun reportsHowLongEachKindTakes() {
+        relay.offer(s(50)); clock = 1_000; relay.onComplete(true)
+        relay.offer(b(0, 1, 0)); clock = 3_500; relay.onComplete(true)
+        relay.offer(b(0, 1, 1)); clock = 4_000; relay.onComplete(false)
+        assertEquals("vị trí 1 lần, trung bình 1.0 giây, lâu nhất 1.0; bản đồ 1 lần, trung bình 2.5 giây, lâu nhất 2.5", relay.times())
+        relay.resetTimes()
+        assertEquals("", relay.times())
+    }
 }

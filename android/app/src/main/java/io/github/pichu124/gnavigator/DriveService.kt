@@ -78,7 +78,7 @@ class DriveService : Service() {
             if (!active) return@load
             val vehicle = Roads.vehicle(this)
             engine = SafetyEngine(data, vehicle, WatchLink::offer)
-            nearby = NearbyMap(data, WatchLink.relay::mapWaiting)
+            nearby = NearbyMap(data, WatchLink.relay::mapWaiting, WatchLink.relay::linkMs)
             Navigator.graph(this) { g -> if (active && g != null) line = GoogleLine(g, vehicle, WatchLink::offer) { countCorner(this, it) } }
             useSource(isDemo)
         }
@@ -112,6 +112,7 @@ class DriveService : Service() {
         if (feed.start()) {
             state = "đang chạy"
             tripFrom = "${if (auto) "tự bật" else "bật bằng tay"} từ ${clock()}"
+            WatchLink.relay.resetTimes()
             handler.post(keeper)
         } else {
             state = "thiếu quyền vị trí"
@@ -122,7 +123,8 @@ class DriveService : Service() {
     /** Giữ lại vài con số của chuyến (không có toạ độ) để sau chuyến còn xem được app có nhận đủ vị trí không. */
     private fun keepTrip() {
         val from = tripFrom ?: return
-        prefs(this).edit().putString(TRIP, "$from: ${feed.mixer.summary(SystemClock.elapsedRealtime())}").apply()
+        prefs(this).edit().putString(TRIP, "$from: ${feed.mixer.summary(SystemClock.elapsedRealtime())}")
+            .putString(SENDS, WatchLink.relay.times()).apply()
     }
 
     private val keeper = object : Runnable {
@@ -234,6 +236,7 @@ class DriveService : Service() {
         private const val REMINDER = "remind"
         private const val REMINDER_ID = 2
         private const val TRIP = "trip"
+        private const val SENDS = "sends"
         private const val AUTO = "auto"
         private const val KEEP_EVERY_MS = 15_000L
         private const val LEAVE_MS = 120_000L
@@ -283,6 +286,8 @@ class DriveService : Service() {
 
         /** Chuyến gần nhất nhận được bao nhiêu vị trí. */
         fun lastTrip(c: Context): String = prefs(c).getString(TRIP, null) ?: "chưa có"
+        /** Chuyến gần nhất gửi sang đồng hồ mất bao lâu, theo loại thông điệp. */
+        fun lastSends(c: Context): String = prefs(c).getString(SENDS, null)?.ifEmpty { null } ?: "chưa có"
         /** Lần gần nhất tự bật từ phía sau mà không được, và vì sao. */
         fun lastRefusal(c: Context): String = prefs(c).getString(AUTO, null) ?: "chưa bị lần nào"
 

@@ -1,3 +1,2 @@
-Bản đồ trên đồng hồ chạy theo xe: điện thoại gửi vị trí mỗi giây và các con đường quanh xe sang đồng hồ (cần app đồng hồ 0.4.0)
-Với app đồng hồ 0.4.0, mở app giữa chuyến là nhận lại chỉ đường và tốc độ sau vài giây, bản đồ tới sau đó một chút
-Lệnh hết dẫn đường lỡ mất trên đường truyền thì được gửi lại, đồng hồ không còn giữ mũi tên cũ
+Khi kết nối với đồng hồ chậm, bản đồ gửi gọn hơn nên hiện sớm hơn và vị trí xe cập nhật nhanh hơn
+Chi tiết kỹ thuật ghi thêm thời gian gửi từng loại sang đồng hồ trong chuyến gần nhất

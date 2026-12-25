@@ -378,6 +378,7 @@ class MainActivity : Activity() {
                 appendLine("  GPS: ${DriveService.fixes} lần, sai số ${DriveService.lastAccuracyM} m")
             }
             appendLine("Chuyến gần nhất: ${DriveService.lastTrip(this@MainActivity)}")
+            appendLine("Gửi sang đồng hồ trong chuyến đó: ${DriveService.lastSends(this@MainActivity)}")
             appendLine("Không tự bật được: ${DriveService.lastRefusal(this@MainActivity)}")
             appendLine("Vị trí: " + when {
                 !DriveService.hasLocation(this@MainActivity) -> "chưa cho phép"

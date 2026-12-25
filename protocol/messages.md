@@ -81,11 +81,11 @@ Các con đường quanh xe, để đồng hồ (từ 0.4.0) tự vẽ bản đ�
 
 | Lớp | Nửa cạnh | Cắt lại sau | Đường nhỏ nhất | Tối đa |
 |---|---|---|---|---|
-| `0` gần, dưới 60 km/h | 900 m | 200 m | ngõ | 600 điểm |
-| `0` gần, từ 60 km/h (về lại khi dưới 45) | 1700 m | 500 m | đường khu dân cư | 480 điểm |
-| `1` rộng | 2900 m | 800 m | đường huyện, đường phố chính | 480 điểm |
+| `0` gần, dưới 60 km/h | 900 m | 300 m | ngõ | 600 điểm |
+| `0` gần, từ 60 km/h (về lại khi dưới 45) | 1700 m | 700 m | đường khu dân cư | 480 điểm |
+| `1` rộng | 2900 m | 1200 m | đường huyện, đường phố chính | 480 điểm |
 
-Chỗ dày đường thì bỏ bớt đường nhỏ ở xa trước. Chỉ gửi khi biết app đồng hồ đủ mới: đã nghe lời chào `hi`, hoặc Connect IQ báo
+Chỗ dày đường thì bỏ bớt đường nhỏ ở xa trước. Khi một thông điệp mất hơn 1 giây để gửi thì mỗi mảnh chỉ còn tối đa 240 điểm. Chỉ gửi khi biết app đồng hồ đủ mới: đã nghe lời chào `hi`, hoặc Connect IQ báo
 từ bản 4 trở lên.
 
 | Khoá | Kiểu | Ý nghĩa |

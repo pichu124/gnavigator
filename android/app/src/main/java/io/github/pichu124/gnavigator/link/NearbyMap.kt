@@ -20,11 +20,13 @@ import kotlin.math.sin
  * Không phụ thuộc Android để kiểm thử được bằng JUnit.
  *
  * [waiting] cho biết mảnh trước của một lớp đã sang hết chưa: đường truyền chậm mà cứ cắt mảnh mới thì
- * không mảnh nào tới đủ.
+ * không mảnh nào tới đủ. [linkMs] là thời gian gửi một thông điệp gần đây: chậm thì mảnh gọn lại (bớt đường nhỏ ở
+ * xa), để mảnh tới nhanh và vị trí xe còn nhiều lượt gửi.
  */
 class NearbyMap(
     private val data: RoadData,
     private val waiting: (layer: Int) -> Boolean = { false },
+    private val linkMs: () -> Long = { 0 },
     private var id: Int = (System.nanoTime() / 1_000_000 % 1_000_000).toInt(),
 ) {
     /**
@@ -81,14 +83,15 @@ class NearbyMap(
     private fun pack(layer: Layer, lat: Double, lon: Double): List<Int> {
         val lines = join(clipped(layer, lat, lon)).map { simplify(it, layer.toleranceM) }
         val chosen = ArrayList<Line>()
-        var left = layer.maxPoints
+        val budget = if (linkMs() > SLOW_LINK_MS) minOf(SLOW_LINK_POINTS, layer.maxPoints) else layer.maxPoints
+        var left = budget
         for (line in lines.sortedBy { distance(it) * WEIGHT[it.kind] }) {
             if (line.size > left) continue
             left -= line.size
             chosen.add(line)
         }
         chosen.sortByDescending { it.kind } // đường nhỏ vẽ trước, đường lớn đè lên
-        val out = ArrayList<Int>(layer.maxPoints - left)
+        val out = ArrayList<Int>(budget - left)
         for (line in chosen) for (i in 0 until line.size) {
             out.add((line.xs[i].roundToInt() + OFFSET) or ((line.ys[i].roundToInt() + OFFSET) shl 13) or
                 (line.kind shl 26) or (if (i == 0) 1 shl 29 else 0))
@@ -251,13 +254,15 @@ class NearbyMap(
 
     companion object {
         // Đồng hồ nhìn được xa nhất 0,5 km phía trước ở lớp gần, 1,5 km ở lớp rộng.
-        val NEAR_SLOW = Layer(0, radiusM = 900.0, moveM = 200.0, leadM = 250.0, toleranceM = 3.0, maxPoints = 600, lowest = 13)
-        val NEAR_FAST = Layer(0, radiusM = 1_700.0, moveM = 500.0, leadM = 800.0, toleranceM = 6.0, maxPoints = 480, lowest = 11)
-        val WIDE = Layer(1, radiusM = 2_900.0, moveM = 800.0, leadM = 700.0, toleranceM = 12.0, maxPoints = 480, lowest = 9)
+        val NEAR_SLOW = Layer(0, radiusM = 900.0, moveM = 300.0, leadM = 250.0, toleranceM = 3.0, maxPoints = 600, lowest = 13)
+        val NEAR_FAST = Layer(0, radiusM = 1_700.0, moveM = 700.0, leadM = 800.0, toleranceM = 6.0, maxPoints = 480, lowest = 11)
+        val WIDE = Layer(1, radiusM = 2_900.0, moveM = 1_200.0, leadM = 700.0, toleranceM = 12.0, maxPoints = 480, lowest = 9)
         private const val FAST_KMH = 60
         private const val SLOW_KMH = 45
         private val WEIGHT = doubleArrayOf(0.2, 0.3, 0.5, 0.7, 1.0, 3.0)
         private const val CHUNK = 120
+        private const val SLOW_LINK_MS = 1_000L
+        private const val SLOW_LINK_POINTS = 2 * CHUNK
         private const val TOO_FAR = 3
         private const val JOIN_TURN = 50.0
         private const val OFFSET = 4096
