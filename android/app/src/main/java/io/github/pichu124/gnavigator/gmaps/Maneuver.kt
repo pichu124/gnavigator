@@ -13,6 +13,7 @@ enum class Maneuver { STRAIGHT, LEFT, RIGHT, U_TURN, ROUNDABOUT, MERGE, CONTINUE
         val KNOWN_ICONS: Map<String, Maneuver> = mapOf(
             "cca684a23cd57755" to STRAIGHT,      // mũi tên thẳng, đuôi gạch: bắt đầu đi theo đường
             "b4c26271a8972dbf" to RIGHT,
+            "8269a2e8bd60c8c0" to RIGHT,         // hai nhánh, đi nhánh bên phải (gặp ngày 25/12/2026)
             "d8706296ba78780d" to LEFT,
             "aac42869a3d170a7" to U_TURN,        // quay đầu bên trái
             "a2aca830c40aeced" to ROUNDABOUT,    // vòng xuyến, ra bên phải

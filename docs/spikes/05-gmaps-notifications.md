@@ -135,3 +135,16 @@ kiểu mũi tên và mã ảnh lạ; không in nội dung hay toạ độ.
 
 **Ngôn ngữ:** Bình dùng tiếng Anh hay tiếng Việt đều được. Giữ tiếng Anh (ngôn ngữ máy hiện tại); bộ đọc vẫn nên
 nhận cả hai dạng chữ, vì Maps có thể đổi theo ngôn ngữ máy.
+
+### Rút ra từ chuyến ngày 25/12/2026 (app 0.5.4)
+
+Bản đồ trên điện thoại gần như đứng yên, cảnh báo và góc rẽ không chạy ở phần lớn chuyến. Từ 0.5.5:
+
+- **Xin thẳng `GPS_PROVIDER`.** `requestLocationUpdates("fused", 1000, …)` kiểu cũ được Android đổi thành mức cân bằng pin
+  (`QUALITY_BALANCED_POWER_ACCURACY`), máy được phép không bật GPS. Nguồn "fused" chỉ còn để lấp chỗ GPS im hoặc kém.
+- **Tự bật dịch vụ vị trí từ phía sau cần hai thứ:** quyền vị trí "Luôn cho phép" và miễn tiết kiệm pin. Dịch vụ đọc
+  thông báo không nằm trong [danh sách được miễn](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start).
+  Thiếu một trong hai thì app chỉ bật được khi đang hiện trên màn hình, nên có thông báo nhắc để chạm vào.
+- **Thông báo dẫn đường mất chưa chắc là hết chuyến.** Đổi tuyến thì Maps gỡ thông báo (id 1) rồi đăng lại sau 7 tới 65 giây
+  (lần ghi 2). App đợi 2 phút. Thông báo "Usual traffic on your route" (id 1532) mất thì bỏ qua.
+- Trang "Chi tiết kỹ thuật" có dòng "Chuyến gần nhất" (số lần nhận vị trí, quãng im dài nhất, độ trễ) và "Không tự bật được".

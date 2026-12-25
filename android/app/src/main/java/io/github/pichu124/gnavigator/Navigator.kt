@@ -95,9 +95,12 @@ object Navigator {
         ended(context)
     }
 
+    /** Google Maps dẫn xong trước khi tuyến riêng xong: dịch vụ tự bật theo Google Maps giờ dừng cùng tuyến này. */
+    fun ownService() { ownsService = true }
+
     private fun ended(context: Context) {
         session = null
-        if (ownsService) DriveService.stop(context)
+        if (ownsService) DriveService.release(context)
         ownsService = false
     }
 

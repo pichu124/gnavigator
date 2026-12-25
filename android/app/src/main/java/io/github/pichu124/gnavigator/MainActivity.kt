@@ -1,6 +1,7 @@
 package io.github.pichu124.gnavigator
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
@@ -12,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import android.view.WindowInsets
@@ -69,6 +71,7 @@ class MainActivity : Activity() {
     private lateinit var updateButton: LinearLayout
     private lateinit var details: TextView
     private var installAfterGrant = false
+    private var askedAt = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val refresher = object : Runnable {
         override fun run() {
@@ -94,6 +97,7 @@ class MainActivity : Activity() {
                 if (listenerAllowed()) Triple(true, "Tự chuyển sang đồng hồ khi Google Maps dẫn đường", "")
                 else Triple(false, "Cho app đọc thông báo dẫn đường của Google Maps", "Cho phép")
             }) { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+            Item("Tự bật cùng Google Maps", ::autoState, ::allowAuto),
         )
         items.forEach { add(it.view) }
 
@@ -206,9 +210,28 @@ class MainActivity : Activity() {
 
     private fun locationState(): Triple<Boolean, String, String> = when {
         !DriveService.hasLocation(this) -> Triple(false, "Cần để dẫn đường và cảnh báo. Chọn vị trí chính xác.", "Cho phép")
-        !DriveService.hasBackgroundLocation(this) -> Triple(true, "Đã cho phép khi dùng app. Chọn “${alwaysLabel()}” nếu muốn tự cảnh báo khi Google Maps dẫn đường.", "Đổi")
-        else -> Triple(true, "Tự cảnh báo khi Google Maps dẫn đường", "")
+        else -> Triple(true, "Đã cho phép", "")
     }
+
+    /** Android chỉ để app bật cảnh báo từ phía sau khi có đủ hai thứ: vị trí "Luôn cho phép" và miễn tiết kiệm pin. */
+    private fun autoState(): Triple<Boolean, String, String> = when {
+        !DriveService.hasLocation(this) -> Triple(false, "Cho phép vị trí trước", "")
+        !DriveService.hasBackgroundLocation(this) -> Triple(false, "Chọn vị trí “${alwaysLabel()}” để cảnh báo tự bật. Nếu không, hãy mở gnavigator một lần sau khi bấm đi ở Google Maps.", "Đổi")
+        !DriveService.mayStartBehind(this) -> Triple(false, "Còn một bước: cho app chạy ở phía sau, nếu không Android sẽ chặn việc tự bật", "Cho phép")
+        // Smart mode của ColorOS cho app ngủ dù đã đủ quyền Android; app không đọc được mục này nên chỉ nhắc.
+        COLOR_OS -> Triple(true, "Đã đủ quyền của Android. Máy OnePlus, OPPO cần thêm: mở Battery usage, chọn “Allow background activity”.", "Mở")
+        else -> Triple(true, "Cảnh báo tự bật khi Google Maps dẫn đường", "")
+    }
+
+    @SuppressLint("BatteryLife") // app tự cài, không qua Play; chỉ chạy trong lúc đi đường
+    private fun allowAuto() {
+        if (!DriveService.hasBackgroundLocation(this)) return askLocation()
+        if (DriveService.mayStartBehind(this)) return openAppInfo()
+        runCatching { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", packageName, null))) }
+            .onFailure { openAppInfo() }
+    }
+
+    private fun openAppInfo() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
     /** Đúng chữ Android đang hiện, theo ngôn ngữ của máy ("Allow all the time"). */
     private fun alwaysLabel(): CharSequence =
@@ -223,7 +246,10 @@ class MainActivity : Activity() {
             val wanted = arrayListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
             if (Build.VERSION.SDK_INT >= 33) wanted.add(Manifest.permission.POST_NOTIFICATIONS)
             requestPermissions(wanted.toTypedArray(), ASK_LOCATION)
-        } else requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), ASK_ALWAYS)
+        } else {
+            askedAt = SystemClock.elapsedRealtime()
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), ASK_ALWAYS)
+        }
     }
 
     /** Đã từ chối hai lần thì Android không hỏi nữa: mở thẳng trang quyền của app. */
@@ -233,7 +259,8 @@ class MainActivity : Activity() {
             permissions[it] != Manifest.permission.POST_NOTIFICATIONS && permissions[it] != Manifest.permission.ACCESS_COARSE_LOCATION &&
                 results[it] != PackageManager.PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(permissions[it])
         }
-        if (refused && code == ASK_LOCATION) startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        // Với "Luôn cho phép": trả lời ngay lập tức nghĩa là Android không hỏi nữa, chứ không phải vừa xem rồi bỏ qua.
+        if (refused && (code == ASK_LOCATION || SystemClock.elapsedRealtime() - askedAt < NOT_ASKED_MS)) openAppInfo()
         refresh()
     }
 
@@ -350,6 +377,13 @@ class MainActivity : Activity() {
                 })
                 appendLine("  GPS: ${DriveService.fixes} lần, sai số ${DriveService.lastAccuracyM} m")
             }
+            appendLine("Chuyến gần nhất: ${DriveService.lastTrip(this@MainActivity)}")
+            appendLine("Không tự bật được: ${DriveService.lastRefusal(this@MainActivity)}")
+            appendLine("Vị trí: " + when {
+                !DriveService.hasLocation(this@MainActivity) -> "chưa cho phép"
+                !DriveService.hasBackgroundLocation(this@MainActivity) -> "chỉ khi dùng app"
+                else -> "luôn cho phép"
+            } + ", miễn tiết kiệm pin: " + if (DriveService.mayStartBehind(this@MainActivity)) "có" else "không")
             appendLine()
             appendLine("Garmin Connect: " + if (garminConnectInstalled()) "có" else "không thấy")
             appendLine("Connect IQ: ${WatchLink.sdkState}")
@@ -387,5 +421,7 @@ class MainActivity : Activity() {
         const val INSTALL = "install"
         private const val ASK_LOCATION = 1
         private const val ASK_ALWAYS = 2
+        private const val NOT_ASKED_MS = 400L
+        private val COLOR_OS = Build.MANUFACTURER.lowercase() in listOf("oneplus", "oppo", "realme")
     }
 }

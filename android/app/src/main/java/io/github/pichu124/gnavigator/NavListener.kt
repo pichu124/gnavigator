@@ -28,11 +28,16 @@ import java.security.MessageDigest
  */
 class NavListener : NotificationListenerService() {
     private val turnAlerts = TurnAlerts()
+    /** Thông báo đang dẫn đường. Maps còn có thông báo khác cùng loại (báo kẹt xe), gạt đi không phải là hết chuyến. */
+    private var guiding: String? = null
     private val shapes = HashMap<String, Pair<Maneuver, Boolean>>()
 
     override fun onListenerConnected() {
         connected = true
         WatchLink.start(this)
+        // Android vừa chạy lại dịch vụ này giữa chuyến: đọc luôn thông báo đang có, không đợi Maps đăng lần sau.
+        runCatching { activeNotifications }.getOrNull()?.forEach(::onNotificationPosted)
+        if (guiding == null && WatchLink.hud.guiding) ended()
     }
 
     override fun onListenerDisconnected() {
@@ -59,20 +64,26 @@ class NavListener : NotificationListenerService() {
         val update = NavNotification.parse(fields) ?: return
         val maneuver = recognize(n.getLargeIcon(), update)
         parsed++
+        guiding = sbn.key
+        DriveService.onGuidance(this)
         // Đang dẫn đường bằng tuyến tự tính: bỏ qua chỉ dẫn của Google Maps để hai bên không lẫn nhau.
         if (Navigator.active) return
         WatchLink.start(this)
         val g = GuidanceMessage.build(update, maneuver)
         turnAlerts.onGuidance(g)?.let(WatchLink::offer)
         WatchLink.offer(g)
-        DriveService.onGuidance(this)
         DriveService.line?.onGuidance(GuidanceMessage.code(maneuver), update.stepDistanceM,
             CornerFinder.keys(update.road, update.toward), SystemClock.elapsedRealtime())
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (sbn.packageName != NavNotification.MAPS_PACKAGE) return
-        if (sbn.notification.category != Notification.CATEGORY_NAVIGATION) return
+        if (sbn.key != guiding) return
+        ended()
+    }
+
+    private fun ended() {
+        guiding = null
         if (!Navigator.active) WatchLink.offer(mapOf("v" to Protocol.VERSION, "k" to "c", "x" to "end"))
         turnAlerts.reset()
         DriveService.line?.forget()

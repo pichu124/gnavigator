@@ -6,8 +6,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
-import android.location.Location
-import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
@@ -90,7 +88,7 @@ class HomeActivity : Activity() {
             handler.postDelayed(this, 500)
         }
     }
-    private val listener = LocationListener { if (!DriveService.running) onFix(it.toFix()) }
+    private val feed by lazy { PositionFeed(this) { if (!DriveService.running) onFix(it) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -285,7 +283,7 @@ class HomeActivity : Activity() {
             else -> Sheet.IDLE
         }
         val update = if (kind == Sheet.IDLE) updateLine() else null
-        val key = "$kind|${hud.big}|${Roads.vehicle(this)}|${chosen?.name}|$slot|$update|${if (kind == Sheet.IDLE) message else null}|${DriveService.hasLocation(this)}|${Roads.places(this).write().hashCode()}"
+        val key = "$kind|${hud.big}|${Roads.vehicle(this)}|${chosen?.name}|$slot|$update|${DriveService.running}|${if (kind == Sheet.IDLE) message else null}|${DriveService.hasLocation(this)}|${Roads.places(this).write().hashCode()}"
         if (key != shownSheet) {
             shownSheet = key
             fillSheet(kind, update)
@@ -356,7 +354,7 @@ class HomeActivity : Activity() {
         (strip.layoutParams as LinearLayout.LayoutParams).apply { leftMargin = -px(16); rightMargin = -px(16) } // cuộn sát mép màn hình
         gap(vehicleChoice(k))
         gap(k.button("Bật cảnh báo tốc độ và camera", R.drawable.ic_speed, Kit.SIGN, Color.WHITE) {
-            if (DriveService.hasLocation(this)) DriveService.start(this) else askLocation()
+            if (DriveService.hasLocation(this)) DriveService.startByHand(this) else askLocation()
             refresh()
         })
         watchText = k.text("", 15f, k.muted)
@@ -415,9 +413,13 @@ class HomeActivity : Activity() {
         })
         val stop: (() -> Unit)? = when {
             kind == Sheet.NAV -> { -> Navigator.stop(this); forget() }
-            DriveService.running -> { -> DriveService.stop(this); refresh() }
+            DriveService.running -> { -> DriveService.stopByHand(this); refresh() }
             else -> null // chỉ dẫn của Google Maps: kết thúc ở Google Maps
         }
+        if (stop == null) row.addView(k.button("Bật cảnh báo", null, Kit.SIGN, Color.WHITE) {
+            if (DriveService.hasLocation(this)) DriveService.startByHand(this) else askLocation()
+            refresh()
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = px(8) })
         if (stop != null) row.addView(k.button(if (kind == Sheet.NAV) "Kết thúc" else "Dừng", null, Kit.RED, Color.WHITE, stop),
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = px(8) })
         gap(row)
@@ -442,6 +444,7 @@ class HomeActivity : Activity() {
             Sheet.DRIVING -> {
                 title = if (h.guiding) (if (h.etaMin >= 0) "Đến ${Format.clock(h.etaMin)}" else "Đang đi") else "Đang cảnh báo"
                 sub = when {
+                    !DriveService.running -> "Cảnh báo tốc độ và camera đang tắt"
                     h.guiding && h.remainM >= 0 -> "Theo Google Maps, còn ${Format.distanceText(h.remainM)}"
                     h.guiding -> "Theo Google Maps"
                     h.hereRoad.isNotEmpty() -> h.hereRoad
@@ -651,10 +654,6 @@ class HomeActivity : Activity() {
         planIfReady()
     }
 
-    private fun Location.toFix() = Fix(latitude, longitude, elapsedRealtimeNanos / 1_000_000,
-        if (hasSpeed()) speed.toDouble() else null, if (hasBearing()) bearing.toDouble() else null,
-        if (hasAccuracy()) accuracy.toDouble() else 100.0)
-
     @SuppressLint("MissingPermission") // đã kiểm tra hasLocation
     private fun lastKnown(): Fix? {
         if (!DriveService.hasLocation(this)) return null
@@ -663,13 +662,8 @@ class HomeActivity : Activity() {
             .maxByOrNull { it.elapsedRealtimeNanos }?.toFix()
     }
 
-    @SuppressLint("MissingPermission")
     private fun listen() {
-        if (!DriveService.hasLocation(this)) return
-        val lm = getSystemService(LocationManager::class.java)
-        val provider = if (Build.VERSION.SDK_INT >= 31 && LocationManager.FUSED_PROVIDER in lm.allProviders) LocationManager.FUSED_PROVIDER
-        else LocationManager.GPS_PROVIDER
-        runCatching { lm.requestLocationUpdates(provider, 1_000L, 0f, listener, mainLooper) }
+        if (DriveService.hasLocation(this)) feed.start()
     }
 
     override fun onResume() {
@@ -677,13 +671,14 @@ class HomeActivity : Activity() {
         Updater.screen = this
         DriveService.watcher = ::onFix
         listen()
+        DriveService.onScreen(this)
         handler.post(refresher)
     }
 
     override fun onPause() {
         if (Updater.screen === this) Updater.screen = null
         DriveService.watcher = null
-        getSystemService(LocationManager::class.java).removeUpdates(listener)
+        feed.stop()
         handler.removeCallbacks(refresher)
         super.onPause()
     }

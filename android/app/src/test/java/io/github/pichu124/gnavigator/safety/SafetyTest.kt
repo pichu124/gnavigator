@@ -129,6 +129,26 @@ class SafetyTest {
         assertTrue(out.isEmpty())
     }
 
+    @Test fun fixWithoutSpeedKeepsLastSpeedForAWhile() {
+        val e = SafetyEngine(data(listOf(north)), Vehicle.CAR, out::add)
+        val y = e.driveNorth(5.0, 0.0, 40, 5)
+        fun wifi(t: Long) = e.onFix(Fix(lat(y), lon(5.0), t, null, null, 30.0))
+        wifi(12_000)
+        assertEquals("vừa mất GPS", 40, e.speedKmh)
+        wifi(15_000)
+        assertEquals("lâu quá thì không đoán nữa", 0, e.speedKmh)
+    }
+
+    @Test fun fixWithoutSpeedDoesNotMoveToAnotherRoad() {
+        val service = TestWay("Đường gom", 0, 30, 2, 30.0 to 0.0, 30.0 to 3000.0)
+        val e = SafetyEngine(data(listOf(north, service)), Vehicle.CAR, out::add)
+        val y = e.driveNorth(0.0, 0.0, 45, 10)
+        for (i in 0 until 5) e.onFix(Fix(lat(y + 12.0 * i), lon(30.0), 10_000L + i * 1000, null, null, 30.0))
+        assertEquals(Limit(50, 2), e.limit)
+        assertFalse(e.over)
+        assertEquals(emptyList<Any?>(), alerts())
+    }
+
     @Test fun nearbyCamerasAreSentOncePerStretch() {
         val e = SafetyEngine(data(listOf(north), listOf(Triple(0.0, 600.0, 0), Triple(0.0, 9000.0, 0))), Vehicle.CAR, out::add)
         e.driveNorth(0.0, 0.0, 36, 20)

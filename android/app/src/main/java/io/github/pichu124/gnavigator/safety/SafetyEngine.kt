@@ -28,6 +28,8 @@ class SafetyEngine(
     var maybeCameraM = -1; private set
 
     private var heading: Double? = null
+    private var speed = 0.0
+    private var speedAt = NEVER
     private var candidate = Limit.UNKNOWN
     private var candidateCount = 0
     private var lastKnownAt = 0L
@@ -40,11 +42,16 @@ class SafetyEngine(
 
     fun onFix(fix: Fix) {
         if (fix.accuracyM > MAX_ACCURACY_M) return
-        val speed = fix.speedMps ?: 0.0
+        // Vị trí theo Wi-Fi (lúc GPS mất trong hầm) không kèm tốc độ: giữ tốc độ vừa biết một lúc, đừng hiện 0 km/h.
+        if (fix.speedMps != null || fix.timeMs - speedAt > SPEED_HOLD_MS) {
+            speed = fix.speedMps ?: 0.0
+            speedAt = fix.timeMs
+        }
         speedKmh = (speed * 3.6).roundToInt()
         // Đứng yên thì hướng GPS quay lung tung; giữ hướng cũ.
         if (speed >= MIN_HEADING_MPS && fix.bearing != null) heading = fix.bearing
-        if (heading != null && speed >= MIN_HEADING_MPS) updateLimit(matcher.match(fix, heading), fix.timeMs)
+        // Vị trí không kèm tốc độ lệch cả chục mét: đủ để đo tới camera, không đủ để đổi sang đường khác.
+        if (heading != null && fix.speedMps != null && speed >= MIN_HEADING_MPS) updateLimit(matcher.match(fix, heading), fix.timeMs)
         updateOver(fix.timeMs)
         updateCamera(fix)
         sendState(fix.timeMs)
@@ -169,6 +176,7 @@ class SafetyEngine(
     private companion object {
         const val NEVER = Long.MIN_VALUE / 2
         const val MAX_ACCURACY_M = 35.0
+        const val SPEED_HOLD_MS = 10_000L
         const val MIN_HEADING_MPS = 2.0
         const val KEEP_LIMIT_MS = 8_000L
         const val OVER_BY_KMH = 5
