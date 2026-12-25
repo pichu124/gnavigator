@@ -1,7 +1,7 @@
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-// Xuống: trang bản đồ. Chỉ ở chế độ mẫu: Lên sang bước sau, Start tạm dừng/chạy tiếp.
+// Xuống: bản đồ chạy theo xe. Chỉ ở chế độ mẫu: Lên sang bước sau, Start tạm dừng/chạy tiếp.
 class GnavDelegate extends WatchUi.BehaviorDelegate {
     private var _view as GnavView;
 
@@ -11,7 +11,7 @@ class GnavDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onNextPage() as Boolean {
-        Pages.showMap();
+        Pages.showLive();
         return true;
     }
 

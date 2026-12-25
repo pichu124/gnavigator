@@ -6,8 +6,8 @@ import Toybox.System;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
-// Trang bản đồ: bản đồ Garmin có sẵn trên đồng hồ, bám theo vị trí GPS của đồng hồ.
-// Dải trên: mũi tên và khoảng cách tới bước kế tiếp. Dải dưới: tên đường.
+// Trang phụ: bản đồ Garmin có sẵn trên đồng hồ, có tên đường và hồ sông nhưng nạp chậm, không bám kịp xe.
+// Trang bản đồ chính là LiveMap. Vị trí lấy từ điện thoại; điện thoại chưa gửi thì dùng GPS của đồng hồ.
 // Đường tuyến chỉ có khi điện thoại tự tính tuyến; thông báo Google Maps không có hình tuyến.
 //
 // GPS chỉ bật khi trang này đang mở. Vẽ lại tối đa 5 giây một lần (hoặc ngay khi đổi bước), và chỉ
@@ -46,10 +46,23 @@ class MapPage extends WatchUi.MapTrackView {
 
     function onShow() as Void {
         _session.mapOpen = true;
-        Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
+        startGps();
         var t = new Timer.Timer();
         t.start(method(:onTick), 1000, true);
         _timer = t;
+    }
+
+    // Mặc định app chỉ dùng vệ tinh GPS, rất khó bắt sóng trong ô tô; xin thêm các hệ khác và băng L5.
+    private function startGps() as Void {
+        var best = [Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5, Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1];
+        for (var i = 0; i < best.size(); i++) {
+            if (Position.hasConfigurationSupport(best[i])) {
+                Position.enableLocationEvents({:acquisitionType => Position.LOCATION_CONTINUOUS, :configuration => best[i]},
+                    method(:onPosition));
+                return;
+            }
+        }
+        Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
     }
 
     function onHide() as Void {
@@ -64,9 +77,12 @@ class MapPage extends WatchUi.MapTrackView {
     }
 
     function onPosition(info as Position.Info) as Void {
-        if (info.accuracy < Position.QUALITY_POOR || !useLocation(info.position)) {
-            return;
+        if (!_session.positionIsFresh() && info.accuracy >= Position.QUALITY_POOR && useLocation(info.position)) {
+            moved();
         }
+    }
+
+    private function moved() as Void {
         var first = !_hasFix;
         _hasFix = true;
         if (first || (movedFar() && System.getTimer() - _areaAtMs >= RECENTER_MS)) {
@@ -76,6 +92,11 @@ class MapPage extends WatchUi.MapTrackView {
     }
 
     function onTick() as Void {
+        if (_session.positionIsFresh()) {
+            _lat = _session.lat / 100000.0d;
+            _lon = _session.lon / 100000.0d;
+            moved();
+        }
         placeObjects();
         if (!key().equals(_drawnKey) || System.getTimer() - _drawnAtMs >= REDRAW_MS) {
             redraw();
@@ -176,59 +197,14 @@ class MapPage extends WatchUi.MapTrackView {
 
     function onUpdate(dc as Graphics.Dc) as Void {
         MapTrackView.onUpdate(dc);
-        var w = dc.getWidth();
-        var h = dc.getHeight();
-        var cx = w / 2;
-        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
-        var state = _session.state;
         if (dc has :setAntiAlias) {
             dc.setAntiAlias(true);
         }
-
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
-        dc.fillRectangle(0, 0, w, (h * 0.25).toNumber());
-        dc.fillRectangle(0, (h * 0.81).toNumber(), w, h - (h * 0.81).toNumber());
-
-        var topY = (h * 0.15).toNumber();
-        var silent = _session.silentSeconds();
-        if (silent > 0) {
-            dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, topY, Graphics.FONT_TINY, "Mất tín hiệu", center);
-        } else if (!_session.guiding) {
-            dc.setColor(state.over ? Graphics.COLOR_RED : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, topY, Graphics.FONT_MEDIUM,
-                (_session.driving && state.speedKmh >= 0) ? state.speedKmh + " km/h" : "Hết dẫn đường", center);
-        } else {
-            var text = "Đang tới";
-            if (state.stepM >= 0) {
-                var d = Format.distance(state.stepM);
-                text = d[0] + " " + d[1];
-            }
-            Arrows.draw(dc, state.maneuver, (w * 0.34).toNumber(), topY, 0.6 * w / 454.0);
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText((w * 0.43).toNumber(), topY, Graphics.FONT_MEDIUM, text,
-                Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
-        }
-
-        var bottom = _hasFix ? (_session.guiding ? state.road : state.hereRoad) : "Đang tìm vị trí";
-        var lines = TextFit.wrapWords(dc, bottom, Graphics.FONT_TINY, (w * 0.62).toNumber(), 1);
-        dc.setColor(_hasFix ? Graphics.COLOR_WHITE : Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.87).toNumber(), Graphics.FONT_TINY, lines[0], center);
-        Signs.speed(dc, state, (w * 0.12).toNumber(), (h * 0.50).toNumber(), (34 * w / 454.0).toNumber());
-        if (state.cameraM >= 0 || state.maybeCameraM >= 0) {
-            // Nền đen để chữ đọc được trên bản đồ.
-            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle((w * 0.76).toNumber(), (h * 0.41).toNumber(), (w * 0.22).toNumber(), (h * 0.16).toNumber(), 10);
-            Signs.camera(dc, state, (w * 0.87).toNumber(), (h * 0.48).toNumber(), w / 454.0);
-        }
-        if (!_session.live) {
-            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, (h * 0.95).toNumber(), Graphics.FONT_XTINY, "mẫu", center);
-        }
+        MapFrame.draw(dc, _session, _hasFix ? "" : "Đang tìm vị trí");
     }
 }
 
-// Lên/Xuống/Back: về màn mũi tên. Start: đổi mức phóng.
+// Lên: bản đồ chạy theo xe. Xuống, Back: màn mũi tên. Start: đổi mức phóng.
 class MapPageDelegate extends WatchUi.BehaviorDelegate {
     private var _view as MapPage;
 
@@ -243,7 +219,7 @@ class MapPageDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onPreviousPage() as Boolean {
-        Pages.showNav();
+        Pages.showLive();
         return true;
     }
 

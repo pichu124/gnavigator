@@ -167,7 +167,7 @@ class MainActivity : Activity() {
         }
 
         heading("Riêng tư")
-        add(kit.text("Vị trí, nơi đã lưu và lịch sử chỉ nằm trong điện thoại này.", 16f, kit.muted), 6)
+        add(kit.text("Nơi đã lưu và lịch sử chỉ nằm trong điện thoại này. Vị trí chỉ gửi sang đồng hồ của bạn, qua Garmin Connect.", 16f, kit.muted), 6)
         add(kit.button("Xoá nơi đã lưu và lịch sử", R.drawable.ic_delete) {
             AlertDialog.Builder(this).setTitle("Xoá Nhà, Cơ quan và các nơi vừa đi?")
                 .setPositiveButton("Xoá") { _, _ ->
@@ -401,6 +401,7 @@ class MainActivity : Activity() {
                 "a" -> "rung ${m["p"]}"
                 "p" -> "camera quanh đây"
                 "r" -> "hình tuyến, khối ${(m["i"] as Int) + 1}/${m["of"]}"
+                "b" -> "bản đồ quanh xe, lớp ${m["l"]}, khối ${(m["i"] as Int) + 1}/${m["of"]}"
                 else -> "lệnh ${m["x"]}"
             }) }
             WatchLink.lastError?.let { appendLine("Lỗi gần nhất: $it") }

@@ -1,6 +1,7 @@
 package io.github.pichu124.gnavigator.link
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -24,6 +25,14 @@ object WatchLink {
     @Volatile var lastError: String? = null; private set
     @Volatile var lastSentAt = 0L; private set
     @Volatile var lastMessage: Map<String, Any>? = null; private set
+
+    /**
+     * App đồng hồ có trang bản đồ tự vẽ (từ 0.4.0) chưa. Bản cũ không hiểu các mảnh bản đồ, gửi sang chỉ làm chậm tốc độ.
+     * Biết nhờ lời chào của đồng hồ hoặc số bản trên Connect IQ, cái nào tới trước cũng được; nhớ lại cho lần sau.
+     */
+    @Volatile var drawsMap = false; private set
+    private var prefs: SharedPreferences? = null
+    @Volatile private var askedAt = 0L
 
     private var ciq: ConnectIQ? = null
     private var device: IQDevice? = null
@@ -54,7 +63,14 @@ object WatchLink {
             keepAliveStarted = true
             handler.postDelayed(keepAlive, 2_000)
         }
-        if (ciq != null && !sdkState.startsWith("lỗi")) return
+        if (prefs == null) {
+            prefs = context.applicationContext.getSharedPreferences("watch", Context.MODE_PRIVATE)
+            if (prefs!!.getBoolean(DRAWS_MAP, false)) drawsMap = true
+        }
+        if (ciq != null && !sdkState.startsWith("lỗi")) {
+            askWatchApp() // đồng hồ có thể vừa được cập nhật
+            return
+        }
         val c = ConnectIQ.getInstance(context.applicationContext, ConnectIQ.IQConnectType.WIRELESS)
         ciq = c
         sdkState = "đang khởi động"
@@ -93,7 +109,10 @@ object WatchLink {
             val connected = c.connectedDevices ?: emptyList()
             val known = c.knownDevices ?: emptyList()
             val d = connected.firstOrNull() ?: known.firstOrNull()
-            device?.let { old -> runCatching { c.unregisterForDeviceEvents(old) } }
+            device?.let { old ->
+                runCatching { c.unregisterForDeviceEvents(old) }
+                runCatching { c.unregisterForApplicationEvents(old, app) }
+            }
             device = d
             deviceName = d?.friendlyName
             deviceState = if (d == null) "không thấy đồng hồ trong Garmin Connect" else
@@ -102,7 +121,17 @@ object WatchLink {
                 checkWatchApp(c, d)
                 c.registerForDeviceEvents(d) { _, st ->
                     deviceState = st.name
-                    if (st == IQDevice.IQDeviceStatus.CONNECTED) relay.reset()
+                    if (st == IQDevice.IQDeviceStatus.CONNECTED) {
+                        relay.reset()
+                        askWatchApp()
+                    }
+                }
+                // App đồng hồ (từ 0.4.0) chào khi vừa mở: gửi lại từ đầu, vì những gì gửi lúc nó chưa mở có thể đã mất.
+                c.registerForAppEvents(d, app) { _, _, data, _ ->
+                    if ((data?.firstOrNull() as? Map<*, *>)?.get("k") == "hi") {
+                        canDrawMap()
+                        relay.resend()
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -110,12 +139,28 @@ object WatchLink {
         }
     }
 
+    private fun canDrawMap() {
+        if (drawsMap) return
+        drawsMap = true
+        prefs?.edit()?.putBoolean(DRAWS_MAP, true)?.apply()
+    }
+
+    /** Hàm start được gọi theo từng thông báo của Google Maps, nên đừng hỏi dày. */
+    private fun askWatchApp() {
+        val c = ciq ?: return
+        val d = device ?: return
+        if (!ready || drawsMap || SystemClock.elapsedRealtime() - askedAt < ASK_EVERY_MS) return
+        checkWatchApp(c, d)
+    }
+
     private fun checkWatchApp(c: ConnectIQ, d: IQDevice) {
-        watchApp = "đang kiểm tra"
+        askedAt = SystemClock.elapsedRealtime()
+        if (watchApp == "-") watchApp = "đang kiểm tra"
         try {
             c.getApplicationInfo(WATCH_APP_ID, d, object : ConnectIQ.IQApplicationInfoListener {
                 override fun onApplicationInfoReceived(info: IQApp) {
                     watchApp = "đã cài (bản ${info.version()})"
+                    if (info.version() >= FIRST_WITH_MAP) canDrawMap()
                 }
 
                 override fun onApplicationNotInstalled(id: String) {
@@ -149,6 +194,9 @@ object WatchLink {
     }
 
     private const val SAMPLE_MS = 10_000L
+    private const val ASK_EVERY_MS = 10 * 60_000L
+    private const val DRAWS_MAP = "draws_map"
+    private const val FIRST_WITH_MAP = 4 // Connect IQ đếm số lần tải lên: 0.3.0 là bản 3
 
     private fun sample(): Map<String, Any> = mapOf(
         "v" to Protocol.VERSION, "k" to "g", "m" to "R", "d" to 250, "n" to "Thử kết nối",

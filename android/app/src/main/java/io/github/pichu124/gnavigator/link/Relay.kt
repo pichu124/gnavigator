@@ -1,11 +1,14 @@
 package io.github.pichu124.gnavigator.link
 
+import io.github.pichu124.gnavigator.Protocol
+
 /**
  * Chọn thông điệp nào thực sự gửi sang đồng hồ, theo từng loại (khoá `k`).
  *
  * - Bỏ thông điệp giống hệt cái cùng loại vừa gửi, trừ khi đã quá [keepAliveMs].
  * - Mỗi lúc chỉ một thông điệp đang gửi; trong lúc chờ, mỗi loại chỉ giữ cái mới nhất.
- * - Thứ tự ưu tiên: rung, lệnh, dẫn đường, tốc độ, camera quanh đây, hình tuyến. Rung chờ quá lâu thì bỏ.
+ * - Dẫn đường và tốc độ cùng chờ thì gộp thành một thông điệp `g`, để đường truyền chậm vẫn đủ lượt cho cả hai.
+ * - Thứ tự ưu tiên: rung, lệnh, dẫn đường, tốc độ và vị trí, camera quanh đây, hình tuyến, bản đồ quanh xe. Rung chờ quá lâu thì bỏ.
  *
  * Không phụ thuộc Android để kiểm thử được bằng JUnit.
  */
@@ -14,12 +17,15 @@ class Relay(
     private val now: () -> Long,
     private val keepAliveMs: Long = 10_000,
 ) {
-    private class Item(val msg: Map<String, Any>, val at: Long)
+    private data class Item(val msg: Map<String, Any>, val at: Long)
 
     private val current = HashMap<String, Map<String, Any>>() // trạng thái muốn đồng hồ có
     private val delivered = HashMap<String, Item>()
     private val pending = HashMap<String, Item>()
     private var inFlight: String? = null
+    private var merged = false // thông điệp g đang gửi có kèm cả s
+    private var linkMs = 500L // một thông điệp mất chừng bao lâu để sang tới nơi
+    private var positionAt = 0L // vị trí trong "s" hiện tại có từ lúc nào; nhắc lại thì vẫn là vị trí cũ
     private var passedOver = 0
     private var lastSendAt = Long.MIN_VALUE / 2
     private var lastStateAt = Long.MIN_VALUE / 2 // lần gửi g hoặc s gần nhất
@@ -34,26 +40,40 @@ class Relay(
     fun offer(msg: Map<String, Any>) {
         val type = msg["k"] as String
         // "Hết dẫn đường" và "dừng chuyến" là hai lệnh khác nhau, không được đè lên nhau.
-        // Tuyến gửi thành nhiều khối, khối nào cũng phải tới.
+        // Tuyến và bản đồ quanh xe gửi thành nhiều khối, khối nào cũng phải tới.
         val kind = when (type) {
             "c" -> "c:${msg["x"]}"
             "r" -> "r:${msg["i"]}"
+            "b" -> mapKind(msg["l"]) + msg["i"]
             else -> type
         }
         offered++
         if (type == "c") {
-            // Hết dẫn đường hoặc dừng chuyến: đừng nhắc lại trạng thái cũ.
+            // Hết dẫn đường hoặc dừng chuyến: đừng nhắc lại trạng thái cũ. Chính lệnh này cũng là trạng thái,
+            // lỡ mất thì keepAlive gửi lại, tới khi có dẫn đường hoặc tốc độ mới.
+            current[kind] = msg
+            retries.remove(kind)
             if (msg["x"] == "end") {
                 forget("g")
-                forgetRoute()
+                forgetAll("r:")
             } else {
                 forget("s")
                 forget("p")
+                forgetAll("b")
             }
         } else if (kind != "a") {
-            if (type == "r" && msg["i"] == 0) forgetRoute() // tuyến mới có thể ít khối hơn tuyến cũ
-            current[kind] = msg
-            retries.remove(kind)
+            // Tuyến mới, mảnh bản đồ mới có thể ít khối hơn cái cũ.
+            if (type == "r" && msg["i"] == 0) forgetAll("r:")
+            if (type == "b" && msg["i"] == 0) forgetAll(mapKind(msg["l"]))
+            // Lệnh hết dẫn đường là thứ duy nhất xoá tuyến cũ trên đồng hồ; bỏ nó thì phải nhắc xoá bằng cách khác.
+            if (type == "g" && current.remove("c:end") != null && "r:0" !in current) current["r:0"] = NO_ROUTE
+            if (type == "s") {
+                current.remove("c:stop")
+                // App vừa khởi động lại giữa chuyến: đồng hồ có thể còn giữ chỉ dẫn cũ.
+                if ("g" !in current && "c:end" !in current) current["c:end"] = END
+                if (current[kind] != msg) positionAt = now()
+            }
+            if (current.put(kind, msg) != msg) retries.remove(kind)
         }
         val last = delivered[kind]
         if (kind != "a" && type != "c" && last != null && last.msg == msg && now() - last.at < keepAliveMs) {
@@ -62,8 +82,7 @@ class Relay(
             return
         }
         if (pending.put(kind, Item(msg, now())) != null) skipped++
-        // Có máy không gọi lại sau khi gửi; quá hạn thì coi như mất, để không kẹt mãi.
-        if (inFlight != null && now() - lastSendAt > STUCK_MS) onComplete(false) else dispatchNext()
+        dispatchNext()
     }
 
     /** Gọi khi lần gửi trước xong (thành công hay lỗi). */
@@ -71,9 +90,14 @@ class Relay(
     fun onComplete(ok: Boolean) {
         val kind = inFlight ?: return
         inFlight = null
+        if (ok) {
+            linkMs = (linkMs * 3 + (now() - lastSendAt)) / 4
+            retries.clear() // đường truyền còn sống: những cái đã bỏ cuộc được thử lại
+        }
         if (!ok) {
             failed++
             delivered.remove(kind) // lần sau gửi lại dù nội dung giống
+            if (merged) delivered.remove("s")
         }
         dispatchNext()
     }
@@ -84,12 +108,13 @@ class Relay(
 
     /**
      * Gọi định kỳ: nhắc lại trạng thái khi im lặng lâu, để đồng hồ biết điện thoại còn sống.
-     * Hình tuyến và camera chỉ được phát một lần, nên lần gửi hỏng phải gửi lại ở đây (vài lần rồi thôi).
+     * Lần gửi hỏng cũng được gửi lại ở đây (vài lần rồi thôi): nhiều thứ chỉ được phát một lần, và khi đứng yên
+     * thì vị trí cũng vậy.
      */
     @Synchronized
     fun keepAlive() {
         for ((kind, msg) in current) {
-            if (kind != "p" && !kind.startsWith("r:")) continue
+            if (kind == "g") continue // đã có nhịp nhắc lại ở dưới
             val n = retries[kind] ?: 0
             if (kind in delivered || kind in pending || n >= MAX_RETRIES) continue
             retries[kind] = n + 1
@@ -103,13 +128,27 @@ class Relay(
     /** Đồng hồ vừa kết nối lại: gửi lại toàn bộ trạng thái. */
     @Synchronized
     fun reset() {
-        delivered.clear()
-        pending.clear()
         inFlight = null
+        pending.clear()
+        resend()
+    }
+
+    /**
+     * App trên đồng hồ vừa mở nên chưa có gì: gửi lại toàn bộ trạng thái, sau thông điệp đang gửi dở.
+     * Cái nào đang chờ sẵn thì giữ nguyên chỗ: đồng hồ có thể chào nhiều lần, xếp hàng lại từ đầu mỗi lần thì
+     * trên đường truyền chậm các khối cuối của bản đồ không bao giờ tới lượt.
+     */
+    @Synchronized
+    fun resend() {
+        delivered.clear()
         retries.clear()
-        for ((kind, msg) in current) pending[kind] = Item(msg, now())
+        for ((kind, msg) in current) if (kind !in pending) pending[kind] = Item(msg, now())
         dispatchNext()
     }
+
+    /** Mảnh bản đồ của lớp này còn khối nào chưa sang không. */
+    @Synchronized
+    fun mapWaiting(layer: Int) = mapKind(layer).let { k -> inFlight?.startsWith(k) == true || pending.keys.any { it.startsWith(k) } }
 
     private fun forget(kind: String) {
         current.remove(kind)
@@ -117,41 +156,63 @@ class Relay(
         delivered.remove(kind)
     }
 
-    private fun forgetRoute() = (current.keys + pending.keys + delivered.keys).filter { it.startsWith("r:") }.forEach(::forget)
+    private fun forgetAll(prefix: String) =
+        (current.keys + pending.keys + delivered.keys).filter { it.startsWith(prefix) }.forEach(::forget)
+
+    private fun mapKind(layer: Any?) = "b$layer:"
 
     private fun dispatchNext() {
-        if (inFlight != null) return
+        if (inFlight != null) {
+            // Có máy không gọi lại sau khi gửi; quá hạn thì coi như mất, để không kẹt mãi.
+            if (now() - lastSendAt > STUCK_MS) onComplete(false)
+            return
+        }
         pending["a"]?.let { if (now() - it.at > ALERT_TTL_MS) pending.remove("a") }
         val kind = next() ?: return
-        val msg = pending.remove(kind)!!.msg
+        var msg = pending.remove(kind)!!.msg
         inFlight = kind
         lastSendAt = now()
+        val speed = if (kind == "g") pending.remove("s") else null
+        merged = speed != null
         if (kind == "g" || kind == "s") lastStateAt = lastSendAt
         delivered[kind] = Item(msg, lastSendAt)
+        if (speed != null) {
+            delivered["s"] = Item(speed.msg, lastSendAt)
+            msg = speed.msg + msg // hai loại không trùng khoá nào ngoài v và k
+        }
+        // Vị trí này sẽ cũ bao nhiêu ms khi tới nơi, để đồng hồ đẩy xe tới đúng chỗ.
+        if ("kmh" in msg) msg = msg + ("w" to (lastSendAt - positionAt + linkMs).coerceAtMost(MAX_AGE_MS).toInt())
         sent++
         send(msg)
     }
 
     /**
-     * Khi đang chạy, "g" và "s" đổi liên tục và có thể chiếm hết đường truyền; cứ hai lần như vậy thì
-     * nhường một lượt cho camera quanh đây hoặc một khối hình tuyến ("r:0", "r:1"…).
+     * Khi đang chạy, "g" và "s" đổi liên tục và có thể chiếm hết đường truyền; sau mỗi lần như vậy thì
+     * nhường một lượt cho camera quanh đây, một khối hình tuyến ("r:0", "r:1"…) hoặc một khối bản đồ ("b0:0"…).
      */
     private fun next(): String? {
-        val low = if ("p" in pending) "p" else pending.keys.filter { it.startsWith("r:") }.minOrNull()
+        // Cùng loại thì cái nào chờ lâu hơn đi trước: hai lớp bản đồ thay nhau, không lớp nào bị bỏ đói.
+        val low = LOW.firstNotNullOfOrNull { prefix ->
+            pending.entries.filter { it.key.startsWith(prefix) }.minWithOrNull(compareBy({ it.value.at }, { it.key }))?.key
+        }
         val high = ORDER.firstOrNull { it in pending }
-        val yields = high == null || (low != null && passedOver >= 2 && (high == "g" || high == "s"))
+        val yields = high == null || (low != null && passedOver >= 1 && (high == "g" || high == "s"))
         if (low != null && yields) {
             passedOver = 0
             return low
         }
-        if (low != null) passedOver++
+        if (low != null && (high == "g" || high == "s")) passedOver++ // rung không tính là lượt của g và s
         return high
     }
 
     private companion object {
         val ORDER = listOf("a", "c:end", "c:stop", "g", "s")
+        val LOW = listOf("p", "r:", "b")
         const val ALERT_TTL_MS = 4_000L
         const val STUCK_MS = 10_000L
         const val MAX_RETRIES = 5
+        const val MAX_AGE_MS = 6_000L // đồng hồ chỉ đẩy xe tới 5 giây; đứng đèn đỏ lâu thì vị trí vẫn đúng
+        val NO_ROUTE = mapOf<String, Any>("v" to Protocol.VERSION, "k" to "r", "id" to 0, "i" to 0, "of" to 1, "q" to emptyList<Int>())
+        val END = mapOf<String, Any>("v" to Protocol.VERSION, "k" to "c", "x" to "end")
     }
 }

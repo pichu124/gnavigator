@@ -168,4 +168,25 @@ class SafetyTest {
         assertTrue("V" in alerts() && "K" in alerts())
         assertTrue(out.any { it["k"] == "s" && it["o"] == true })
     }
+
+    @Test fun stateCarriesPositionAndHeadingEverySecond() {
+        val e = SafetyEngine(data(listOf(TestWay("A", 0, 50, 2, 0.0 to 0.0, 0.0 to 1000.0))), Vehicle.CAR) { out.add(it) }
+        e.driveNorth(0.0, 0.0, 36, 10)
+        val s = out.filter { it["k"] == "s" }
+        assertTrue("${s.size}", s.size >= 9)
+        assertEquals(0, s.last()["h"])
+        assertEquals((lon(0.0) * 1e5).roundToInt(), s.last()["x"])
+        val north = s.map { it["y"] as Int }
+        assertEquals("phải tiến đều về bắc", north.sorted(), north)
+        assertTrue(north.last() - north.first() in 70..100) // 90 m, mỗi đơn vị 1,1 m
+    }
+
+    @Test fun standingStillDoesNotKeepSending() {
+        val e = SafetyEngine(data(listOf(TestWay("A", 0, 50, 2, 0.0 to 0.0, 0.0 to 1000.0))), Vehicle.CAR) { out.add(it) }
+        val y = e.driveNorth(0.0, 0.0, 36, 5)
+        for (n in 0 until 30) e.onFix(Fix(lat(y + n % 3), lon((n % 2) * 1.5), 6_000L + n * 1000, 0.0, null, 5.0))
+        val still = out.filter { it["k"] == "s" && it["kmh"] == 0 }
+        assertTrue("${still.size}", still.size <= 2)
+        assertEquals("giữ hướng cũ khi đứng yên", 0, still.last()["h"])
+    }
 }

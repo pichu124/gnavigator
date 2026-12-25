@@ -1,4 +1,3 @@
-Sửa lỗi bản đồ trên điện thoại gần như đứng yên khi đang đi: app lấy vị trí thẳng từ GPS, mỗi giây một lần
-Mở app khi Google Maps đang dẫn đường thì cảnh báo tốc độ và camera tự bật
-Không tự bật được thì app nhắc bằng một thông báo, chạm vào là bật
-Cài đặt có thêm mục “Tự bật cùng Google Maps”, chỉ rõ còn thiếu bước nào
+Bản đồ trên đồng hồ chạy theo xe: điện thoại gửi vị trí mỗi giây và các con đường quanh xe sang đồng hồ (cần app đồng hồ 0.4.0)
+Với app đồng hồ 0.4.0, mở app giữa chuyến là nhận lại chỉ đường và tốc độ sau vài giây, bản đồ tới sau đó một chút
+Lệnh hết dẫn đường lỡ mất trên đường truyền thì được gửi lại, đồng hồ không còn giữ mũi tên cũ

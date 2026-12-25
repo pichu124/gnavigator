@@ -5,6 +5,9 @@ Phiên bản 1. Mỗi thông điệp là từ điển khoá ngắn, gửi qua Co
 
 Trường chung: `v` phiên bản giao thức (số), `k` loại thông điệp (chữ).
 
+Khi `g` và `s` cùng chờ, điện thoại gộp thành một thông điệp `k` = `g` mang đủ khoá của cả hai (từ 0.5.6), để đường truyền
+chậm vẫn đủ lượt cho cả chỉ đường lẫn vị trí.
+
 ## `g` dẫn đường (điện thoại → đồng hồ)
 
 | Khoá | Kiểu | Ý nghĩa |
@@ -23,7 +26,7 @@ Phía điện thoại: `GuidanceMessage.build` (android/app, gói `gmaps`). Phí
 ## `s` tốc độ (điện thoại → đồng hồ)
 
 Gửi trong lúc lái, kể cả khi không đặt điểm đến: ngay khi đổi giới hạn, tên đường hay trạng thái vượt; còn lại
-tối đa 2 giây một lần. Phía điện thoại: `SafetyEngine` (gói `safety`). Màn mẫu dùng các khoá này trong thông điệp `g` cho gọn.
+khoảng 1 giây một lần khi xe chạy (đứng yên thì thưa hơn). Phía điện thoại: `SafetyEngine` (gói `safety`). Màn mẫu dùng các khoá này trong thông điệp `g` cho gọn.
 
 | Khoá | Kiểu | Ý nghĩa |
 |---|---|---|
@@ -34,6 +37,9 @@ tối đa 2 giây một lần. Phía điện thoại: `SafetyEngine` (gói `safe
 | `cu` | số | như `cam`, cho camera chưa chắc chắn (dự kiến lắp, hoặc vị trí ước); chỉ khác `-1` khi `cam` là `-1`. Vẽ kiểu khác, không bao giờ kèm `K`. Bản đồng hồ 0.3.0 trở về trước bỏ qua khoá này |
 | `kmh` | số | tốc độ hiện tại theo GPS điện thoại |
 | `rn` | chữ | tên đường đang đi; rỗng nếu không rõ |
+| `y`, `x` | số | vị trí xe: vĩ độ, kinh độ, đơn vị 1/100000 độ (từ 0.5.6) |
+| `h` | số | hướng đang đi, độ, `0` = bắc, theo chiều kim đồng hồ; `-1` = chưa rõ |
+| `w` | số | vị trí này đã cũ khoảng bao nhiêu mili giây khi tới đồng hồ (`Relay` ước từ thời gian chờ và thời gian gửi); đồng hồ đẩy xe tới thêm chừng ấy |
 
 ## `a` cảnh báo (điện thoại → đồng hồ)
 
@@ -58,7 +64,7 @@ tới 300 m sau góc. Chỉ gửi từ 300 m trước chỗ rẽ và khi hai l�
 hoặc Google tìm lại đường thì gửi `q` rỗng để đồng hồ xoá (`route/GoogleLine.kt`). Số hiệu bắt đầu từ 100001 để không trùng tuyến tự tính.
 
 **Khi điện thoại tự tính tuyến**: mỗi lần gửi một khúc từ chỗ đang đi tới
-20 km phía trước, rút gọn còn tối đa 240 điểm (`RouteGuide.shapeMessages`) và chia khối 60 điểm; còn dưới 5 km thì điện thoại gửi khúc kế tiếp với số hiệu mới. Đồng hồ vẽ khi đủ mọi khối cùng số hiệu (`Session.onRouteChunk`).
+20 km phía trước, rút gọn còn tối đa 240 điểm (`RouteGuide.shapeMessages`) và chia khối 60 điểm; còn dưới 5 km thì điện thoại gửi khúc kế tiếp với số hiệu mới. Đồng hồ vẽ khi đủ mọi khối cùng số hiệu (`Session`, `ChunkBox`).
 
 | Khoá | Kiểu | Ý nghĩa |
 |---|---|---|
@@ -66,6 +72,33 @@ hoặc Google tìm lại đường thì gửi `q` rỗng để đồng hồ xoá
 | `i` | số | khối thứ mấy, từ 0 |
 | `of` | số | tổng số khối |
 | `q` | mảng số | vĩ độ, kinh độ xen kẽ, đơn vị 1/100000 độ |
+
+## `b` bản đồ quanh xe (điện thoại → đồng hồ)
+
+Các con đường quanh xe, để đồng hồ (từ 0.4.0) tự vẽ bản đồ mà không cần GPS hay bản đồ có sẵn của Garmin. Cắt từ `roads.bin`
+(OpenStreetMap) bằng `link/NearbyMap.kt`. Có hai lớp, mỗi lớp là một mảnh vuông đặt lệch về phía trước xe, chia khối 120 điểm;
+đồng hồ dùng khi đủ mọi khối cùng số hiệu (`Session.onPiece`).
+
+| Lớp | Nửa cạnh | Cắt lại sau | Đường nhỏ nhất | Tối đa |
+|---|---|---|---|---|
+| `0` gần, dưới 60 km/h | 900 m | 200 m | ngõ | 600 điểm |
+| `0` gần, từ 60 km/h (về lại khi dưới 45) | 1700 m | 500 m | đường khu dân cư | 480 điểm |
+| `1` rộng | 2900 m | 800 m | đường huyện, đường phố chính | 480 điểm |
+
+Chỗ dày đường thì bỏ bớt đường nhỏ ở xa trước. Chỉ gửi khi biết app đồng hồ đủ mới: đã nghe lời chào `hi`, hoặc Connect IQ báo
+từ bản 4 trở lên.
+
+| Khoá | Kiểu | Ý nghĩa |
+|---|---|---|
+| `l` | số | lớp: `0` gần, `1` rộng |
+| `id`, `i`, `of` | số | số hiệu mảnh, khối thứ mấy (từ 0), tổng số khối |
+| `y`, `x` | số | gốc của mảnh: vĩ độ, kinh độ, đơn vị 1/100000 độ |
+| `q` | mảng số | mỗi số là một điểm: bit 0–12 là mét về phía đông + 4096, bit 13–25 là mét về phía bắc + 4096, bit 26–28 là cấp đường (`0` cao tốc, quốc lộ … `5` ngõ), bit 29 bật ở điểm đầu của một nét |
+
+## `hi` lời chào (đồng hồ → điện thoại)
+
+Chỉ có khoá `k`. App đồng hồ gửi khi vừa mở, và mỗi 10 giây khi trang bản đồ còn thiếu dữ liệu mà cũng không có gì đang tới. Điện thoại gửi lại toàn bộ
+trạng thái, vì những gì gửi lúc app đồng hồ chưa mở có thể đã mất.
 
 ## `c` lệnh (điện thoại → đồng hồ)
 
@@ -77,8 +110,9 @@ hoặc Google tìm lại đường thì gửi `q` rỗng để đồng hồ xoá
 
 Phía điện thoại (`link/Relay.kt`): bỏ thông điệp giống hệt cái vừa gửi trong 8 giây (quá 8 giây gửi lại để
 đồng hồ biết điện thoại còn sống); mỗi lúc chỉ một thông điệp đang gửi, trong lúc chờ chỉ giữ cái mới nhất
-của mỗi loại, gửi theo thứ tự `a`, `c`, `g`, `s`, `p`, `r` (mỗi khối `r` giữ riêng; sau hai lần `g`/`s` thì nhường một lượt cho `p` hoặc `r`); cảnh báo chờ quá 4 giây thì bỏ.
+của mỗi loại, gửi theo thứ tự `a`, `c`, `g`, `s`, `p`, `r`, `b` (mỗi khối `r`, `b` giữ riêng; sau mỗi lần `g`/`s` thì nhường một lượt cho `p`, `r` hoặc `b`); cảnh báo chờ quá 4 giây thì bỏ.
 Khi Google Maps im lặng (đứng yên), điện thoại nhắc lại thông điệp `g` (hoặc `s`) cuối sau mỗi 8 giây.
-`p` và `r` chỉ phát một lần, nên lần gửi hỏng được gửi lại, tối đa 5 lần.
+Mọi loại trừ `a`: lần gửi hỏng được gửi lại sau khoảng 2 giây, tối đa 5 lần. Lệnh `c` cũng vậy, tới khi có `g` (với `end`) hoặc `s` (với `stop`) mới.
+Khi điện thoại nhắc lại vị trí cũ (mất GPS, đứng yên) thì `w` là tuổi thật của vị trí đó, tối đa 6 giây.
 Phía đồng hồ: thông điệp đầu tiên chuyển màn từ dữ liệu mẫu sang dữ liệu thật; quá 15 giây không nhận gì thì dòng
 trên cùng hiện "Mất tín hiệu".

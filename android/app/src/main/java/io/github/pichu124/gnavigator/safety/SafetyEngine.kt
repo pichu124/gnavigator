@@ -9,7 +9,7 @@ import kotlin.math.sin
 
 /**
  * Lớp an toàn: từ vị trí GPS suy ra giới hạn tốc độ, đang vượt hay không, camera phía trước,
- * rồi phát thông điệp `s` (trạng thái), `a` (rung) và `p` (camera quanh đây) cho đồng hồ.
+ * rồi phát thông điệp `s` (trạng thái và vị trí), `a` (rung) và `p` (camera quanh đây) cho đồng hồ.
  * Không cần điểm đến. Không phụ thuộc Android để kiểm thử được bằng cách phát lại chuyến đi.
  */
 class SafetyEngine(
@@ -27,7 +27,8 @@ class SafetyEngine(
     /** Mét tới camera chưa chắc chắn; chỉ có khi phía trước không có camera nào chắc chắn. */
     var maybeCameraM = -1; private set
 
-    private var heading: Double? = null
+    /** Hướng đang đi (độ, 0 = bắc); đứng yên thì giữ hướng cũ. */
+    var heading: Double? = null; private set
     private var speed = 0.0
     private var speedAt = NEVER
     private var candidate = Limit.UNKNOWN
@@ -39,6 +40,7 @@ class SafetyEngine(
     private var lastState: Map<String, Any>? = null
     private var lastStateAt = NEVER
     private var pointsAt: Fix? = null
+    private var shownAt: Fix? = null
 
     fun onFix(fix: Fix) {
         if (fix.accuracyM > MAX_ACCURACY_M) return
@@ -54,7 +56,7 @@ class SafetyEngine(
         if (heading != null && fix.speedMps != null && speed >= MIN_HEADING_MPS) updateLimit(matcher.match(fix, heading), fix.timeMs)
         updateOver(fix.timeMs)
         updateCamera(fix)
-        sendState(fix.timeMs)
+        sendState(fix)
         sendCamerasNearby(fix)
     }
 
@@ -127,12 +129,17 @@ class SafetyEngine(
         }
     }
 
-    private fun sendState(now: Long) {
+    private fun sendState(fix: Fix) {
+        val now = fix.timeMs
+        // Đứng yên thì GPS vẫn xê dịch vài mét: giữ chỗ cũ để khỏi gửi đi gửi lại.
+        val at = shownAt?.takeIf { distance(it, fix) < STILL_M } ?: fix
+        shownAt = at
         val cam = rounded(cameraM)
         val maybe = rounded(maybeCameraM)
         val msg = mapOf<String, Any>(
             "v" to Protocol.VERSION, "k" to "s", "lim" to limit.kmh, "c" to limit.confidence,
             "o" to over, "cam" to cam, "cu" to maybe, "kmh" to speedKmh, "rn" to road,
+            "y" to (at.lat * 1e5).roundToInt(), "x" to (at.lon * 1e5).roundToInt(), "h" to (heading?.roundToInt() ?: -1),
         )
         val last = lastState
         if (msg == last) return
@@ -156,7 +163,7 @@ class SafetyEngine(
      */
     private fun sendCamerasNearby(fix: Fix) {
         val at = pointsAt
-        if (at != null && Geo.offset(at.lat, at.lon, fix.lat, fix.lon).let { (x, y) -> Geo.hypot(x, y) } < POINTS_MOVE_M) return
+        if (at != null && distance(at, fix) < POINTS_MOVE_M) return
         pointsAt = fix
         val near = data.cameras.filter { it.sure }
             .map { c -> c to Geo.offset(fix.lat, fix.lon, c.lat, c.lon).let { (x, y) -> Geo.hypot(x, y) } }
@@ -170,6 +177,8 @@ class SafetyEngine(
         }
         emit(mapOf("v" to Protocol.VERSION, "k" to "p", "q" to q))
     }
+
+    private fun distance(a: Fix, b: Fix) = Geo.offset(a.lat, a.lon, b.lat, b.lon).let { (x, y) -> Geo.hypot(x, y) }
 
     private fun alert(pattern: String) = emit(mapOf("v" to Protocol.VERSION, "k" to "a", "p" to pattern))
 
@@ -186,7 +195,8 @@ class SafetyEngine(
         const val CAMERA_SIDE_M = 40.0
         const val CAMERA_ALERT_M = 300
         const val CAMERA_REPEAT_MS = 300_000L
-        const val STATE_EVERY_MS = 2_000L
+        const val STATE_EVERY_MS = 900L // GPS cho một vị trí mỗi giây, có khi sớm hơn vài chục ms
+        const val STILL_M = 4.0
         val URGENT = listOf("lim", "c", "o", "rn")
         const val POINTS_MOVE_M = 500.0
         const val POINTS_RADIUS_M = 2_000.0

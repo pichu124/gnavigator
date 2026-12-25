@@ -52,7 +52,7 @@ App chỉ đáng làm nếu vượt [app Google Maps chính thức trên Garmin]
 **Không làm.**
 
 - iPhone, các mẫu đồng hồ khác, phát hành lên cửa hàng ứng dụng.
-- Máy chủ riêng, tự dựng bộ tìm đường, tự vẽ bản đồ đường phố.
+- Máy chủ riêng, tự dựng bộ tìm đường.
 - Tự làm tìm kiếm địa điểm: điểm đến được chọn trong app bản đồ sẵn có.
 - Dữ liệu ngoài Hà Nội ở giai đoạn này.
 
@@ -73,7 +73,7 @@ Mười quyết định dưới đây đã thống nhất; còn một quyết đ
 | 1 | Chỉ làm cho Forerunner 965 và Android, dùng cá nhân, Hà Nội trước | Một người dùng, một thiết bị |
 | 2 | Xe máy: đồng hồ là màn hình chính | Điện thoại nằm trong túi khi chạy xe |
 | 3 | Ô tô: Google Maps trên điện thoại vẫn là màn hình chính; app này thêm giọng đọc và rung (đề xuất của người soạn) | Không phải làm màn hình bản đồ riêng trên điện thoại |
-| 4 | Trên đồng hồ, màn dẫn đường tự vẽ là màn chính; bản đồ Garmin là trang phụ | Kiểm soát được độ dễ đọc; không phải truyền dữ liệu bản đồ sang đồng hồ |
+| 4 | Trên đồng hồ, màn dẫn đường tự vẽ là màn chính; bản đồ Garmin là trang phụ | Kiểm soát được độ dễ đọc. Từ 25/12 có thêm bản đồ tự vẽ chạy theo xe, vì bản đồ Garmin đứng yên trên đường thật ([ghi chép](spikes/01-02-03-watch-spikes.md)) |
 | 5 | Không dựng máy chủ, không tự vận hành bộ tìm đường | Quá nặng cho một app dùng cá nhân |
 | 6 | Mục tiêu 0 đồng; không dùng Vietmap Live Pro | Đã trả tiền cho app đó thì không cần tự làm |
 | 7 | Camera lấy từ thông báo vị trí của Công an Hà Nội, điểm tự đánh dấu và OpenStreetMap | Nguồn công khai và dữ liệu tự ghi nhận, lưu lâu dài được |
@@ -162,7 +162,7 @@ App chạy như một dịch vụ tiền cảnh có thông báo thường trực
 | Thành phần | Trách nhiệm |
 |---|---|
 | Màn dẫn đường | Tự vẽ: mũi tên lớn, khoảng cách bằng số lớn, tên đường có dấu, giờ đến; biển giới hạn tốc độ và biểu tượng camera ở góc |
-| Trang bản đồ | Lớp [`WatchUi.MapView`](https://developer.garmin.com/connect-iq/api-docs/Toybox/WatchUi/MapView.html) của Garmin: vị trí hiện tại, điểm camera gần đó, đường tuyến nếu nguồn cho phép |
+| Trang bản đồ | `LiveMap` tự vẽ các con đường quanh xe, chạy theo xe. Trang phụ: lớp [`WatchUi.MapView`](https://developer.garmin.com/connect-iq/api-docs/Toybox/WatchUi/MapView.html) của Garmin: vị trí hiện tại, điểm camera gần đó, đường tuyến nếu nguồn cho phép |
 | Cảnh báo | Lớp phủ cho camera, quá tốc độ, đường cấm, mất kết nối |
 | Rung | Mỗi sự kiện một kiểu rung |
 | Nút đánh dấu | Một lần bấm để lưu camera; chọn nhanh giá trị biển tốc độ |
@@ -205,7 +205,8 @@ Thông điệp là từ điển khoá ngắn, có số phiên bản. Hàng đợ
 | `a` cảnh báo | điện thoại → đồng hồ | loại, khoảng cách, kiểu rung | khi phát sinh |
 | `r` tuyến | điện thoại → đồng hồ | đường tuyến đã rút gọn, chia khối, mức kẹt xe theo đoạn | khi có tuyến mới; chỉ với nguồn có hình tuyến |
 | `p` điểm | điện thoại → đồng hồ | camera gần vị trí hiện tại | khi vào vùng mới |
-| `l` vị trí | điện thoại → đồng hồ | toạ độ, hướng đi | vài giây một lần, chỉ khi trang bản đồ đang mở |
+| `b` bản đồ | điện thoại → đồng hồ | các con đường quanh xe, chia khối | khi xe đi đủ xa; vị trí và hướng đi nằm trong `s`, khoảng mỗi giây |
+| `hi` lời chào | đồng hồ → điện thoại | app đồng hồ vừa mở, xin gửi lại từ đầu | khi mở app |
 | `m` đánh dấu | đồng hồ → điện thoại | loại, giá trị, thời điểm bấm | khi bấm |
 | `c` lệnh | đồng hồ → điện thoại | đổi chế độ, trang đang mở, bỏ qua cảnh báo | khi bấm |
 | `h` giữ kết nối | hai chiều | phiên bản giao thức, pin | 30 giây một lần |

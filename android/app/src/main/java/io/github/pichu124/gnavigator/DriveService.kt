@@ -15,6 +15,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import io.github.pichu124.gnavigator.link.NearbyMap
 import io.github.pichu124.gnavigator.link.WatchLink
 import io.github.pichu124.gnavigator.route.GoogleLine
 import io.github.pichu124.gnavigator.route.NavSession
@@ -25,10 +26,12 @@ import io.github.pichu124.gnavigator.safety.SafetyEngine
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 /**
  * Dịch vụ tiền cảnh trong lúc lái: lấy vị trí mỗi giây, chạy SafetyEngine, gửi biển tốc độ, cảnh báo
- * và camera sang đồng hồ. Không cần đặt điểm đến. Vị trí chỉ dùng trong máy, không ghi ra tệp.
+ * camera và mảnh bản đồ quanh xe sang đồng hồ. Không cần đặt điểm đến. Vị trí chỉ gửi sang đồng hồ,
+ * không ghi ra tệp.
  */
 class DriveService : Service() {
     private val handler by lazy { Handler(mainLooper) }
@@ -37,6 +40,8 @@ class DriveService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var active = false
     private var demo: Iterator<Fix>? = null
+    private var nearby: NearbyMap? = null
+    private val mapThread by lazy { Executors.newSingleThreadExecutor() }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -73,6 +78,7 @@ class DriveService : Service() {
             if (!active) return@load
             val vehicle = Roads.vehicle(this)
             engine = SafetyEngine(data, vehicle, WatchLink::offer)
+            nearby = NearbyMap(data, WatchLink.relay::mapWaiting)
             Navigator.graph(this) { g -> if (active && g != null) line = GoogleLine(g, vehicle, WatchLink::offer) { countCorner(this, it) } }
             useSource(isDemo)
         }
@@ -165,6 +171,18 @@ class DriveService : Service() {
         lastAccuracyM = fix.accuracyM.toInt()
         engine?.onFix(fix)
         if (Navigator.active) line?.forget() else line?.onFix(fix)
+        sendMap(fix)
+    }
+
+    /** Cắt bản đồ mất vài chục ms nên làm ở luồng riêng. */
+    private fun sendMap(fix: Fix) {
+        val map = nearby ?: return
+        val e = engine ?: return
+        if (!WatchLink.drawsMap) return
+        for (cut in map.due(fix.lat, fix.lon, e.heading, e.speedKmh)) mapThread.execute {
+            val messages = map.messages(cut)
+            handler.post { if (active) messages.forEach(WatchLink::offer) }
+        }
     }
 
     override fun onDestroy() {
@@ -179,6 +197,8 @@ class DriveService : Service() {
             handler.removeCallbacksAndMessages(null)
             demo = null
             engine = null
+            nearby = null
+            mapThread.shutdown()
             line?.clear(counted = false)
             line = null
             wakeLock?.let { if (it.isHeld) it.release() }

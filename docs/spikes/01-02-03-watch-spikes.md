@@ -84,6 +84,21 @@ Biểu tượng app phải là 65×65 (SDK cảnh báo khi dùng 70×70).
 - Mới kiểm tra cú pháp; chưa biên dịch bằng SDK. Cần xem: có chấm vị trí không, bản đồ có bám theo xe không, có nhấp
   nháy khi vẽ lại 5 giây một lần không.
 
+### Bản đồ Garmin đứng yên trên đường thật; chuyển sang bản đồ tự vẽ (25/12)
+
+- **Trên đường thật, trang bản đồ Garmin (0.3.0) không chạy theo xe.** Nguyên nhân chưa xác nhận được trên máy; hai khả năng:
+  trang đó đặt tâm theo GPS của đồng hồ, mà app xin GPS thường, bắt chậm khi ngồi trong ô tô; và trên diễn đàn nhà phát triển
+  Garmin có nhiều báo cáo bản đồ có sẵn nạp chậm hoặc đứng hình trong app.
+- **Hướng mới (đồng hồ 0.4.0):** `watch/source/LiveMap.mc` tự vẽ bản đồ, xoay theo hướng đi. Điện thoại gửi vị trí mỗi giây và các
+  con đường quanh xe (thông điệp `b`), nên không phụ thuộc GPS và bản đồ của đồng hồ. Đây là đổi quyết định 4 trong
+  `docs/plan.md` (trước đây chọn không truyền bản đồ sang đồng hồ): một mảnh khoảng 600 điểm, đi qua Bluetooth vừa đủ.
+- Bản đồ Garmin giữ làm trang thứ ba, giờ xin GPS nhiều hệ vệ tinh và lấy vị trí của điện thoại khi có.
+- **Đã thử trên máy tính** (code đồng hồ dịch sang JavaScript, dữ liệu đường thật, chuyến giả): xe vẽ ra lệch chỗ thật thường dưới
+  1 m, 95 % dưới 2 m khi mỗi thông điệp mất 0,45–0,7 giây; khi mất 1,5 giây thì 95 % dưới 25 m, lúc cua lệch nhiều nhất khoảng 85 m.
+  Mở app đồng hồ giữa chuyến: bản đồ hiện sau khoảng 7 giây khi kết nối tốt, 30–40 giây khi mỗi thông điệp mất 1,5 giây, lâu nhất 75 giây
+  khi còn hỏng 1/10 số lần gửi (160 lượt mô phỏng, lượt nào cũng nhận được).
+- **Chưa thử trên đồng hồ thật:** tốc độ vẽ, độ trễ Bluetooth thật, pin, và màn hình tự tắt khi hạ tay.
+
 ## Thử dẫn đường thật (khi có cáp)
 
 App điện thoại `gnavigator` 0.1.0 đã nối thông: đọc thông báo Google Maps, đổi ảnh mũi tên thành kiểu bước, gửi

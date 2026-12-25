@@ -27,7 +27,7 @@ class RelayTest {
         relay.offer(g(300)); relay.offer(g(290)); relay.offer(s(50)); relay.offer(g(280))
         assertEquals(1, out.size)
         relay.onComplete(true); relay.onComplete(true); relay.onComplete(true)
-        assertEquals(listOf(g(300), g(280), s(50)), out)
+        assertEquals("dẫn đường và tốc độ đi chung", listOf(g(300), s(50) + g(280)), out)
         assertEquals(1, relay.skipped)
     }
 
@@ -97,7 +97,26 @@ class RelayTest {
         relay.offer(s(50)); relay.onComplete(true)
         out.clear()
         relay.reset(); relay.onComplete(true)
-        assertEquals(listOf(g(300), s(50)), out)
+        assertEquals(listOf(s(50) + g(300)), out)
+    }
+
+    @Test fun lostMergedMessageLosesBoth() {
+        relay.offer(turn); relay.offer(g(300)); relay.offer(s(50)); relay.onComplete(true)
+        assertEquals(s(50) + g(300), out.last())
+        relay.onComplete(false)
+        relay.offer(s(50)); relay.onComplete(true)
+        assertEquals("tốc độ chưa tới nên phải gửi lại", s(50), out.last())
+        relay.offer(g(300))
+        assertEquals(g(300), out.last())
+    }
+
+    @Test fun slowLinkStillCarriesPosition() {
+        for (n in 0 until 30) {
+            relay.offer(g(1000 - n)); relay.offer(s(n)); relay.offer(b(0, n / 10, n % 10))
+            relay.onComplete(true)
+        }
+        assertEquals(true, out.count { "lim" in it } >= 14)
+        assertEquals(true, out.count { it["k"] == "b" } >= 14)
     }
 
     @Test fun endAndStopAreBothDelivered() {
@@ -142,7 +161,7 @@ class RelayTest {
         relay.offer(cmd("end")); finish()
         out.clear()
         relay.reset(); finish()
-        assertEquals(emptyList<Any>(), out)
+        assertEquals("chỉ nhắc lại là hết dẫn đường", listOf(cmd("end")), out)
     }
 
     @Test fun routeStillArrivesWhenGuidanceNeverStops() {
@@ -172,5 +191,167 @@ class RelayTest {
         repeat(20) { clock += 2_000; relay.keepAlive(); relay.onComplete(false) }
         assertEquals(1 + 5, out.count { it["id"] == 8 })
         assertEquals("vẫn nhắc lại chỉ dẫn trong lúc tuyến gửi hỏng", 1 + 4, out.count { it == g(300) })
+    }
+
+    private fun b(layer: Int, id: Int, i: Int) = mapOf<String, Any>("k" to "b", "l" to layer, "id" to id, "i" to i)
+
+    @Test fun mapPiecesArriveAfterEverythingElse() {
+        relay.offer(s(50))
+        for (i in 0..1) relay.offer(b(1, 5, i))
+        for (i in 0..1) relay.offer(b(0, 4, i))
+        relay.offer(r(1, 0)); relay.offer(g(300))
+        assertEquals(true, relay.mapWaiting(0))
+        finish()
+        assertEquals(listOf(s(50), g(300), r(1, 0), b(0, 4, 0), b(0, 4, 1), b(1, 5, 0), b(1, 5, 1)), out)
+        assertEquals(false, relay.mapWaiting(0))
+    }
+
+    @Test fun newMapPieceReplacesOnlyItsOwnLayer() {
+        relay.offer(s(50))
+        for (i in 0..2) relay.offer(b(0, 1, i))
+        relay.offer(b(1, 2, 0))
+        relay.offer(b(0, 3, 0))
+        finish()
+        assertEquals(listOf(s(50), b(0, 3, 0), b(1, 2, 0)), out)
+    }
+
+    @Test fun stoppingForgetsTheMap() {
+        relay.offer(b(0, 1, 0)); finish()
+        relay.offer(cmd("stop")); finish()
+        out.clear()
+        relay.reset(); finish()
+        assertEquals("chỉ nhắc lại là đã dừng", listOf(cmd("stop")), out)
+    }
+
+    @Test fun lostMapPieceIsSentAgain() {
+        relay.offer(b(0, 1, 0)); relay.onComplete(false)
+        clock = 2_000
+        relay.keepAlive()
+        assertEquals(listOf(b(0, 1, 0), b(0, 1, 0)), out)
+    }
+
+    @Test fun watchAppOpenedLateGetsEverythingWithoutLosingAnAlert() {
+        relay.offer(g(300)); relay.onComplete(true)
+        relay.offer(b(0, 1, 0)); repeat(8) { relay.onComplete(false); clock += 2_000; relay.keepAlive() }
+        relay.offer(s(50)); relay.offer(turn)
+        out.clear()
+        relay.resend()
+        finish()
+        assertEquals(turn, out.first())
+        assertEquals(setOf(turn, s(50) + g(300), b(0, 1, 0)), out.toSet())
+    }
+
+    @Test fun positionSaysHowOldItWillBe() {
+        val at = s(50) + ("kmh" to 30)
+        relay.offer(at); clock = 700; relay.onComplete(true)
+        assertEquals("lần đầu đoán nửa giây", 500, out.last()["w"])
+        relay.offer(turn); relay.offer(at + ("kmh" to 31))
+        clock = 1_000; relay.onComplete(true)
+        val w = out.last()["w"] as Int
+        assertEquals("chờ 300 ms rồi mới đi", true, w in 700..900)
+        clock = 1_500; relay.onComplete(true)
+        relay.offer(at + ("kmh" to 31))
+        assertEquals("tuổi của vị trí không tính là nội dung mới", 3, out.size)
+    }
+
+    /** Đường truyền chậm: mỗi thông điệp mất [sendMs]. Trả về những thông điệp đã tới nơi. */
+    private fun drive(seconds: Int, sendMs: Int, eachSecond: (Int) -> Unit): List<Map<String, Any>> {
+        var arrived = 0
+        var busy = 0
+        for (ms in 0 until seconds * 1000 step 100) {
+            clock = ms.toLong()
+            if (out.size > arrived) busy += 100
+            if (busy >= sendMs) { busy = 0; arrived++; relay.onComplete(true) }
+            if (ms % 1000 == 0) eachSecond(ms / 1000)
+        }
+        return out.take(arrived)
+    }
+
+    @Test fun repeatedGreetingsDoNotRestartTheMap() {
+        val got = drive(90, 1_500) { t ->
+            relay.offer(g(5000 - t)); relay.offer(s(50) + ("kmh" to t))
+            if (t == 0) { for (i in 0..5) relay.offer(b(0, 1, i)); for (i in 0..3) relay.offer(b(1, 2, i)) }
+            if (t % 10 == 3) relay.resend() // đồng hồ chưa đủ mảnh nên chào mỗi 10 giây
+        }
+        assertEquals("mọi khối phải tới dù đồng hồ chào liên tục", 10, got.filter { it["k"] == "b" }.toSet().size)
+    }
+
+    @Test fun alertDoesNotDelayGuidance() {
+        relay.offer(b(0, 1, 0))
+        relay.offer(turn); relay.offer(g(50)); relay.offer(s(50))
+        for (i in 1..3) relay.offer(b(0, 1, i))
+        repeat(3) { relay.onComplete(true) }
+        assertEquals(listOf(b(0, 1, 0), turn, s(50) + g(50)), out.take(3))
+    }
+
+    @Test fun oldPositionIsNeverSentAsNew() {
+        relay.offer(s(50) + ("kmh" to 60)); relay.onComplete(true)
+        clock = 10_000; relay.keepAlive(); finish()
+        assertEquals("mất GPS: nhắc lại vị trí cũ thì phải nói là đã cũ", 2, out.count { it["k"] == "s" })
+        assertEquals(6_000, out.last { it["k"] == "s" }["w"])
+        clock = 12_000; relay.resend(); finish()
+        assertEquals(3, out.count { it["k"] == "s" })
+        assertEquals(6_000, out.last { it["k"] == "s" }["w"])
+    }
+
+    @Test fun lostStopPositionIsSentAgainWhileGuiding() {
+        relay.offer(g(300)); relay.onComplete(true)
+        relay.offer(s(50) + ("kmh" to 0)); relay.onComplete(false)
+        out.clear()
+        clock = 2_000; relay.keepAlive(); finish()
+        assertEquals(1, out.count { it["kmh"] == 0 })
+    }
+
+    @Test fun lostEndOfGuidanceIsSentAgain() {
+        relay.offer(g(300)); relay.onComplete(true)
+        relay.offer(cmd("end")); relay.onComplete(false)
+        out.clear()
+        relay.offer(s(50)); finish()
+        clock = 2_000; relay.keepAlive(); finish()
+        assertEquals(1, out.count { it == cmd("end") })
+        relay.offer(g(900)); finish(); out.clear()
+        relay.reset(); finish()
+        assertEquals("dẫn đường mới rồi thì thôi", 0, out.count { it == cmd("end") })
+    }
+
+    @Test fun freshPhoneProcessTellsTheWatchThereIsNoGuidance() {
+        relay.offer(s(50)); finish()
+        clock = 2_000; relay.keepAlive(); finish()
+        clock = 4_000; relay.keepAlive(); finish()
+        assertEquals("nói đúng một lần", 1, out.count { it["k"] == "c" && it["x"] == "end" })
+    }
+
+    @Test fun doesNotHammerAWatchThatIsGone() {
+        relay.offer(s(50)); relay.onComplete(false)
+        repeat(60) { clock += 2_000; relay.keepAlive(); relay.onComplete(false); relay.onComplete(false) }
+        assertEquals("hai phút: vài lần thử lại, rồi theo nhịp 10 giây", true, out.count { it["k"] == "s" } in 12..20)
+        assertEquals(true, out.count { it["k"] == "c" } <= 5)
+    }
+
+    @Test fun stopIsSentEvenWhenTheLastCallbackNeverComes() {
+        relay.offer(s(50))
+        relay.offer(cmd("stop"))
+        clock = 12_000; relay.keepAlive(); finish()
+        assertEquals(1, out.count { it == cmd("stop") })
+    }
+
+    @Test fun endOfGuidanceSurvivesALongOutage() {
+        relay.offer(g(300)); relay.onComplete(true)
+        relay.offer(cmd("end"))
+        for (t in 1..40) { clock = t * 1_000L; relay.offer(s(t)); if (t % 2 == 0) relay.keepAlive(); repeat(4) { relay.onComplete(false) } }
+        out.clear()
+        for (t in 41..50) { clock = t * 1_000L; relay.offer(s(t)); if (t % 2 == 0) relay.keepAlive(); finish() }
+        assertEquals("đường truyền tốt lại thì phải gửi được", 1, out.count { it == cmd("end") })
+    }
+
+    @Test fun newGuidanceAfterALostEndClearsTheOldLine() {
+        relay.offer(g(300)); relay.offer(r(1, 0)); finish()
+        relay.offer(cmd("end")); relay.onComplete(false)
+        relay.offer(g(900)); finish()
+        clock = 2_000; relay.keepAlive(); finish()
+        assertEquals("đồng hồ phải xoá đường cũ", emptyList<Int>(), out.last { it["k"] == "r" }["q"])
+        relay.offer(r(2, 0)); finish(); out.clear()
+        relay.reset(); finish()
+        assertEquals("có tuyến thật rồi thì thôi", listOf(r(2, 0)), out.filter { it["k"] == "r" })
     }
 }

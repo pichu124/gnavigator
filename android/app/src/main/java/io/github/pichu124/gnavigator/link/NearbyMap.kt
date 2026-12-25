@@ -1,0 +1,267 @@
+package io.github.pichu124.gnavigator.link
+
+import io.github.pichu124.gnavigator.Protocol
+import io.github.pichu124.gnavigator.safety.Geo
+import io.github.pichu124.gnavigator.safety.RoadData
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * Cắt mảnh bản đồ quanh xe để gửi sang đồng hồ (thông điệp `b`, protocol/messages.md). Đồng hồ tự vẽ mảnh này
+ * theo vị trí điện thoại gửi, vì bản đồ có sẵn của Garmin không chạy theo xe kịp.
+ *
+ * Mỗi lớp có số điểm tối đa. Chỗ dày đường thì bỏ bớt đường nhỏ ở xa trước, đường lớn được giữ xa hơn.
+ * Tâm mảnh đặt lệch về phía trước xe, và chạy nhanh thì mảnh rộng hơn, để mảnh mới tới kịp trước khi hết mảnh cũ.
+ * Không phụ thuộc Android để kiểm thử được bằng JUnit.
+ *
+ * [waiting] cho biết mảnh trước của một lớp đã sang hết chưa: đường truyền chậm mà cứ cắt mảnh mới thì
+ * không mảnh nào tới đủ.
+ */
+class NearbyMap(
+    private val data: RoadData,
+    private val waiting: (layer: Int) -> Boolean = { false },
+    private var id: Int = (System.nanoTime() / 1_000_000 % 1_000_000).toInt(),
+) {
+    /**
+     * Đi [moveM] mét thì cắt lại; tâm mảnh ở [leadM] mét phía trước xe. [lowest]: cấp đường thấp nhất còn gửi,
+     * xem [RoadData.roadClass].
+     */
+    class Layer(val id: Int, val radiusM: Double, val moveM: Double, val leadM: Double, val toleranceM: Double,
+                val maxPoints: Int, val lowest: Int)
+
+    /** Một mảnh cần cắt: lớp nào, tâm ở đâu. */
+    class Cut(val layer: Layer, val lat: Double, val lon: Double)
+
+    private class Last(val layer: Layer, val lat: Double, val lon: Double)
+
+    private val last = HashMap<Int, Last>()
+    private var fast = false
+
+    /** Những mảnh cần cắt vì xe đã đi đủ xa; gọi mỗi khi có vị trí mới. [heading] null: chưa rõ hướng. */
+    fun due(lat: Double, lon: Double, heading: Double?, kmh: Int): List<Cut> {
+        fast = kmh >= (if (fast) SLOW_KMH else FAST_KMH)
+        return listOf(if (fast) NEAR_FAST else NEAR_SLOW, WIDE).filter { layer ->
+            val old = last[layer.id]
+            val moved = if (old == null) 0.0 else Geo.offset(old.lat, old.lon, lat, lon).let { (x, y) -> Geo.hypot(x, y) }
+            val now = old == null || moved >= TOO_FAR * layer.moveM ||
+                ((moved >= layer.moveM || old.layer !== layer) && !waiting(layer.id))
+            if (now) last[layer.id] = Last(layer, lat, lon)
+            now
+        }.map { layer ->
+            val h = (heading ?: 0.0) * PI / 180
+            val lead = if (heading == null) 0.0 else layer.leadM
+            Cut(layer, lat + lead * cos(h) / M_PER_DEG, lon + lead * sin(h) / (M_PER_DEG * cos(lat * PI / 180)))
+        }
+    }
+
+    /** Một mảnh thành nhiều khối nhỏ; đồng hồ đổi mảnh khi đã nhận đủ khối. */
+    @Synchronized
+    fun messages(cut: Cut): List<Map<String, Any>> {
+        val layer = cut.layer
+        val y = (cut.lat * 1e5).roundToInt()
+        val x = (cut.lon * 1e5).roundToInt()
+        val chunks = pack(layer, y / 1e5, x / 1e5).chunked(CHUNK).ifEmpty { listOf(emptyList()) }
+        id++
+        return chunks.mapIndexed { i, q ->
+            mapOf("v" to Protocol.VERSION, "k" to "b", "l" to layer.id, "id" to id, "i" to i, "of" to chunks.size,
+                "y" to y, "x" to x, "q" to q)
+        }
+    }
+
+    /** Một nét liền: các điểm (đông, bắc) mét so với tâm mảnh. */
+    private class Line(val kind: Int, var xs: DoubleArray, var ys: DoubleArray) {
+        val size get() = xs.size
+    }
+
+    private fun pack(layer: Layer, lat: Double, lon: Double): List<Int> {
+        val lines = join(clipped(layer, lat, lon)).map { simplify(it, layer.toleranceM) }
+        val chosen = ArrayList<Line>()
+        var left = layer.maxPoints
+        for (line in lines.sortedBy { distance(it) * WEIGHT[it.kind] }) {
+            if (line.size > left) continue
+            left -= line.size
+            chosen.add(line)
+        }
+        chosen.sortByDescending { it.kind } // đường nhỏ vẽ trước, đường lớn đè lên
+        val out = ArrayList<Int>(layer.maxPoints - left)
+        for (line in chosen) for (i in 0 until line.size) {
+            out.add((line.xs[i].roundToInt() + OFFSET) or ((line.ys[i].roundToInt() + OFFSET) shl 13) or
+                (line.kind shl 26) or (if (i == 0) 1 shl 29 else 0))
+        }
+        return out
+    }
+
+    /** Các đường trong khung vuông quanh tâm, cắt đúng ở mép khung. */
+    private fun clipped(layer: Layer, lat: Double, lon: Double): List<Line> {
+        val r = layer.radiusM
+        val kx = M_PER_E6 * cos(lat * PI / 180)
+        val lat0 = lat * 1e6
+        val lon0 = lon * 1e6
+        val ways = HashSet<Int>()
+        data.forEachSegmentIn((lat0 - r / M_PER_E6).toInt(), (lon0 - r / kx).toInt(), (lat0 + r / M_PER_E6).toInt(), (lon0 + r / kx).toInt()) { i ->
+            val w = data.pointWay[i]
+            if (data.roadClass(w) <= layer.lowest) ways.add(w)
+        }
+        val out = ArrayList<Line>()
+        for (w in ways) {
+            val kind = kind(w)
+            val xs = ArrayList<Double>()
+            val ys = ArrayList<Double>()
+            fun flush() {
+                if (xs.size >= 2) out.add(Line(kind, xs.toDoubleArray(), ys.toDoubleArray()))
+                xs.clear()
+                ys.clear()
+            }
+            for (i in data.firstPoint(w) until data.lastPoint(w)) {
+                val ax = (data.lonE6[i] - lon0) * kx
+                val ay = (data.latE6[i] - lat0) * M_PER_E6
+                val dx = (data.lonE6[i + 1] - data.lonE6[i]) * kx
+                val dy = (data.latE6[i + 1] - data.latE6[i]) * M_PER_E6
+                var t0 = 0.0
+                var t1 = 1.0
+                fun edge(p: Double, d: Double) {
+                    if (d == 0.0) { if (abs(p) > r) t1 = -1.0 } else {
+                        t0 = max(t0, min((-r - p) / d, (r - p) / d))
+                        t1 = min(t1, max((-r - p) / d, (r - p) / d))
+                    }
+                }
+                edge(ax, dx)
+                edge(ay, dy)
+                if (t0 >= t1) {
+                    flush()
+                    continue
+                }
+                if (t0 > 0.0) flush()
+                if (xs.isEmpty()) {
+                    xs.add(ax + t0 * dx)
+                    ys.add(ay + t0 * dy)
+                }
+                xs.add(ax + t1 * dx)
+                ys.add(ay + t1 * dy)
+                if (t1 < 1.0) flush()
+            }
+            flush()
+        }
+        return out
+    }
+
+    /** Dữ liệu cắt đường ở mỗi ngã rẽ; nối lại các khúc cùng cấp đi gần thẳng để đỡ tốn điểm. */
+    private fun join(lines: List<Line>): List<Line> {
+        fun key(kind: Int, x: Double, y: Double) = Triple(kind, (x * 10).roundToInt(), (y * 10).roundToInt())
+        val ends = HashMap<Triple<Int, Int, Int>, MutableList<Line>>()
+        for (l in lines) {
+            ends.getOrPut(key(l.kind, l.xs.first(), l.ys.first())) { ArrayList(4) }.add(l)
+            ends.getOrPut(key(l.kind, l.xs.last(), l.ys.last())) { ArrayList(4) }.add(l)
+        }
+        val used = HashSet<Line>()
+        val out = ArrayList<Line>()
+        for (first in lines) {
+            if (!used.add(first)) continue
+            val line = first
+            repeat(2) { // nối tiếp ở đầu cuối, rồi lật lại nối ở đầu kia
+                while (true) {
+                    val n = line.size
+                    val x = line.xs[n - 1]
+                    val y = line.ys[n - 1]
+                    val heading = Geo.bearing(x - line.xs[n - 2], y - line.ys[n - 2])
+                    var best: Line? = null
+                    var bestTurn = JOIN_TURN
+                    for (l in ends[key(line.kind, x, y)].orEmpty()) {
+                        if (l in used) continue
+                        val fwd = starts(l, x, y)
+                        val a = if (fwd) 0 else l.size - 1
+                        val b = if (fwd) 1 else l.size - 2
+                        val turn = Geo.angle(heading, Geo.bearing(l.xs[b] - l.xs[a], l.ys[b] - l.ys[a]))
+                        if (turn < bestTurn) {
+                            best = l
+                            bestTurn = turn
+                        }
+                    }
+                    val next = best ?: break
+                    used.add(next)
+                    val fwd = starts(next, x, y)
+                    line.xs += (if (fwd) next.xs else next.xs.reversedArray()).drop(1)
+                    line.ys += (if (fwd) next.ys else next.ys.reversedArray()).drop(1)
+                }
+                line.xs = line.xs.reversedArray()
+                line.ys = line.ys.reversedArray()
+            }
+            out.add(line)
+        }
+        return out
+    }
+
+    private fun starts(l: Line, x: Double, y: Double) = abs(l.xs.first() - x) < 0.2 && abs(l.ys.first() - y) < 0.2
+
+    /** Douglas–Peucker: bỏ các điểm lệch dưới [tolerance] mét. */
+    private fun simplify(line: Line, tolerance: Double): Line {
+        val keep = BooleanArray(line.size)
+        keep[0] = true
+        keep[line.size - 1] = true
+        val stack = ArrayDeque(listOf(0 to line.size - 1))
+        while (stack.isNotEmpty()) {
+            val (a, b) = stack.removeLast()
+            var worst = -1
+            var far = tolerance
+            for (i in a + 1 until b) {
+                val d = toSegment(line.xs[i], line.ys[i], line.xs[a], line.ys[a], line.xs[b], line.ys[b])
+                if (d > far) {
+                    far = d
+                    worst = i
+                }
+            }
+            if (worst < 0) continue
+            keep[worst] = true
+            stack.addLast(a to worst)
+            stack.addLast(worst to b)
+        }
+        val at = keep.indices.filter { keep[it] }
+        return Line(line.kind, DoubleArray(at.size) { line.xs[at[it]] }, DoubleArray(at.size) { line.ys[at[it]] })
+    }
+
+    /** Mét từ tâm tới chỗ gần nhất của nét. */
+    private fun distance(l: Line) =
+        (0 until l.size - 1).minOf { toSegment(0.0, 0.0, l.xs[it], l.ys[it], l.xs[it + 1], l.ys[it + 1]) }
+
+    private fun toSegment(px: Double, py: Double, ax: Double, ay: Double, bx: Double, by: Double): Double {
+        val dx = bx - ax
+        val dy = by - ay
+        val len2 = dx * dx + dy * dy
+        val t = if (len2 == 0.0) 0.0 else (((px - ax) * dx + (py - ay) * dy) / len2).coerceIn(0.0, 1.0)
+        return Geo.hypot(px - ax - t * dx, py - ay - t * dy)
+    }
+
+    /** Nhóm để đồng hồ chọn màu và độ dày: 0 cao tốc, quốc lộ … 4 đường khu dân cư, 5 ngõ và đường nội bộ. */
+    private fun kind(way: Int) = when {
+        data.isAlley(way) -> 5
+        else -> when (data.roadClass(way)) {
+            in 0..3 -> 0
+            in 4..5 -> 1
+            in 6..7 -> 2
+            in 8..9 -> 3
+            in 10..12 -> 4
+            else -> 5
+        }
+    }
+
+    companion object {
+        // Đồng hồ nhìn được xa nhất 0,5 km phía trước ở lớp gần, 1,5 km ở lớp rộng.
+        val NEAR_SLOW = Layer(0, radiusM = 900.0, moveM = 200.0, leadM = 250.0, toleranceM = 3.0, maxPoints = 600, lowest = 13)
+        val NEAR_FAST = Layer(0, radiusM = 1_700.0, moveM = 500.0, leadM = 800.0, toleranceM = 6.0, maxPoints = 480, lowest = 11)
+        val WIDE = Layer(1, radiusM = 2_900.0, moveM = 800.0, leadM = 700.0, toleranceM = 12.0, maxPoints = 480, lowest = 9)
+        private const val FAST_KMH = 60
+        private const val SLOW_KMH = 45
+        private val WEIGHT = doubleArrayOf(0.2, 0.3, 0.5, 0.7, 1.0, 3.0)
+        private const val CHUNK = 120
+        private const val TOO_FAR = 3
+        private const val JOIN_TURN = 50.0
+        private const val OFFSET = 4096
+        private const val M_PER_DEG = 111_320.0
+        private const val M_PER_E6 = M_PER_DEG / 1e6
+    }
+}

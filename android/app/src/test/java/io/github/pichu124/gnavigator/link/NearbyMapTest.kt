@@ -1,0 +1,133 @@
+package io.github.pichu124.gnavigator.link
+
+import io.github.pichu124.gnavigator.safety.RoadData
+import io.github.pichu124.gnavigator.safety.TestRoads
+import io.github.pichu124.gnavigator.safety.TestWay
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+import kotlin.math.abs
+
+class NearbyMapTest {
+    private class Dot(val x: Int, val y: Int, val kind: Int, val start: Boolean)
+
+    private val near = NearbyMap.NEAR_SLOW
+
+    /** Giải mã đúng như đồng hồ làm (LiveMap.mc). */
+    private fun dots(messages: List<Map<String, Any>>) = messages.flatMap { m ->
+        @Suppress("UNCHECKED_CAST")
+        (m["q"] as List<Int>).map { v -> Dot((v and 0x1FFF) - 4096, ((v shr 13) and 0x1FFF) - 4096, (v shr 26) and 7, (v shr 29) and 1 == 1) }
+    }
+
+    private fun cut(data: RoadData, x: Double = 0.0, y: Double = 0.0, layer: NearbyMap.Layer = near) =
+        dots(NearbyMap(data).messages(NearbyMap.Cut(layer, TestRoads.lat(y), TestRoads.lon(x))))
+
+    private fun close(want: List<Pair<Int, Int>>, got: List<Dot>) {
+        assertEquals(want.size, got.size)
+        want.zip(got).forEach { (w, g) -> assertTrue("$w khác ${g.x}, ${g.y}", abs(w.first - g.x) <= 1 && abs(w.second - g.y) <= 1) }
+    }
+
+    @Test fun joinsPiecesOfOneRoadAndDropsPointsOnTheLine() {
+        val d = cut(TestRoads.data(listOf(
+            TestWay("A", 0, 50, 2, 0.0 to -300.0, 0.0 to 0.0),
+            TestWay("A", 0, 50, 2, 0.0 to 0.0, 1.0 to 150.0, 0.0 to 300.0),
+        )))
+        assertEquals(1, d.count { it.start })
+        close(listOf(0 to -300, 0 to 300), if (d[0].y < 0) d else d.reversed())
+        assertEquals(2, d[0].kind)
+    }
+
+    @Test fun keepsCrossingRoadsApart() {
+        val d = cut(TestRoads.data(listOf(
+            TestWay("A", 0, 50, 2, 0.0 to -300.0, 0.0 to 0.0),
+            TestWay("B", 0, 50, 2, 0.0 to 0.0, 300.0 to 0.0),
+        )))
+        assertEquals(2, d.count { it.start })
+        assertEquals(4, d.size)
+    }
+
+    @Test fun cutsLongRoadAtTheEdge() {
+        val d = cut(TestRoads.data(listOf(TestWay("A", 0, 80, 2, -1500.0 to 0.0, 1500.0 to 0.0, roadClass = 0))))
+        close(listOf(-900 to 0, 900 to 0), d.sortedBy { it.x })
+        assertEquals(0, d[0].kind)
+    }
+
+    @Test fun positionIsMeasuredFromTheOriginInTheMessage() {
+        val map = NearbyMap(TestRoads.data(listOf(TestWay("A", 0, 50, 2, 100.0 to -50.0, 100.0 to 350.0))))
+        val m = map.messages(NearbyMap.Cut(near, TestRoads.lat(50.0), TestRoads.lon(40.0))).single()
+        assertEquals(Math.round(TestRoads.lat(50.0) * 1e5).toInt(), m["y"])
+        assertEquals(Math.round(TestRoads.lon(40.0) * 1e5).toInt(), m["x"])
+        close(listOf(60 to -100, 60 to 300), dots(listOf(m)).sortedBy { it.y })
+    }
+
+    @Test fun crowdedPlaceKeepsBigRoadsAndNearbyStreets() {
+        // Lưới phố nhỏ dày 20 m, cộng một đường lớn ở xa.
+        val grid = (-40..40).map { TestWay("n$it", 0, 40, 1, it * 20.0 to -800.0, it * 20.0 + 5 to 0.0, it * 20.0 to 800.0, roadClass = 11) } +
+            (-160..160).map { TestWay("h$it", 64, 40, 1, it * 5.0 to 850.0, it * 5.0 to 880.0, it * 5.0 + 4 to 890.0, roadClass = 11) }
+        val big = TestWay("lớn", 0, 80, 2, 850.0 to -850.0, 850.0 to 850.0, roadClass = 2)
+        val d = cut(TestRoads.data(grid + big))
+        assertTrue("${d.size}", d.size in 400..near.maxPoints)
+        assertTrue(d.any { it.kind == 0 })
+        assertEquals("đường nhỏ vẽ trước", d.map { it.kind }.sortedDescending(), d.map { it.kind })
+        assertEquals("phố giữ đủ", 81 * 3, d.count { it.kind == 4 })
+        assertTrue("ngõ ở xa phải nhường", d.count { it.kind == 5 } < 321 * 3)
+    }
+
+    @Test fun emptyPlaceStillReplacesTheOldPiece() {
+        val m = NearbyMap(TestRoads.data(listOf(TestWay("A", 0, 50, 2, 0.0 to 0.0, 0.0 to 100.0)))).messages(NearbyMap.Cut(near, 21.5, 105.8))
+        assertEquals(1, m.size)
+        assertEquals(1, m[0]["of"])
+        assertEquals(emptyList<Int>(), m[0]["q"])
+    }
+
+    @Test fun cutsAgainOnlyAfterMovingAndWaitsForSlowLink() {
+        var waiting = false
+        val map = NearbyMap(TestRoads.data(listOf(TestWay("A", 0, 50, 2, 0.0 to 0.0, 0.0 to 100.0))), { waiting })
+        fun at(y: Double, kmh: Int = 30) = map.due(TestRoads.lat(y), TestRoads.lon(0.0), 0.0, kmh).map { it.layer }
+        assertEquals(listOf(NearbyMap.NEAR_SLOW, NearbyMap.WIDE), at(0.0))
+        assertEquals(emptyList<Any>(), at(150.0))
+        waiting = true
+        assertEquals("mảnh trước chưa sang hết", emptyList<Any>(), at(250.0))
+        waiting = false
+        assertEquals(listOf(NearbyMap.NEAR_SLOW), at(260.0))
+        waiting = true
+        assertEquals("mảnh trước đã quá cũ", listOf(NearbyMap.NEAR_SLOW), at(870.0))
+        waiting = false
+        assertEquals(listOf(NearbyMap.WIDE), at(872.0))
+        assertEquals("chạy nhanh thì đổi ngay sang mảnh rộng hơn", listOf(NearbyMap.NEAR_FAST), at(875.0, 70))
+        assertEquals("chậm lại một chút thì chưa đổi", emptyList<Any>(), at(876.0, 50))
+        assertEquals(listOf(NearbyMap.NEAR_SLOW), at(877.0, 40))
+    }
+
+    @Test fun pieceIsCentredAheadOfTheVehicle() {
+        val map = NearbyMap(TestRoads.data(listOf(TestWay("A", 0, 50, 2, 0.0 to 0.0, 0.0 to 100.0))))
+        val east = map.due(TestRoads.lat(0.0), TestRoads.lon(0.0), 90.0, 30).first()
+        assertEquals(TestRoads.lat(0.0), east.lat, 1e-6)
+        assertEquals(TestRoads.lon(near.leadM), east.lon, 1e-6)
+        val unknown = NearbyMap(TestRoads.data(listOf(TestWay("A", 0, 50, 2, 0.0 to 0.0, 0.0 to 100.0))))
+            .due(TestRoads.lat(0.0), TestRoads.lon(0.0), null, 0).first()
+        assertEquals(TestRoads.lon(0.0), unknown.lon, 1e-9)
+    }
+
+    @Test fun realCityFitsTheBudget() {
+        val file = File(System.getProperty("roads.bin") ?: "src/main/assets/roads.bin")
+        assumeTrue("không có ${file.path}", file.exists())
+        val map = NearbyMap(RoadData.parse(file.readBytes()))
+        for ((name, lat, lon) in listOf(Triple("nội thành", 21.0300, 105.8500), Triple("ngoại thành", 20.9500, 105.7500))) {
+            for (layer in listOf(NearbyMap.NEAR_SLOW, NearbyMap.NEAR_FAST, NearbyMap.WIDE)) {
+                val t0 = System.nanoTime()
+                val m = map.messages(NearbyMap.Cut(layer, lat, lon))
+                val ms = (System.nanoTime() - t0) / 1_000_000
+                val d = dots(m)
+                val kinds = (0..5).map { k -> d.count { it.kind == k } }
+                println("NEARBY $name lớp ${layer.radiusM.toInt()} m: ${m.size} khối, ${d.size} điểm, ${d.count { it.start }} nét, theo cấp $kinds, $ms ms")
+                assertTrue(d.size in 20..layer.maxPoints)
+                assertTrue(m.size <= 5)
+                assertTrue(d.all { abs(it.x) <= layer.radiusM + 1 && abs(it.y) <= layer.radiusM + 1 })
+                assertTrue(d.first().start)
+            }
+        }
+    }
+}

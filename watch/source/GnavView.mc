@@ -13,7 +13,7 @@ import Toybox.WatchUi;
 // hiện theo điện thoại. Quá 15 giây không nhận gì thì dòng trên cùng báo mất tín hiệu.
 //
 // Chế độ mẫu: mỗi giây trừ 12 m (khoảng 43 km/h). Nút lên: bước sau, kèm kiểu rung. Nút Start: tạm dừng.
-// Nút xuống: trang bản đồ (MapPage).
+// Nút xuống: bản đồ chạy theo xe (LiveMap).
 class GnavView extends WatchUi.View {
     const ACCENT = 0x00A3FF;
     const RING_BG = 0x262626;
@@ -29,7 +29,9 @@ class GnavView extends WatchUi.View {
         View.initialize();
         _session = session;
         _steps = DemoData.steps();
-        load(0);
+        if (!_session.live) { // điện thoại có thể đã gửi dữ liệu thật ngay lúc mở app
+            load(0);
+        }
     }
 
     function session() as Session {
