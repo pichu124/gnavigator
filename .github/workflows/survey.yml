@@ -1,10 +1,14 @@
 name: survey
 
-# Bài đo một lần: dữ liệu miền Bắc có gì và nặng bao nhiêu. Không ảnh hưởng tới app.
+# Các bài đo chạy tay trên dữ liệu OSM miền Bắc (north: có gì, nặng bao nhiêu; lanes: ngã tư có ghi làn). Không ảnh hưởng tới app.
 on:
   push:
     paths: [".github/survey/**", ".github/workflows/survey.yml"]
   workflow_dispatch:
+    inputs:
+      script:
+        description: "Bài đo trong .github/survey: north hoặc lanes"
+        default: lanes
 
 permissions:
   contents: read
@@ -34,4 +38,4 @@ jobs:
           # Khung bao miền Bắc; bên trong chia lại theo ranh giới tỉnh.
           osmium extract -b 102.0,19.85,108.3,23.5 -s smart -S types=multipolygon,boundary osm/vietnam-latest.osm.pbf -o osm/north.osm.pbf --overwrite
           ls -l osm
-          /usr/bin/time -v python .github/survey/north.py osm/north.osm.pbf 2>&1
+          /usr/bin/time -v python .github/survey/${{ inputs.script || 'lanes' }}.py osm/north.osm.pbf 2>&1
