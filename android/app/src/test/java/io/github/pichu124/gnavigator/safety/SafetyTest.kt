@@ -103,11 +103,18 @@ class SafetyTest {
         assertEquals(listOf("K"), alerts())
     }
 
-    @Test fun doubtfulCameraIsShownApartAndNeverVibrates() {
+    @Test fun doubtfulCameraIsShownApartAndVibratesLikeOthers() {
         // 2 = chưa chắc, 3 = chưa chắc và đo tốc độ
-        val e = SafetyEngine(data(listOf(north), listOf(Triple(0.0, 600.0, 2), Triple(0.0, 650.0, 3))), Vehicle.CAR, out::add)
+        val slow = SafetyEngine(data(listOf(north), listOf(Triple(0.0, 600.0, 2))), Vehicle.CAR, out::add)
+        slow.driveNorth(0.0, 200.0, 40, 15)
+        assertEquals("không vượt tốc độ thì không rung", emptyList<Any?>(), alerts())
+        val radar = SafetyEngine(data(listOf(north), listOf(Triple(0.0, 600.0, 3))), Vehicle.CAR, out::add)
+        radar.driveNorth(0.0, 200.0, 40, 15)
+        assertEquals("đo tốc độ thì luôn rung", listOf("K"), alerts())
+        out.clear()
+        val e = SafetyEngine(data(listOf(north), listOf(Triple(0.0, 600.0, 2))), Vehicle.CAR, out::add)
         e.driveNorth(0.0, 200.0, 70, 15)
-        assertEquals("vượt tốc độ vẫn rung, camera thì không", listOf("V"), alerts())
+        assertEquals(listOf("V", "K"), alerts())
         val s = out.last { it["k"] == "s" }
         assertEquals(-1, s["cam"])
         assertTrue(s["cu"] as Int in 0..500)
@@ -121,6 +128,40 @@ class SafetyTest {
         assertEquals(-1, e.maybeCameraM)
         e.driveNorth(0.0, 510.0, 36, 1, 20_000)
         assertEquals(listOf(-1, -1), listOf(e.cameraM, e.maybeCameraM))
+    }
+
+    @Test fun cameraForTheOtherDirectionIsIgnored() {
+        fun kind(deg: Int) = 1 or 4 or ((deg / 11.25).roundToInt() shl 3)
+        val e = SafetyEngine(data(listOf(north), listOf(Triple(10.0, 600.0, kind(180)), Triple(0.0, 700.0, kind(10)))), Vehicle.CAR, out::add)
+        e.driveNorth(0.0, 400.0, 36, 1)
+        assertEquals(300, e.cameraM)
+    }
+
+    @Test fun cameraBehindABendIsSeenAndMeasuredAlongTheRoad() {
+        val bend = TestWay("Đường Cong", 0, 50, 2, 0.0 to 0.0, 0.0 to 300.0, 100.0 to 400.0, 300.0 to 400.0)
+        val e = SafetyEngine(data(listOf(bend), listOf(Triple(200.0, 400.0, 0))), Vehicle.CAR, out::add)
+        e.driveNorth(0.0, 100.0, 36, 1)
+        assertEquals(200 + 141 + 100, e.cameraM)
+    }
+
+    @Test fun cameraIsFollowedAcrossRoadPiecesButNotOntoSideRoads() {
+        val ways = listOf(
+            TestWay("Đường Bắc", 0, 50, 2, 0.0 to 0.0, 0.0 to 300.0),
+            TestWay("Đường Bắc", 0, 50, 2, 20.0 to 600.0, 0.0 to 300.0), // vẽ ngược chiều
+            TestWay("Đường Chéo", 0, 50, 2, 0.0 to 300.0, 250.0 to 600.0),
+        )
+        fun seen(cx: Double, cy: Double) = SafetyEngine(data(ways, listOf(Triple(cx, cy, 0))), Vehicle.CAR, out::add)
+            .also { it.driveNorth(0.0, 150.0, 36, 1) }.cameraM
+        assertEquals(400, seen(17.0, 550.0) / 10 * 10)
+        assertEquals("camera trên đường chéo", -1, seen(180.0, 550.0))
+    }
+
+    @Test fun fastDriverIsWarnedEarlier() {
+        val e = SafetyEngine(data(listOf(TestWay("Cao tốc", 1, 120, 2, 0.0 to 0.0, 0.0 to 3000.0)), listOf(Triple(0.0, 1000.0, 1))), Vehicle.CAR, out::add)
+        e.driveNorth(0.0, 540.0, 108, 1) // còn 460 m: hơn 15 giây
+        assertEquals(emptyList<Any?>(), alerts())
+        e.driveNorth(0.0, 560.0, 108, 1, 1_000)
+        assertEquals(listOf("K"), alerts())
     }
 
     @Test fun poorGpsIsIgnored() {

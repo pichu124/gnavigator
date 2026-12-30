@@ -71,6 +71,25 @@ def test_read_cameras_marks_doubtful_and_skips_unlocated(tmp_path):
     assert [(c[1], c[2]) for c in roadsdb.read_cameras(f)] == [(0, "A"), (2, "B"), (1, "D"), (3, "E")]
 
 
+def test_camera_heading_is_packed_with_its_kind(tmp_path):
+    f = tmp_path / "c.csv"
+    f.write_text("location,camera_type,status,match,lat,lon,heading\n"
+                 "Ra,đo tốc độ,planned,fixed,21.0,105.8,256\nVề,camera AI,,fixed,21.0,105.8,359\nKhông rõ,camera AI,,fixed,21.0,105.8,\n",
+                 encoding="utf-8")
+    kinds = [c[1] for c in roadsdb.read_cameras(f)]
+    assert [k & 7 for k in kinds] == [7, 4, 0]
+    assert [(k >> 3) * roadsdb.HEADING_STEP for k in kinds] == [258.75, 0, 0]
+    assert max(kinds) < 256
+
+
+def test_cameras_facing_opposite_ways_are_both_kept():
+    def kind(deg):
+        return roadsdb.CAMERA_UNSURE | roadsdb.CAMERA_HEADING | round(deg / roadsdb.HEADING_STEP) << 3
+    out, back, also_out = kind(253), kind(73), kind(250)
+    cams = [((105.8, 21.0), out, "ra"), ((105.8002, 21.0), back, "về"), ((105.8003, 21.0), also_out, "ra, ghi hai lần")]
+    assert [c[2] for c in roadsdb.drop_doubtful_twins(cams)] == ["ra", "về"]
+
+
 def test_doubtful_camera_next_to_another_is_dropped():
     sure, plan = 0, roadsdb.CAMERA_UNSURE
     cams = [((105.8000, 21.0), plan, "sát điểm đã có"), ((105.8003, 21.0), sure, "đã có"), ((105.8003, 21.0), sure, "đã có 2"),

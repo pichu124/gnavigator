@@ -11,7 +11,8 @@
         u32 tên, u8 cờ, i8 tầng, u8 cấp đường (chỉ số trong CLASSES),
         u8 x 4 giới hạn (ô tô xuôi, ô tô ngược, xe máy xuôi, xe máy ngược), u8 x 2 độ tin cậy (ô tô, xe máy),
         u16 số điểm, i32 lat, i32 lon (độ x 1e6), rồi (i16 dlat, i16 dlon) cho các điểm sau
-    u32 số camera, mỗi camera: i32 lat, i32 lon, u8 loại (bit 1 đo tốc độ, bit 2 chưa chắc chắn), u32 tên
+    u32 số camera, mỗi camera: i32 lat, i32 lon, u8 loại (1 đo tốc độ, 2 chưa chắc chắn, 4 có chiều đi;
+        5 bit còn lại là chiều đi, đơn vị 11,25 độ, 0 = bắc), u32 tên
     u32 số cấm rẽ, mỗi cái: u32 đường vào, i32 lat, i32 lon của nút, u32 đường ra, u8 cờ
         (1 "chỉ được đi" thay vì "cấm", 2 áp dụng cho ô tô, 4 áp dụng cho xe máy)
     u32 số vùng nền, mỗi vùng: u8 loại (0 nước, 1 công viên), u16 số điểm, rồi i32 lat, i32 lon mỗi điểm
@@ -44,7 +45,8 @@ CLASSES = ["motorway", "motorway_link", "trunk", "trunk_link", "primary", "prima
            "secondary_link", "tertiary", "tertiary_link", "unclassified", "residential", "living_street", "service"]
 RESTRICTED_VALUES = {"private", "destination", "delivery", "customers"}
 AREA_KINDS = {"water": 0, "park": 1}
-CAMERA_SPEED, CAMERA_UNSURE = 1, 2
+CAMERA_SPEED, CAMERA_UNSURE, CAMERA_HEADING = 1, 2, 4
+HEADING_STEP = 11.25
 CAMERA_TWIN_M = 60.0  # hai điểm trong khoảng này coi là cùng một nút
 MIN_AREA_M2 = 5_000.0
 AREA_TOLERANCE_M = 8.0
@@ -199,15 +201,22 @@ def read_cameras(path: Path) -> list[tuple[LonLat, int, str]]:
             kind = CAMERA_SPEED if "tốc độ" in (row.get("camera_type") or "") else 0
             if row.get("status") in ("planned", "unsure"):
                 kind |= CAMERA_UNSURE
+            if row.get("heading"):
+                kind |= CAMERA_HEADING | round(float(row["heading"]) / HEADING_STEP) % 32 << 3
             out.append(((float(row["lon"]), float(row["lat"])), kind, row["location"]))
     return out
 
 
+def _opposite(a: int, b: int) -> bool:
+    return bool(a & b & CAMERA_HEADING) and 8 < ((a >> 3) - (b >> 3)) % 32 < 24
+
+
 def drop_doubtful_twins(cameras: list[tuple[LonLat, int, str]]) -> list[tuple[LonLat, int, str]]:
-    """Bỏ điểm chưa chắc nằm sát một điểm đã có, để một nút không hiện hai dấu trái nghĩa nhau."""
+    """Bỏ điểm chưa chắc nằm sát một điểm đã có, để một nút không hiện hai dấu trái nghĩa nhau.
+    Hai camera cùng chỗ nhưng mỗi cái nhìn một chiều đường thì giữ cả hai."""
     kept = [c for c in cameras if not c[1] & CAMERA_UNSURE]
     for c in cameras:
-        if c[1] & CAMERA_UNSURE and all(haversine_m(c[0], k[0]) > CAMERA_TWIN_M for k in kept):
+        if c[1] & CAMERA_UNSURE and all(haversine_m(c[0], k[0]) > CAMERA_TWIN_M or _opposite(c[1], k[1]) for k in kept):
             kept.append(c)
     return kept
 

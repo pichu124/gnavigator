@@ -33,8 +33,14 @@ Danh sách gốc là ảnh đăng trên báo; bước chép ảnh thành CSV gia
 | `transcription_note` | không | Ghi chú khi chép từ ảnh: sửa chính tả tên đường, mốc, chữ đọc chưa chắc |
 | `status` | không | `operating` (mặc định, đã vận hành), `planned` (dự kiến) hoặc `unsure` (đã vận hành nhưng vị trí chỉ ước được) |
 | `lat`, `lon` | không | Toạ độ đọc tay trên bản đồ OSM khi tên đường không đủ để tìm; lý do ghi ở `transcription_note` |
+| `heading` | không | Chiều đi bị ghi hình, độ, 0 = bắc; để trống nếu nguồn không nói (coi như cả hai chiều) |
 
-Điểm `planned` và `unsure` được đánh dấu "chưa chắc" trong app: vẽ rỗng, nét đứt, dấu hỏi; không bao giờ rung.
+Báo chí nói đợt 2 có 30 camera đo tốc độ nhưng danh sách không ghi điểm nào. 30 điểm cuối (247–276) đều nằm trên đại lộ
+Thăng Long, cầu lớn và đường ra sân bay, nên được suy ra là nhóm này. 16 điểm đã có vị trí mang loại `đo tốc độ` (15 điểm tính
+theo số km và mốc trên OSM, cách tính và sai số ghi ở `transcription_note`); 14 điểm còn lại chưa định vị được.
+
+Điểm `planned` và `unsure` được đánh dấu "chưa chắc" trong app: vẽ rỗng, nét đứt, dấu hỏi. Chúng rung theo cùng quy tắc
+với điểm chắc chắn, vì đợt 2 đã vận hành từ 1/7/2026: camera đo tốc độ rung khi sắp tới, camera khác chỉ rung khi đang vượt tốc độ.
 Điểm chưa chắc cách một điểm khác dưới 60 m thì bỏ, vì nút đó đã có dấu.
 
 ## Định vị

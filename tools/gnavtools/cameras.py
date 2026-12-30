@@ -29,7 +29,8 @@ INPUT_COLUMNS = [
 # status = operating (mặc định, đã vận hành) | planned (danh sách dự kiến, chưa xác nhận đã lắp)
 #          | unsure (đã vận hành nhưng vị trí chỉ ước được).
 # lat, lon = toạ độ đọc tay trên bản đồ OSM, lý do ghi trong transcription_note; có thì dùng luôn.
-OPTIONAL_COLUMNS = ["kind", "transcription_note", "status"]
+# heading = chiều đi bị ghi hình (độ, 0 = bắc), để trống nếu nguồn không nói.
+OPTIONAL_COLUMNS = ["kind", "transcription_note", "status", "heading"]
 OUTPUT_COLUMNS = INPUT_COLUMNS + OPTIONAL_COLUMNS + ["site_kind", "lat", "lon", "match", "candidates", "note"]
 
 NAME_KEYS = ("name", "name:vi", "official_name", "alt_name", "old_name", "short_name")

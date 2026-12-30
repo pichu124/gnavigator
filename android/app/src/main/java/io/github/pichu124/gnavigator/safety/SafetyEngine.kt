@@ -4,6 +4,7 @@ import io.github.pichu124.gnavigator.Protocol
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -18,6 +19,7 @@ class SafetyEngine(
     private val emit: (Map<String, Any>) -> Unit,
 ) {
     private val matcher = RoadMatcher(data, vehicle)
+    private val ahead = RoadAhead(data, vehicle)
 
     var limit = Limit.UNKNOWN; private set
     var road = ""; private set
@@ -53,9 +55,11 @@ class SafetyEngine(
         // Đứng yên thì hướng GPS quay lung tung; giữ hướng cũ.
         if (speed >= MIN_HEADING_MPS && fix.bearing != null) heading = fix.bearing
         // Vị trí không kèm tốc độ lệch cả chục mét: đủ để đo tới camera, không đủ để đổi sang đường khác.
-        if (heading != null && fix.speedMps != null && speed >= MIN_HEADING_MPS) updateLimit(matcher.match(fix, heading), fix.timeMs)
+        val moving = heading != null && fix.speedMps != null && speed >= MIN_HEADING_MPS
+        val m = if (moving) matcher.match(fix, heading) else null
+        if (moving) updateLimit(m, fix.timeMs)
         updateOver(fix.timeMs)
-        updateCamera(fix)
+        updateCamera(fix, m)
         sendState(fix)
         sendCamerasNearby(fix)
     }
@@ -97,36 +101,49 @@ class SafetyEngine(
         }
     }
 
-    private fun updateCamera(fix: Fix) {
+    /** Đang chạy càng nhanh thì tìm càng xa và báo càng sớm. */
+    private fun updateCamera(fix: Fix, m: Match?) {
         cameraM = -1
         maybeCameraM = -1
         val h = heading ?: return
-        val hx = sin(h * PI / 180)
-        val hy = cos(h * PI / 180)
-        var best: Camera? = null
-        var bestAhead = Double.MAX_VALUE
-        var maybeAhead = Double.MAX_VALUE
+        val within = max(CAMERA_AHEAD_M, speed * CAMERA_AHEAD_S)
+        if (m != null) ahead.follow(m, fix.lat, fix.lon, within) else ahead.clear()
+        var sure: Camera? = null
+        var maybe: Camera? = null
+        var sureAt = Double.MAX_VALUE
+        var maybeAt = Double.MAX_VALUE
         for (c in data.cameras) {
             val (x, y) = Geo.offset(fix.lat, fix.lon, c.lat, c.lon)
-            val ahead = x * hx + y * hy
-            val side = abs(x * hy - y * hx)
-            if (ahead <= 0 || ahead > CAMERA_AHEAD_M || side > CAMERA_SIDE_M) continue
-            if (!c.sure) maybeAhead = minOf(maybeAhead, ahead)
-            else if (ahead < bestAhead) {
-                best = c
-                bestAhead = ahead
+            if (abs(x) > within + CAMERA_SIDE_M || abs(y) > within + CAMERA_SIDE_M) continue
+            // Camera chỉ nhìn một chiều đường: đi chiều kia thì thôi.
+            if (c.heading != null && Geo.angle(h, c.heading) > CAMERA_TURN) continue
+            val d = if (m != null) ahead.distanceTo(c.lat, c.lon, CAMERA_SIDE_M) else straight(x, y, h)
+            if (d <= 0 || d > within) continue
+            if (c.sure && d < sureAt) {
+                sure = c
+                sureAt = d
+            } else if (!c.sure && d < maybeAt) {
+                maybe = c
+                maybeAt = d
             }
         }
-        if (best == null && maybeAhead < Double.MAX_VALUE) maybeCameraM = maybeAhead.roundToInt()
-        val cam = best ?: return
-        cameraM = bestAhead.roundToInt()
+        if (sure != null) cameraM = sureAt.roundToInt() else if (maybe != null) maybeCameraM = maybeAt.roundToInt()
+        val cam = sure ?: maybe ?: return
         // Camera phạt nguội có ở hầu hết nút lớn: chỉ rung khi đang vượt tốc độ (docs/plan.md).
-        if ((cam.isSpeed || over) && cameraM <= CAMERA_ALERT_M &&
+        // Camera chưa chắc chắn cũng rung như vậy (đợt 2 đã vận hành từ 7/2026), màn hình vẫn vẽ dấu hỏi.
+        if ((cam.isSpeed || over) && (if (sure != null) sureAt else maybeAt) <= max(CAMERA_ALERT_M, speed * CAMERA_ALERT_S) &&
             fix.timeMs - (alertedCameras[cam.id] ?: NEVER) > CAMERA_REPEAT_MS
         ) {
             alertedCameras[cam.id] = fix.timeMs
             alert("K")
         }
+    }
+
+    /** Không rõ đang ở đường nào: coi như đường thẳng theo hướng đi. */
+    private fun straight(x: Double, y: Double, heading: Double): Double {
+        val hx = sin(heading * PI / 180)
+        val hy = cos(heading * PI / 180)
+        return if (abs(x * hy - y * hx) > CAMERA_SIDE_M) -1.0 else x * hx + y * hy
     }
 
     private fun sendState(fix: Fix) {
@@ -193,7 +210,10 @@ class SafetyEngine(
         const val OVER_REPEAT_MS = 15_000L
         const val CAMERA_AHEAD_M = 500.0
         const val CAMERA_SIDE_M = 40.0
-        const val CAMERA_ALERT_M = 300
+        const val CAMERA_AHEAD_S = 20.0
+        const val CAMERA_TURN = 60.0
+        const val CAMERA_ALERT_M = 300.0
+        const val CAMERA_ALERT_S = 15.0
         const val CAMERA_REPEAT_MS = 300_000L
         const val STATE_EVERY_MS = 900L // GPS cho một vị trí mỗi giây, có khi sớm hơn vài chục ms
         const val STILL_M = 4.0

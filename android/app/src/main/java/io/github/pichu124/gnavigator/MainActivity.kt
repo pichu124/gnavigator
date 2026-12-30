@@ -142,8 +142,8 @@ class MainActivity : Activity() {
                 setPadding(kit.px(12), 0, 0, 0)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }), 10)
-        mark(true, "Camera đang hoạt động", "Rung nếu bạn đang vượt tốc độ khi sắp tới.")
-        mark(false, "Chưa chắc chắn", "Có trong danh sách dự kiến, hoặc chưa rõ đúng chỗ. Chỉ hiện để bạn để ý, không rung.")
+        mark(true, "Camera đang hoạt động", "Rung nếu bạn đang vượt tốc độ khi sắp tới. Camera đo tốc độ thì luôn rung.")
+        mark(false, "Chưa chắc chắn", "Có trong danh sách dự kiến, hoặc chưa rõ đúng chỗ. Cũng rung nếu bạn đang vượt tốc độ.")
 
         val arrows = ArrowLog.entries(this)
         heading("Mũi tên Google Maps")
