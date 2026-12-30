@@ -16,3 +16,7 @@ bin/
 # Dựng trong CI từ OpenStreetMap
 android/app/src/main/assets/roads.bin
 osm/
+
+# Bộ nhận dạng học từ Mapillary: để ngoài repo (xem .claude/skills/bo-nhan-dang-bien-bao)
+*.pt
+bo-nhan-dang-bien-bao*.zip
