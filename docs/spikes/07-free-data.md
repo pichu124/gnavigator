@@ -80,6 +80,21 @@ rung 3 m mỗi điểm. Đây là mô phỏng: chỉ đo việc khớp đúng đ
 - `maxspeed` chung trên 70 không dùng cho xe máy (thường là mức của ô tô) nếu không có `maxspeed:motorcycle`.
 - Ngoài khung nội đô không có `maxspeed` thì để không rõ, vì chưa biết đoạn nào là khu đông dân cư.
 
+## Các nguồn khác đã xét (30/12)
+
+Đây là cách hiểu kỹ thuật, không phải tư vấn pháp lý.
+
+| Nguồn | Kết quả | Dùng được không |
+|---|---|---|
+| Overture Maps (bản 2026-12-16.0) | Khung nội đô: 57% của 1.484 km đường chính có giới hạn tốc độ; khung Hà Nội: 24% của 9.188 km. Không cao hơn OSM ở bảng trên. Phần đường lấy từ TomTom chỉ khoảng 79 km và không thấy ghi TomTom là nguồn giới hạn tốc độ | Không cần: không thêm được gì |
+| Mapillary (biển báo nhận từ ảnh) | [Điều khoản](https://www.mapillary.com/terms) cấm dùng dịch vụ với hệ thống dẫn đường theo thời gian thực. Mục 13 cho phép dùng để đóng góp cho OSM | Không dùng trực tiếp trong app |
+| Vietmap | [Trang tổng quan](https://maps.vietmap.vn/docs/map-api/overview/) nói có hơn 200.000 biển báo, giới hạn tốc độ và vị trí camera. Các trang tài liệu đã đọc (Route v4, map matching, SDK Android) không có trường nào trả về các giá trị này. Chưa đọc được điều khoản sử dụng | Phải hỏi Vietmap |
+| AI Maps (aimaps.vn) | Trang giới thiệu bên thứ ba ([mwm.ai](https://mwm.ai/apps/ai-maps/6799399486), đoạn trích tìm kiếm) ghi khoảng 440.000 điểm giới hạn tốc độ, 25.700 camera, 25.300 biển báo. Không tìm thấy API công khai; chưa đọc được điều khoản | Phải hỏi AI Maps |
+| Waze | [Điều khoản](https://support.google.com/waze/answer/12373727) cấm sao chép và lấy dữ liệu tự động (đoạn trích tìm kiếm) | Không |
+
+Phần thiếu ở nội đô tập trung: trong 640 km đường chính chưa có giới hạn tốc độ (518 km có tên đường), 58 tên đường
+chiếm một nửa phần có tên, 141 tên chiếm ba phần tư. Đánh dấu ngoài đường theo danh sách này là cách bù hiệu quả nhất.
+
 ## Hạn chế
 
 - Quy tắc tốc độ mặc định đã đối chiếu nguyên văn Điều 6–8 Thông tư 38/2024/TT-BGTVT ngày 2026-12-21; cả sáu giá trị khớp. Bản trích: `data/legal/tt38-2024-dieu6-8.md`. Chưa có định nghĩa “đường đôi”, “khu vực đông dân cư”.
