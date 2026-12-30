@@ -99,7 +99,7 @@ chiếm một nửa phần có tên, 141 tên chiếm ba phần tư. Đánh dấ
 
 | Cách | Đã thử được gì | Hạn chế |
 |---|---|---|
-| Danh sách xe bị phạt do công an công bố | Hai thông báo tháng 12/2026 cho 41 chỗ (28 chỗ phạt tốc độ), chép ở `data/enforcement/` | Mới có Bắc Ninh, Ninh Bình; có nơi chỉ ghi tên đường và xã; có thể là máy bắn lưu động |
+| Danh sách xe bị phạt do công an công bố | Hai thông báo tháng 12/2026 cho 41 chỗ (29 chỗ phạt tốc độ, 14 chỗ có số km), chép ở `data/enforcement/` | Mới có Bắc Ninh, Ninh Bình; có nơi chỉ ghi tên đường và xã; có thể là máy bắn lưu động |
 | Ảnh Mapillary, sửa vào OSM bằng tay | Điều khoản mục 13 cho phép dùng để biên tập OSM; trình sửa iD có sẵn lớp biển báo | Phải nhìn và nhập từng biển; chưa đo được độ phủ ảnh ở Hà Nội; không lấy thẳng vào app |
 | Máy tự đọc biển từ video khi lái | Có sẵn [mô hình 82 loại biển Việt Nam](https://huggingface.co/star092304/traffic-sign-detection-vietnam-yolo), đủ các mức 10–120 km/h và biển khu dân cư; [bộ ảnh 10.157 tấm](https://huggingface.co/datasets/star092304/Traffic-sign-detection-VietNam) | Độ đúng khoảng 96% do tác giả tự công bố, chưa thử trên đường thật; giấy phép của mô hình và bộ ảnh ghi chưa nhất quán, phải làm rõ trước khi đưa vào app |
 | Ghép nhiều lượt đi qua cùng một biển | [Pedersen và Torp 2021](https://vbn.aau.dk/ws/files/466935214/3469830.3470900.pdf) đạt sai số trung bình khoảng 5 m với hai lượt (đoạn trích tìm kiếm) | Chưa đọc toàn văn |
