@@ -134,6 +134,22 @@ Mô hình thử: [star092304 YOLO11s](https://huggingface.co/star092304/traffic-
 | [AI Maps](https://play.google.com/store/apps/details?id=vn.aimap.android.app&hl=vi) | Trang điều khoản chặn máy đọc | Tự ghi: đội khảo sát thu thập trên đường, kết hợp tài xế đóng góp | Không có dữ liệu mở |
 | Cục Đường bộ | Đã chuẩn hoá [99% dữ liệu quốc lộ, cao tốc](https://www.vietnamplus.vn/nghi-quyet-57-nqtw-chuan-hoa-99-du-lieu-quoc-lo-cao-toc-post1147669.vnp), chưa thấy công bố ra ngoài | | Theo dõi |
 
+## Kho biển báo và camera (30/12)
+
+`python -m gnavtools.kho` gom mọi nguồn được phép vào một bảng, mỗi dòng giữ nguồn, ngày và độ tin cậy (3 cơ quan công bố, 2 người ghi vào OSM
+hoặc nhiều ảnh cùng thấy, 1 chưa chắc). Workflow `data` dựng lại mỗi khi dữ liệu đổi; tải ở mục Artifacts, tên `kho-bien-bao-camera`:
+`kho.sqlite` (bảng `diem` và `duong`), `kho.geojson` (mở bằng geojson.io), `tom-tat.md`.
+
+Bản đầu, dữ liệu OSM mốc 29/12/2026: 659 camera, 11 chỗ hay phạt, 642 biển, 2.679 đèn. Đường chính có tên: đã biết giới hạn tốc độ 6.716 km,
+còn thiếu 29.921 km.
+
+- **Biển trong OSM rất ít**: 646 điểm biển ở miền Bắc, 572 điểm chỉ ghi "có biển" (phần lớn là bảng chỉ hướng trên cao tốc), 33 biển tốc độ.
+- **Camera trong OSM**: 17 chỗ app chưa có gì trong 60 m, trong đó 7 điểm đo tốc độ. `roadsdb` tự lấy, luôn đánh dấu chưa chắc vì do người dùng ghi.
+  Không dùng hướng ghi trong OSM: đó là hướng ống kính, chưa chắc là chiều xe chạy.
+- **Ảnh KartaView, máy đọc thử 1.477 tấm**: 28 lần báo biển tốc độ, nhìn lại chỉ có 1 biển thật (60, ba tấm). Các lần sai là biển cấm quay đầu (có lần đọc
+  thành 70 với độ chắc 0,95), bánh xe, vân kính. Kết quả máy đọc phải qua mắt người trước khi vào `data/signs/`; chưa có tệp nào.
+- `from_signs` chỉ nhận ảnh KartaView, Panoramax hoặc tự quay. Dữ liệu Mapillary bị từ chối vì kho này nuôi app dẫn đường.
+
 ## Bộ dữ liệu mở vn-road-data (30/12)
 
 [vungoduyhd/vn-road-data](https://github.com/vungoduyhd/vn-road-data), bản ngày 27/12/2026, README ghi giấy phép ODbL 1.0 (không có tệp

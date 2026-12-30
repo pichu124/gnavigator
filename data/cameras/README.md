@@ -28,6 +28,11 @@ Danh sách gốc là ảnh đăng trên báo; bước chép ảnh thành CSV gia
 - Bỏ `hanoi-1/67` vì hai bên hiểu tên nút khác nhau (Trần Phú gặp Sơn Tây hay Lê Trực) và chưa rõ bên nào đúng.
 - Khi dựng dữ liệu, điểm của họ chỉ được thêm nếu trong 60 m chưa có điểm nào, hoặc ta mới có điểm chưa chắc mà họ biết chắc.
 
+## Camera trong OpenStreetMap
+
+Không có tệp ở đây: `gnavtools.roadsdb` đọc thẳng từ bản đồ (`highway=speed_camera`, camera có `surveillance` hoặc `surveillance:zone` là `traffic`, ALPR),
+chỉ thêm chỗ chưa có điểm nào trong 60 m và luôn mang cờ chưa chắc. Ngày 30/12/2026 có 17 chỗ như vậy.
+
 ## Cột
 
 | Cột | Bắt buộc | Nội dung |
