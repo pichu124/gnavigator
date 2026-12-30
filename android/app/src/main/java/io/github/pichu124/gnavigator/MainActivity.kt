@@ -135,15 +135,17 @@ class MainActivity : Activity() {
             }
         }, 8)
 
-        heading("Dấu camera trên màn hình")
-        fun mark(sure: Boolean, title: String, note: String) = add(kit.row(
-            CameraMark.Sample(this, sure).apply { layoutParams = LinearLayout.LayoutParams(kit.px(40), kit.px(40)) },
+        heading("Các dấu cảnh báo trên màn hình")
+        fun mark(kind: CameraMark.Kind, title: String, note: String) = add(kit.row(
+            CameraMark.Sample(this, kind).apply { layoutParams = LinearLayout.LayoutParams(kit.px(40), kit.px(40)) },
             kit.column(kit.text(title, 17f, strong = true), kit.text(note, 16f, kit.muted)).apply {
                 setPadding(kit.px(12), 0, 0, 0)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }), 10)
-        mark(true, "Camera đang hoạt động", "Rung nếu bạn đang vượt tốc độ khi sắp tới. Camera đo tốc độ thì luôn rung.")
-        mark(false, "Chưa chắc chắn", "Có trong danh sách dự kiến, hoặc chưa rõ đúng chỗ. Cũng rung nếu bạn đang vượt tốc độ.")
+        mark(CameraMark.Kind.SURE, "Camera đang hoạt động", "Rung nếu bạn đang vượt tốc độ khi sắp tới. Camera đo tốc độ thì luôn rung.")
+        mark(CameraMark.Kind.MAYBE, "Chưa chắc chắn", "Có trong danh sách dự kiến, hoặc chưa rõ đúng chỗ. Cũng rung nếu bạn đang vượt tốc độ.")
+        mark(CameraMark.Kind.SPOT, "Chỗ hay phạt tốc độ", "Công an vừa công bố có xe bị phạt chạy quá tốc độ ở đây. Không chắc có camera cố định, " +
+            "và vị trí có thể lệch vài trăm mét. Luôn rung từ xa. Đồng hồ hiện dấu “?”.")
 
         val arrows = ArrowLog.entries(this)
         heading("Mũi tên Google Maps")
@@ -372,7 +374,7 @@ class MainActivity : Activity() {
                 } + if (e.over) ", ĐANG VƯỢT" else "")
                 appendLine("  Camera phía trước: " + when {
                     e.cameraM >= 0 -> "${e.cameraM} m"
-                    e.maybeCameraM >= 0 -> "${e.maybeCameraM} m (chưa chắc)"
+                    e.maybeCameraM >= 0 -> "${e.maybeCameraM} m " + if (e.isSpot) "(chỗ hay phạt)" else "(chưa chắc)"
                     else -> "không"
                 })
                 appendLine("  GPS: ${DriveService.fixes} lần, sai số ${DriveService.lastAccuracyM} m")

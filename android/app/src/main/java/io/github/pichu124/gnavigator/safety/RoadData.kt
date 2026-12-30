@@ -19,7 +19,9 @@ class Ground(val isWater: Boolean, val latE6: IntArray, val lonE6: IntArray)
  * [sure] = false: mới có trong danh sách dự kiến, hoặc vị trí chỉ ước được; vẽ khác đi.
  * [heading]: chiều đi bị ghi hình (độ, 0 = bắc); null nếu nguồn không nói, coi như cả hai chiều.
  */
-class Camera(val id: Int, val lat: Double, val lon: Double, val isSpeed: Boolean, val sure: Boolean, val name: String, val heading: Double? = null)
+class Camera(val id: Int, val lat: Double, val lon: Double, val isSpeed: Boolean, val sure: Boolean, val name: String, val heading: Double? = null,
+    /** Chỗ hay phạt tốc độ theo thông báo của công an, không phải camera cố định. */
+    val isSpot: Boolean = false)
 
 /**
  * Dữ liệu đường và camera, đọc từ roads.bin (định dạng: tools/gnavtools/roadsdb.py).
@@ -195,7 +197,8 @@ class RoadData private constructor(
                 val la = b.int / 1e6
                 val lo = b.int / 1e6
                 val kind = b.get().toInt() and 0xFF
-                Camera(id, la, lo, kind and 1 != 0, kind and 2 == 0, names[b.int], if (kind and 4 != 0) (kind shr 3) * 11.25 else null)
+                Camera(id, la, lo, kind and 1 != 0, kind and 2 == 0, names[b.int],
+                    heading = if (kind and 4 != 0) (kind shr 3) * 11.25 else null, isSpot = kind and 12 == 8)
             }
             val rules = List(b.int) {
                 val from = b.int

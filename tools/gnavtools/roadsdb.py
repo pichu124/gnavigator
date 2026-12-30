@@ -2,7 +2,8 @@
 
     python -m gnavtools.roadsdb osm/north.osm.pbf --urban 105.74,20.95,105.92,21.10 \
         --detail 105.15,20.52,106.10,21.44 \
-        --cameras osm/cameras/2026-04-01-located.csv --note "mốc dữ liệu ..." --out roads.bin
+        --cameras osm/cameras/2026-04-01-located.csv --more-cameras data/cameras/vn-road-data/2026-12-27.csv \
+        --spots data/enforcement/2026-12.csv --limits data/limits.csv --note "mốc dữ liệu ..." --out roads.bin
 
 Định dạng (số nguyên big-endian; đọc bằng android/app/.../safety/RoadData.kt):
     "GNRD", u16 phiên bản, chuỗi ghi chú nguồn
@@ -12,7 +13,8 @@
         u8 x 4 giới hạn (ô tô xuôi, ô tô ngược, xe máy xuôi, xe máy ngược), u8 x 2 độ tin cậy (ô tô, xe máy),
         u16 số điểm, i32 lat, i32 lon (độ x 1e6), rồi (i16 dlat, i16 dlon) cho các điểm sau
     u32 số camera, mỗi camera: i32 lat, i32 lon, u8 loại (1 đo tốc độ, 2 chưa chắc chắn, 4 có chiều đi;
-        5 bit còn lại là chiều đi, đơn vị 11,25 độ, 0 = bắc), u32 tên
+        5 bit còn lại là chiều đi, đơn vị 11,25 độ, 0 = bắc; không có chiều đi thì bit 8 là chỗ hay phạt tốc độ,
+        không phải camera cố định), u32 tên
     u32 số cấm rẽ, mỗi cái: u32 đường vào, i32 lat, i32 lon của nút, u32 đường ra, u8 cờ
         (1 "chỉ được đi" thay vì "cấm", 2 áp dụng cho ô tô, 4 áp dụng cho xe máy)
     u32 số vùng nền, mỗi vùng: u8 loại (0 nước, 1 công viên), u16 số điểm, rồi i32 lat, i32 lon mỗi điểm
@@ -26,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import datetime
 import math
 import struct
 from dataclasses import dataclass
@@ -45,9 +48,10 @@ CLASSES = ["motorway", "motorway_link", "trunk", "trunk_link", "primary", "prima
            "secondary_link", "tertiary", "tertiary_link", "unclassified", "residential", "living_street", "service"]
 RESTRICTED_VALUES = {"private", "destination", "delivery", "customers"}
 AREA_KINDS = {"water": 0, "park": 1}
-CAMERA_SPEED, CAMERA_UNSURE, CAMERA_HEADING = 1, 2, 4
+CAMERA_SPEED, CAMERA_UNSURE, CAMERA_HEADING, CAMERA_SPOT = 1, 2, 4, 8  # SPOT chỉ có nghĩa khi không có HEADING
 HEADING_STEP = 11.25
 CAMERA_TWIN_M = 60.0  # hai điểm trong khoảng này coi là cùng một nút
+SPOT_TWIN_M = 300.0  # chỗ hay phạt gần camera đo tốc độ chừng này thì chính là camera đó
 MIN_AREA_M2 = 5_000.0
 AREA_TOLERANCE_M = 8.0
 ALLOWED = {"yes", "designated", "permissive", "destination", "delivery", "customers", "private"}
@@ -61,6 +65,29 @@ class Limits:
     forward: int
     backward: int
     confidence: int
+
+
+Published = dict[tuple[str, Vehicle], int]
+
+
+def read_published(path: Path, today: datetime.date) -> Published:
+    """Mức tối đa do cơ quan quản lý công bố sau khi OSM được sửa, còn hiệu lực vào ngày [today]."""
+    out: Published = {}
+    with path.open(encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            if r["since"] <= today.isoformat() and (not r["until"] or today.isoformat() <= r["until"]):
+                out[r["name"], Vehicle(r["vehicle"])] = int(r["kmh"])
+    return out
+
+
+def capped(own: Limits, kmh: int | None) -> Limits:
+    """Mức công bố chỉ hạ số trên bản đồ, không nâng: đoạn đang ghi thấp hơn (nút giao, đường nhánh) thì giữ nguyên."""
+    if kmh is None:
+        return own
+
+    def one(v: int) -> int:
+        return min(v, kmh) if v and own.confidence == 2 else kmh
+    return Limits(one(own.forward), one(own.backward), 2)
 
 
 def access(tags: dict[str, str], vehicle: Vehicle) -> bool:
@@ -221,6 +248,27 @@ def drop_doubtful_twins(cameras: list[tuple[LonLat, int, str]]) -> list[tuple[Lo
     return kept
 
 
+def add_missing(have: list[tuple[LonLat, int, str]], more: list[tuple[LonLat, int, str]]) -> list[tuple[LonLat, int, str]]:
+    """Thêm từ danh sách thứ hai những chỗ chưa có, và những chỗ nó biết chắc mà ta mới chỉ dự kiến."""
+    def news(c: tuple[LonLat, int, str]) -> bool:
+        near = [k for k in have if haversine_m(c[0], k[0]) <= CAMERA_TWIN_M and not _opposite(c[1], k[1])]
+        return all(k[1] & CAMERA_UNSURE for k in near) and (not near or not c[1] & CAMERA_UNSURE)
+    return have + [c for c in more if news(c)]
+
+
+def read_spots(path: Path) -> list[tuple[LonLat, int, str]]:
+    """Chỗ hay phạt tốc độ (data/enforcement) đã có toạ độ."""
+    with path.open(encoding="utf-8", newline="") as f:
+        return [((float(r["lon"]), float(r["lat"])), CAMERA_SPEED | CAMERA_UNSURE | CAMERA_SPOT,
+                 ", ".join(filter(None, (r["location"], r["km"]))))
+                for r in csv.DictReader(f) if r["lat"] and "tốc độ" in r["violation"]]
+
+
+def add_spots(cameras: list[tuple[LonLat, int, str]], spots: list[tuple[LonLat, int, str]]) -> list[tuple[LonLat, int, str]]:
+    radars = [c for c in cameras if c[1] & CAMERA_SPEED]
+    return cameras + [s for s in spots if all(haversine_m(s[0], c[0]) > SPOT_TWIN_M for c in radars)]
+
+
 def select(ways: list[osmload.Way], detail: BBox | None) -> list[osmload.Way]:
     """Trong khung [detail] giữ mọi đường; ngoài khung bỏ đường nhỏ không tên cho nhẹ. Rồi xếp các đường gần nhau
     đứng cạnh nhau trong tệp, để khi tìm tuyến ngắn app chỉ phải đụng tới một phần nhỏ của dữ liệu."""
@@ -248,7 +296,7 @@ def add_towns(pois: list[osmload.Point], path: Path) -> None:
 
 
 def build(data: osmload.OsmData, urban: BBox, cameras: list[tuple[LonLat, int, str]], note: str,
-          areas: list[osmload.Area] | None = None) -> bytes:
+          areas: list[osmload.Area] | None = None, published: Published | None = None) -> bytes:
     names = Names()
     ways = bytearray()
     n_ways = 0
@@ -282,7 +330,9 @@ def build(data: osmload.OsmData, urban: BBox, cameras: list[tuple[LonLat, int, s
                 node_at[nid] = _e6(p)
         way_index[w.id] = n_ways
         in_urban = in_bbox(w.coords[len(w.coords) // 2], urban)
-        car, moto = limits(tags, Vehicle.CAR, in_urban), limits(tags, Vehicle.MOTORCYCLE, in_urban)
+        # Đường dẫn lên xuống hay mang tên của cầu, nhưng thông báo chỉ nói về đường chính.
+        named = {} if tags.get("highway", "").endswith("_link") else published or {}
+        car, moto = (capped(limits(tags, v, in_urban), named.get((tags.get("name", ""), v))) for v in (Vehicle.CAR, Vehicle.MOTORCYCLE))
         if reverse:
             car.forward, car.backward = car.backward, car.forward
             moto.forward, moto.backward = moto.backward, moto.forward
@@ -336,19 +386,30 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--detail", type=parse_bbox, help="khung giữ cả đường nhỏ không tên; bỏ trống: giữ hết ở mọi nơi")
     ap.add_argument("--towns", type=Path, help="CSV tên thành phố, thị trấn bổ sung (name, lat, lon)")
     ap.add_argument("--cameras", action="append", default=[], help="CSV đã định vị (gnavtools.cameras)")
+    ap.add_argument("--more-cameras", type=Path, action="append", default=[], help="CSV đã có toạ độ, chỉ thêm chỗ còn thiếu (gnavtools.vnroad)")
+    ap.add_argument("--spots", type=Path, action="append", default=[], help="CSV chỗ hay phạt (data/enforcement)")
+    ap.add_argument("--limits", type=Path, help="CSV mức tối đa do cơ quan quản lý công bố (data/limits.csv)")
     ap.add_argument("--note", default="")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
-    cameras = drop_doubtful_twins([c for f in args.cameras for c in read_cameras(Path(f))])
+    cameras = add_missing([c for f in args.cameras for c in read_cameras(Path(f))],
+                          [c for f in args.more_cameras for c in read_cameras(f)])
+    cameras = drop_doubtful_twins(cameras)
     unsure = sum(1 for c in cameras if c[1] & CAMERA_UNSURE)
+    before = len(cameras)
+    cameras = add_spots(cameras, [s for f in args.spots for s in read_spots(f)])
+    published = read_published(args.limits, datetime.date.today()) if args.limits else {}
     data = osmload.load(args.osm)
     data.ways = select(data.ways, args.detail)
     if args.towns:
         add_towns(data.pois, args.towns)
     blob = build(data, args.urban, cameras, "© OpenStreetMap contributors (ODbL). " + args.note,
-                 osmload.load_areas(args.osm))
+                 osmload.load_areas(args.osm), published)
     Path(args.out).write_bytes(blob)
-    print(f"{len(data.ways)} đường, {len(cameras)} camera ({unsure} chưa chắc), {len(data.restrictions)} cấm rẽ, {len(data.pois)} địa điểm, {len(blob) / 1e6:.1f} MB")
+    names = {w.tags.get("name", "") for w in data.ways}
+    for name in sorted({n for n, _ in published} - names):
+        print(f"::warning::{args.limits}: không có đường nào tên {name!r}")
+    print(f"{len(data.ways)} đường, {before} camera ({unsure} chưa chắc), {len(cameras) - before} chỗ hay phạt, {len(data.restrictions)} cấm rẽ, {len(data.pois)} địa điểm, {len(blob) / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":

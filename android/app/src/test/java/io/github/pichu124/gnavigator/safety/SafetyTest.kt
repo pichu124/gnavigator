@@ -121,6 +121,38 @@ class SafetyTest {
         assertTrue("bản đồ của đồng hồ chỉ có một kiểu ghim", out.filter { it["k"] == "p" }.all { (it["q"] as List<*>).isEmpty() })
     }
 
+    @Test fun spotWithFrequentFinesIsAnnouncedAsSuch() {
+        // 11 = đo tốc độ, chưa chắc, chỗ hay phạt
+        val e = SafetyEngine(data(listOf(north), listOf(Triple(0.0, 600.0, 11))), Vehicle.CAR, out::add)
+        e.driveNorth(0.0, 200.0, 40, 15)
+        assertEquals("rung kể cả khi không vượt tốc độ", listOf("K"), alerts())
+        val s = out.last { it["k"] == "s" }
+        assertEquals(-1, s["cam"])
+        assertTrue(s["cu"] as Int in 0..500)
+        assertEquals(true, s["cs"])
+        assertTrue("đồng hồ chỉ có một kiểu ghim", out.filter { it["k"] == "p" }.all { (it["q"] as List<*>).isEmpty() })
+    }
+
+    @Test fun spotIsWarnedEvenWithACertainCameraNearby() {
+        val e = SafetyEngine(data(listOf(north), listOf(Triple(0.0, 500.0, 0), Triple(0.0, 550.0, 11))), Vehicle.CAR, out::add)
+        e.driveNorth(0.0, 200.0, 40, 15)
+        assertTrue(e.cameraM > 0)
+        assertEquals("camera thường không được che mất chỗ hay phạt tốc độ", listOf("K"), alerts())
+    }
+
+    @Test fun ordinaryDoubtfulCameraIsNotCalledASpot() {
+        val e = SafetyEngine(data(listOf(north), listOf(Triple(0.0, 600.0, 3))), Vehicle.CAR, out::add)
+        e.driveNorth(0.0, 200.0, 40, 15)
+        assertFalse(out.last { it["k"] == "s" }.containsKey("cs"))
+    }
+
+    @Test fun headingBitsAreNotMistakenForASpot() {
+        // chiều đi 11,25 độ có bit 8 giống cờ chỗ hay phạt
+        val d = data(listOf(north), listOf(Triple(0.0, 600.0, 3 or 4 or (1 shl 3)), Triple(0.0, 900.0, 11)))
+        assertEquals(listOf(false, true), d.cameras.map { it.isSpot })
+        assertEquals(listOf(11.25, null), d.cameras.map { it.heading })
+    }
+
     @Test fun certainCameraHidesDoubtfulOne() {
         val e = SafetyEngine(data(listOf(north), listOf(Triple(0.0, 400.0, 2), Triple(0.0, 500.0, 0))), Vehicle.CAR, out::add)
         e.driveNorth(0.0, 300.0, 36, 1)

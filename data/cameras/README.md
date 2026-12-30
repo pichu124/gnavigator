@@ -10,11 +10,23 @@ Danh sách dự kiến (chưa xác nhận đã lắp) thêm hậu tố: `YYYY-MM
 | `2026-04-01.csv` | 195 | 1.837 camera AI đang vận hành (ảnh 1–6 trong bài) |
 | `2026-04-01-du-kien-2026-07.csv` | 276 | 2.460 camera dự kiến vận hành tháng 7/2026 (ảnh 1-1 đến 8 trong bài) |
 | `hai-phong/2025-03-31.csv` | 33 | 30 nút phạt nguội và 3 chỗ đo tốc độ, vận hành từ 31/3/2025 |
+| `vn-road-data/2026-12-27.csv` | 611 | các tỉnh miền Bắc, chuyển từ bộ dữ liệu mở vn-road-data; chỉ bù chỗ hai nguồn trên chưa có |
 
 Tin báo chí ngày 1/7/2026 nói đợt 2 đã vận hành tại 238 nút giao, ít hơn 276 điểm dự kiến; đến 21/12/2026
 chưa thấy danh sách vị trí chính thức sau khi lắp. Khi có danh sách đó, thêm tệp mới và bỏ tệp dự kiến.
 Danh sách gốc là ảnh đăng trên báo; bước chép ảnh thành CSV giao cho Gemini rồi rà tay
 (xem `docs/roles.md`). Không dùng bộ định vị địa chỉ thương mại để lấy toạ độ.
+
+## vn-road-data
+
+[vn-road-data](https://github.com/vungoduyhd/vn-road-data) (giấy phép ODbL 1.0) gom danh sách camera do công an các tỉnh công bố,
+đã có toạ độ. Tệp ở đây là phần miền Bắc của bản 72f11ab (27/12/2026), chuyển sang cột của ta bằng `gnavtools.vnroad`
+(lệnh đầy đủ nằm ở đầu tệp đó) và cũng theo giấy phép ODbL 1.0. Mỗi dòng giữ công an tỉnh nào công bố, ngày và link gốc ở `source`.
+
+- Đối chiếu với tệp Hà Nội của ta: 281 trong 286 điểm chung cách nhau dưới 40 m. Bốn điểm dự kiến của ta đặt sai 140–270 m, đã sửa theo họ.
+- Danh sách dự kiến của Hà Nội (`hanoi-2`) mang `planned`; danh sách công bố trước năm 2023 mang `unsure`.
+- Bỏ `hanoi-1/67` vì hai bên hiểu tên nút khác nhau (Trần Phú gặp Sơn Tây hay Lê Trực) và chưa rõ bên nào đúng.
+- Khi dựng dữ liệu, điểm của họ chỉ được thêm nếu trong 60 m chưa có điểm nào, hoặc ta mới có điểm chưa chắc mà họ biết chắc.
 
 ## Cột
 

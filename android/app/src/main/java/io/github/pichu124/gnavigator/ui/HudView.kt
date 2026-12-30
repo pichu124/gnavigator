@@ -154,10 +154,10 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
     }
 
     private fun camera(c: Canvas, x: Float, y: Float, s: Float) {
-        val sure = hud.cameraM >= 0
-        mark.body(c, x, y, s, sure)
-        val m = if (sure) hud.cameraM else hud.maybeCameraM
-        label(c, Format.distanceText(m), x, y + 21 * s, 17 * s / density, if (sure) CameraMark.YELLOW else LIGHT, Paint.Align.CENTER, 74 * s)
+        val kind = if (hud.cameraM >= 0) CameraMark.Kind.SURE else if (hud.isSpot) CameraMark.Kind.SPOT else CameraMark.Kind.MAYBE
+        mark.body(c, x, y, s, kind)
+        val m = if (kind == CameraMark.Kind.SURE) hud.cameraM else hud.maybeCameraM
+        label(c, Format.distanceText(m), x, y + 21 * s, 17 * s / density, if (kind == CameraMark.Kind.MAYBE) LIGHT else CameraMark.YELLOW, Paint.Align.CENTER, 74 * s)
     }
 
     /** Cùng hình với watch/source/Arrows.mc: khung toạ độ khoảng -50..50 nhân hệ số s. */

@@ -34,7 +34,8 @@ khoảng 1 giây một lần khi xe chạy (đứng yên thì thưa hơn). Phía
 | `c` | số | độ tin cậy: `0` không rõ, `1` mặc định theo loại đường, hoặc chưa chắc đang ở đường nào (khi đó `lim` là mức thấp, `o` tính theo mức cao), `2` OSM hoặc Bình xác nhận |
 | `o` | đúng/sai | đang vượt |
 | `cam` | số | mét tới camera phía trước; `-1` = không có |
-| `cu` | số | như `cam`, cho camera chưa chắc chắn (dự kiến lắp, hoặc vị trí ước); chỉ khác `-1` khi `cam` là `-1`. Vẽ kiểu khác, không bao giờ kèm `K`. Bản đồng hồ 0.3.0 trở về trước bỏ qua khoá này |
+| `cu` | số | như `cam`, cho camera chưa chắc chắn (dự kiến lắp, hoặc vị trí ước); chỉ khác `-1` khi `cam` là `-1`. Vẽ kiểu khác, rung theo cùng luật với camera chắc chắn. Bản đồng hồ 0.3.0 trở về trước bỏ qua khoá này |
+| `cs` | bool | chỉ có mặt khi thứ ở `cu` là chỗ hay phạt tốc độ (theo thông báo của công an), không phải camera. Bản đồng hồ chưa biết khoá này thì vẽ như `cu` |
 | `kmh` | số | tốc độ hiện tại theo GPS điện thoại |
 | `rn` | chữ | tên đường đang đi; rỗng nếu không rõ |
 | `y`, `x` | số | vị trí xe: vĩ độ, kinh độ, đơn vị 1/100000 độ (từ 0.5.6) |
@@ -48,7 +49,7 @@ khoảng 1 giây một lần khi xe chạy (đứng yên thì thưa hơn). Phía
 | `p` | chữ 1 ký tự | kiểu rung: `L` `R` `U` `O` `D` `?` như trường `m` của `g`; `K` camera phía trước; `V` đang vượt tốc độ |
 
 Rẽ báo hai lần: còn 300 m và còn 50 m; điểm đến chỉ báo lúc tới (`TurnAlerts`). `V` khi vượt từ 5 km/h trong 2 giây,
-nhắc lại sau 15 giây. `K` khi còn 300 m, chỉ với camera đo tốc độ hoặc khi đang vượt.
+nhắc lại sau 15 giây. `K` khi còn 300 m, chỉ với camera đo tốc độ hoặc khi đang vượt; chỗ hay phạt tốc độ thì ngay khi vừa thấy (500 m) vì vị trí chỉ gần đúng.
 
 ## `p` camera quanh đây (điện thoại → đồng hồ)
 

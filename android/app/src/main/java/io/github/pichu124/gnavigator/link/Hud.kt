@@ -14,6 +14,8 @@ class Hud {
     var over = false; private set
     var cameraM = -1; private set
     var maybeCameraM = -1; private set
+    /** Thứ ở [maybeCameraM] là chỗ hay phạt tốc độ, không phải camera. */
+    var isSpot = false; private set
     var speedKmh = -1; private set
     var hereRoad = ""; private set
 
@@ -35,6 +37,7 @@ class Hud {
                 over = msg["o"] as? Boolean ?: false
                 cameraM = msg["cam"] as? Int ?: -1
                 maybeCameraM = msg["cu"] as? Int ?: -1
+                isSpot = msg["cs"] == true
                 speedKmh = msg["kmh"] as? Int ?: -1
                 hereRoad = msg["rn"] as? String ?: ""
             }
@@ -44,6 +47,7 @@ class Hud {
                 over = false
                 cameraM = -1
                 maybeCameraM = -1
+                isSpot = false
                 speedKmh = -1
                 hereRoad = ""
             }

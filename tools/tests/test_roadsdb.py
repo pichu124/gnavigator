@@ -1,3 +1,4 @@
+import datetime
 import struct
 
 from gnavtools import roadsdb
@@ -152,3 +153,57 @@ def test_towns_fill_only_missing_names(tmp_path):
     pois = [Point(1, {"name": "Sa Pa"}, (103.843, 22.336)), Point(2, {"name": "Hạ Long"}, (105.8, 21.0))]
     roadsdb.add_towns(pois, f)
     assert [(p.tags["name"], p.lonlat) for p in pois[2:]] == [("Hạ Long", (107.07, 20.95))]
+
+
+def _published(tmp_path, today):
+    f = tmp_path / "limits.csv"
+    f.write_text("name,vehicle,kmh,since,until\nCầu A,car,80,2026-09-27,2027-03-27\nCầu A,motorcycle,40,2026-09-27,\n", encoding="utf-8")
+    return roadsdb.read_published(f, datetime.date.fromisoformat(today))
+
+
+def test_published_limits_count_only_while_in_force(tmp_path):
+    assert _published(tmp_path, "2026-12-30") == {("Cầu A", Vehicle.CAR): 80, ("Cầu A", Vehicle.MOTORCYCLE): 40}
+    assert _published(tmp_path, "2027-03-28") == {("Cầu A", Vehicle.MOTORCYCLE): 40}
+    assert _published(tmp_path, "2026-09-26") == {}
+
+
+def test_published_limit_lowers_the_map_but_never_raises_it():
+    assert roadsdb.capped(roadsdb.Limits(90, 60, 2), 80) == roadsdb.Limits(80, 60, 2)
+    assert roadsdb.capped(roadsdb.Limits(0, 0, 0), 40) == roadsdb.Limits(40, 40, 2)
+    assert roadsdb.capped(roadsdb.Limits(60, 60, 1), 80) == roadsdb.Limits(80, 80, 2)  # số đoán theo luật thì thay hẳn
+    assert roadsdb.capped(roadsdb.Limits(90, 60, 2), None) == roadsdb.Limits(90, 60, 2)
+
+
+def test_published_limit_reaches_only_roads_of_that_name():
+    def limits_in(name, highway="trunk", **tags):
+        way = Way(1, {"highway": highway, "name": name, **tags}, [1, 2], [(105.80, 21.00), (105.81, 21.00)])
+        blob = roadsdb.build(OsmData(ways=[way]), URBAN, [], "", published={("Cầu A", Vehicle.CAR): 80, ("Cầu A", Vehicle.MOTORCYCLE): 40})
+        at = blob.index(struct.pack(">ii", 21_000_000, 105_800_000)) - 8
+        return struct.unpack(">6B", blob[at:at + 6])
+    assert limits_in("Cầu A", maxspeed="90") == (80, 80, 40, 40, 2, 2)
+    assert limits_in("Cầu B", maxspeed="90")[0] == 90
+    assert limits_in("Cầu A", "trunk_link")[4] < 2, "đường dẫn mang tên cầu không nằm trong thông báo"
+
+
+def test_second_list_only_fills_gaps_or_confirms_doubtful_points():
+    sure, plan = 0, roadsdb.CAMERA_UNSURE
+    have = [((105.80, 21.0), sure, "đã có"), ((105.81, 21.0), plan, "dự kiến")]
+    more = [((105.8003, 21.0), sure, "trùng"), ((105.8103, 21.0), plan, "vẫn dự kiến"), ((105.8104, 21.0), sure, "đã chạy"),
+            ((105.82, 21.0), plan, "chỗ mới"), ((105.8205, 21.0), sure, "chỗ mới, bên kia nút")]
+    merged = roadsdb.drop_doubtful_twins(roadsdb.add_missing(have, more))
+    assert sorted(c[2] for c in merged) == sorted(["đã có", "đã chạy", "chỗ mới, bên kia nút"])
+
+
+def test_enforcement_spots_need_a_position_and_a_speed_offence(tmp_path):
+    f = tmp_path / "spots.csv"
+    f.write_text("location,km,violation,lat,lon\nQuốc lộ 17,Km7,tốc độ,21.0,105.8\nQuốc lộ 1,,tốc độ,,\n"
+                 "Ngã tư,,đèn tín hiệu,21.1,105.9\n", encoding="utf-8")
+    kind = roadsdb.CAMERA_SPEED | roadsdb.CAMERA_UNSURE | roadsdb.CAMERA_SPOT
+    assert roadsdb.read_spots(f) == [((105.8, 21.0), kind, "Quốc lộ 17, Km7")]
+
+
+def test_spot_gives_way_to_a_speed_camera_but_not_to_other_cameras():
+    spot = ((105.80, 21.0), roadsdb.CAMERA_SPEED | roadsdb.CAMERA_UNSURE | roadsdb.CAMERA_SPOT, "chỗ hay phạt")
+    light, radar = ((105.8002, 21.0), 0, "đèn đỏ"), ((105.801, 21.0), roadsdb.CAMERA_SPEED, "đo tốc độ")
+    assert roadsdb.add_spots([light], [spot]) == [light, spot]
+    assert roadsdb.add_spots([radar], [spot]) == [radar]

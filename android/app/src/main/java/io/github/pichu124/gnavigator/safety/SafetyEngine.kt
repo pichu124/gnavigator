@@ -28,6 +28,8 @@ class SafetyEngine(
     var cameraM = -1; private set
     /** Mét tới camera chưa chắc chắn; chỉ có khi phía trước không có camera nào chắc chắn. */
     var maybeCameraM = -1; private set
+    /** Thứ ở [maybeCameraM] là chỗ hay phạt tốc độ, không phải camera. */
+    var isSpot = false; private set
 
     /** Hướng đang đi (độ, 0 = bắc); đứng yên thì giữ hướng cũ. */
     var heading: Double? = null; private set
@@ -105,6 +107,7 @@ class SafetyEngine(
     private fun updateCamera(fix: Fix, m: Match?) {
         cameraM = -1
         maybeCameraM = -1
+        isSpot = false
         val h = heading ?: return
         val within = max(CAMERA_AHEAD_M, speed * CAMERA_AHEAD_S)
         if (m != null) ahead.follow(m, fix.lat, fix.lon, within) else ahead.clear()
@@ -112,6 +115,8 @@ class SafetyEngine(
         var maybe: Camera? = null
         var sureAt = Double.MAX_VALUE
         var maybeAt = Double.MAX_VALUE
+        var radar: Camera? = null // chỗ đo tốc độ gần nhất, kể cả khi màn hình đang hiện một camera khác
+        var radarAt = Double.MAX_VALUE
         for (c in data.cameras) {
             val (x, y) = Geo.offset(fix.lat, fix.lon, c.lat, c.lon)
             if (abs(x) > within + CAMERA_SIDE_M || abs(y) > within + CAMERA_SIDE_M) continue
@@ -119,6 +124,10 @@ class SafetyEngine(
             if (c.heading != null && Geo.angle(h, c.heading) > CAMERA_TURN) continue
             val d = if (m != null) ahead.distanceTo(c.lat, c.lon, CAMERA_SIDE_M) else straight(x, y, h)
             if (d <= 0 || d > within) continue
+            if (c.isSpeed && d < radarAt) {
+                radar = c
+                radarAt = d
+            }
             if (c.sure && d < sureAt) {
                 sure = c
                 sureAt = d
@@ -127,16 +136,24 @@ class SafetyEngine(
                 maybeAt = d
             }
         }
-        if (sure != null) cameraM = sureAt.roundToInt() else if (maybe != null) maybeCameraM = maybeAt.roundToInt()
-        val cam = sure ?: maybe ?: return
+        if (sure != null) cameraM = sureAt.roundToInt() else if (maybe != null) {
+            maybeCameraM = maybeAt.roundToInt()
+            isSpot = maybe.isSpot
+        }
         // Camera phạt nguội có ở hầu hết nút lớn: chỉ rung khi đang vượt tốc độ (docs/plan.md).
         // Camera chưa chắc chắn cũng rung như vậy (đợt 2 đã vận hành từ 7/2026), màn hình vẫn vẽ dấu hỏi.
-        if ((cam.isSpeed || over) && (if (sure != null) sureAt else maybeAt) <= max(CAMERA_ALERT_M, speed * CAMERA_ALERT_S) &&
-            fix.timeMs - (alertedCameras[cam.id] ?: NEVER) > CAMERA_REPEAT_MS
-        ) {
-            alertedCameras[cam.id] = fix.timeMs
-            alert("K")
-        }
+        val near = max(CAMERA_ALERT_M, speed * CAMERA_ALERT_S)
+        val shown = sure ?: maybe
+        var due = shown != null && over && (if (sure != null) sureAt else maybeAt) <= near && firstTime(shown, fix.timeMs)
+        // Chỗ hay phạt chỉ biết theo số km, có thể lệch vài trăm mét: báo ngay khi vừa thấy.
+        if (radar != null && radarAt <= (if (radar.isSpot) within else near) && firstTime(radar, fix.timeMs)) due = true
+        if (due) alert("K")
+    }
+
+    private fun firstTime(c: Camera, now: Long): Boolean {
+        if (now - (alertedCameras[c.id] ?: NEVER) <= CAMERA_REPEAT_MS) return false
+        alertedCameras[c.id] = now
+        return true
     }
 
     /** Không rõ đang ở đường nào: coi như đường thẳng theo hướng đi. */
@@ -157,7 +174,7 @@ class SafetyEngine(
             "v" to Protocol.VERSION, "k" to "s", "lim" to limit.kmh, "c" to limit.confidence,
             "o" to over, "cam" to cam, "cu" to maybe, "kmh" to speedKmh, "rn" to road,
             "y" to (at.lat * 1e5).roundToInt(), "x" to (at.lon * 1e5).roundToInt(), "h" to (heading?.roundToInt() ?: -1),
-        )
+        ) + (if (isSpot) mapOf("cs" to true) else emptyMap())
         val last = lastState
         if (msg == last) return
         val urgent = last == null || URGENT.any { last[it] != msg[it] } || (last["cam"] == -1) != (cam == -1) ||

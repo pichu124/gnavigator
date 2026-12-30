@@ -38,4 +38,11 @@ class HudTest {
         hud.apply(mapOf("k" to "c", "x" to "stop"))
         assertEquals(-1, hud.maybeCameraM)
     }
+
+    @Test fun tellsSpotsWithFrequentFinesFromCameras() {
+        hud.apply(mapOf("k" to "s", "lim" to 50, "c" to 2, "o" to false, "cam" to -1, "cu" to 300, "cs" to true, "kmh" to 40, "rn" to "x"))
+        assertTrue(hud.isSpot)
+        hud.apply(mapOf("k" to "s", "lim" to 50, "c" to 2, "o" to false, "cam" to -1, "cu" to 300, "kmh" to 40, "rn" to "x"))
+        assertFalse(hud.isSpot)
+    }
 }

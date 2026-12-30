@@ -99,7 +99,7 @@ chiếm một nửa phần có tên, 141 tên chiếm ba phần tư. Đánh dấ
 
 | Cách | Đã thử được gì | Hạn chế |
 |---|---|---|
-| Danh sách xe bị phạt do công an công bố | Hai thông báo tháng 12/2026 cho 41 chỗ (29 chỗ phạt tốc độ, 14 chỗ có số km), chép ở `data/enforcement/` | Mới có Bắc Ninh, Ninh Bình; có nơi chỉ ghi tên đường và xã; có thể là máy bắn lưu động |
+| Danh sách xe bị phạt do công an công bố | Hai thông báo tháng 12/2026 cho 41 chỗ (29 chỗ phạt tốc độ, 14 chỗ có số km), chép ở `data/enforcement/` | Mới có Bắc Ninh, Ninh Bình; có nơi chỉ ghi tên đường và xã; có thể là máy bắn lưu động. 11 chỗ định vị được theo số km, vào app từ bản 0.6.0 |
 | Ảnh Mapillary, sửa vào OSM bằng tay | Điều khoản mục 13 cho phép dùng để biên tập OSM; trình sửa iD có sẵn lớp biển báo | Phải nhìn và nhập từng biển; chưa đo được độ phủ ảnh ở Hà Nội; không lấy thẳng vào app |
 | Máy tự đọc biển từ video khi lái | Có sẵn [mô hình 82 loại biển Việt Nam](https://huggingface.co/star092304/traffic-sign-detection-vietnam-yolo), đủ các mức 10–120 km/h và biển khu dân cư; [bộ ảnh 10.157 tấm](https://huggingface.co/datasets/star092304/Traffic-sign-detection-VietNam) | Độ đúng khoảng 96% do tác giả tự công bố, chưa thử trên đường thật; giấy phép của mô hình và bộ ảnh ghi chưa nhất quán, phải làm rõ trước khi đưa vào app |
 | Ghép nhiều lượt đi qua cùng một biển | [Pedersen và Torp 2021](https://vbn.aau.dk/ws/files/466935214/3469830.3470900.pdf) đạt sai số trung bình khoảng 5 m với hai lượt (đoạn trích tìm kiếm) | Chưa đọc toàn văn |
@@ -108,7 +108,8 @@ chiếm một nửa phần có tên, 141 tên chiếm ba phần tư. Đánh dấ
 ## Bộ dữ liệu mở vn-road-data (30/12)
 
 [vungoduyhd/vn-road-data](https://github.com/vungoduyhd/vn-road-data), bản ngày 27/12/2026, README ghi giấy phép ODbL 1.0 (không có tệp
-LICENSE riêng). Dùng thì phải ghi nguồn, và dữ liệu phát hành lại phải cùng giấy phép. Chưa đưa gì vào app.
+LICENSE riêng). Dùng thì phải ghi nguồn, và dữ liệu phát hành lại phải cùng giấy phép. Từ bản 0.6.0 app dùng phần camera miền Bắc
+(`data/cameras/vn-road-data/`), chỉ bù chỗ app chưa có.
 
 | Đã kiểm tra | Kết quả |
 |---|---|
@@ -122,12 +123,16 @@ LICENSE riêng). Dùng thì phải ghi nguồn, và dữ liệu phát hành lạ
 
 Hai bên cùng dò trên OpenStreetMap nên khớp nhau chỉ chứng tỏ cách dò đúng, không thay cho kiểm tra ngoài đường.
 
-Lỗi của app lộ ra khi so:
+Lỗi của app lộ ra khi so (sửa ở bản 0.6.0, trừ số 67):
 
 - Bốn camera danh sách dự kiến đặt sai chỗ 140–270 m: số 125, 131, 134, 191. Số 67 của danh sách đang chạy lệch 321 m, chưa rõ bên nào đúng.
 - **Cầu Nhật Tân**: app ghi ô tô 90, làn xe máy 60–70. Theo thông báo của Sở Xây dựng Hà Nội, từ 27/9/2026 đến hết 27/3/2027 cả ba làn ô tô
   là 80, làn xe máy là 40 (đã áp dụng từ trước): [Nhân Dân](https://nhandan.vn/ha-noi-thi-diem-dieu-chinh-toc-do-tren-cau-nhat-tan-tu-ngay-279-post990859.html),
-  [VTV](https://vtv.vn/thi-diem-giam-toc-do-tren-cau-nhat-tan-tu-27-9-100260927094824857.htm) (đọc qua tóm tắt tìm kiếm). Cần bảng sửa tay cho các số như vậy.
+  [VTV](https://vtv.vn/thi-diem-giam-toc-do-tren-cau-nhat-tan-tu-27-9-100260927094824857.htm) (đọc qua tóm tắt tìm kiếm).
+
+Các mức do cơ quan nhà nước công bố mà OSM chưa kịp sửa nằm ở `data/limits.csv`, ghi theo tên đường và ngày hiệu lực. Khi dựng dữ liệu, mức này
+chỉ hạ số trên bản đồ chứ không nâng, và hết hạn thì tự thôi áp dụng ở lần dựng sau (cầu Nhật Tân: 27/3/2027). Cùng cách đó, cao tốc
+Cầu Giẽ - Ninh Bình các đoạn 120 xuống 100 từ 12/10/2026.
 
 ## Hạn chế
 

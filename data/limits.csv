@@ -1,0 +1,5 @@
+name,vehicle,kmh,since,until,source,source_date,confidence,note
+Cầu Nhật Tân,car,80,2026-09-27,2027-03-27,"Sở Xây dựng Hà Nội, theo Nhân Dân: https://nhandan.vn/ha-noi-thi-diem-dieu-chinh-toc-do-tren-cau-nhat-tan-tu-ngay-279-post990859.html",2026-09-27,2,"Thí điểm 6 tháng: làn 1 từ 90 xuống 80, làn 2 và 3 vẫn 80"
+Cầu Nhật Tân,motorcycle,40,2026-09-27,,"Sở Xây dựng Hà Nội, theo Nhân Dân: https://nhandan.vn/ha-noi-thi-diem-dieu-chinh-toc-do-tren-cau-nhat-tan-tu-ngay-279-post990859.html",2026-09-27,2,"Làn 4 cho xe máy, mức có từ trước đợt thí điểm. Ghi cả ở làn chính vì GPS hay nhảy sang"
+Cầu Nhật Tân (Làn xe máy),motorcycle,40,2026-09-27,,"Sở Xây dựng Hà Nội, theo Nhân Dân: https://nhandan.vn/ha-noi-thi-diem-dieu-chinh-toc-do-tren-cau-nhat-tan-tu-ngay-279-post990859.html",2026-09-27,2,"Làn 4 cho xe máy, mức có từ trước đợt thí điểm"
+Đường cao tốc Cầu Giẽ - Ninh Bình,car,100,2026-10-12,,"Cục Đường bộ Việt Nam, theo VietnamPlus: https://www.vietnamplus.vn/dieu-chinh-giam-toc-do-toi-da-tren-cao-toc-cau-gie-ninh-binh-xuong-100-kmgio-post1141512.vnp",2026-10-12,2,"Các làn, đoạn đang ghi 120 xuống 100; đoạn thấp hơn giữ nguyên"

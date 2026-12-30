@@ -273,7 +273,8 @@ class RoadMapView(context: Context) : View(context) {
         if (mpp * dp > 15) return // nhìn rộng thì camera chỉ che mất đường
         val (x, y) = screen(Flat.x(cam.lon), Flat.y(cam.lat))
         if (x < 0 || y < 0 || x > width || y > height) return
-        mark.dot(c, x, y, (if (mpp * dp > 5) 5f else 10f) * dp, dp, cam.sure)
+        mark.dot(c, x, y, (if (mpp * dp > 5) 5f else 10f) * dp, dp,
+            if (cam.isSpot) CameraMark.Kind.SPOT else if (cam.sure) CameraMark.Kind.SURE else CameraMark.Kind.MAYBE)
     }
 
     private fun pin(c: Canvas, wx: Double, wy: Double) {
