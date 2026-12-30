@@ -47,13 +47,40 @@ def mang_sau(kenh, cuoi, bo):
     return tao
 
 
+def _lop(vao, ra, k, buoc=1, nhom=1, kich_hoat=True):
+    return [nn.Conv2d(vao, ra, k, buoc, k // 2, groups=nhom, bias=False), nn.BatchNorm2d(ra)] + [nn.ReLU()] * kich_hoat
+
+
+class _Nghich(nn.Sequential):
+    """Khối của MobileNetV4: lọc từng kênh (dau), nở kênh, lọc từng kênh (giua), thu lại; cộng đầu vào nếu cùng cỡ."""
+
+    def __init__(self, vao, no, ra, dau=0, giua=0, buoc=1):
+        super().__init__(*(_lop(vao, vao, dau, nhom=vao, kich_hoat=False) if dau else []), *_lop(vao, no, 1),
+                         *(_lop(no, no, giua, buoc, no) if giua else []), *_lop(no, ra, 1, kich_hoat=False))
+        self.cong = buoc == 1 and vao == ra
+
+    def forward(self, x):
+        return x + super().forward(x) if self.cong else super().forward(x)
+
+
+def mang_quen(n):
+    """MobileNetV4 cỡ nhỏ (arXiv 2404.10518). Bộ trong gói học tiếp từ trọng số ImageNet của timm, giấy phép Apache 2.0."""
+    return nn.Sequential(
+        *_lop(3, 32, 3, 2), *_lop(32, 32, 3, 2), *_lop(32, 32, 1), *_lop(32, 96, 3, 2), *_lop(96, 64, 1),
+        _Nghich(64, 192, 96, 5, 5, 2), *[_Nghich(96, 192, 96, giua=3) for _ in range(4)], _Nghich(96, 384, 96, 3),
+        _Nghich(96, 576, 128, 3, 3, 2), _Nghich(128, 512, 128, 5, 5), _Nghich(128, 512, 128, giua=5), _Nghich(128, 384, 128, giua=5),
+        _Nghich(128, 512, 128, giua=3), _Nghich(128, 512, 128, giua=3),
+        *_lop(128, 960, 1), nn.AdaptiveAvgPool2d(1), *_lop(960, 1280, 1), nn.Flatten(), nn.Linear(1280, n))
+
+
 # lop=None: danh sách tên nằm trong mo-hinh/<bộ>-lop.json. nhan: giá trị ghi trong nhan/<bộ>.json ứng với từng lớp.
 # kenh_mau: chuẩn hoá sáng tối theo từng kênh màu. guong: lật gương không làm đổi nghĩa.
-Bo = namedtuple("Bo", "viec tao co le lop nhan kenh_mau guong")
+# hoc_tiep: dạy lại thì đi tiếp từ mô hình đang có trong gói, vì mạng này cần được dạy trước bằng rất nhiều ảnh.
+Bo = namedtuple("Bo", "viec tao co le lop nhan kenh_mau guong hoc_tiep", defaults=[False])
 BO = {
     "ten": Bo("gọi tên biển", mang_sau((32, 64, 128, 192), 192 * 9, .35), (48, 48), 0, None, None, False, False),
     "tocdo": Bo("biển số tốc độ thật, tải trọng hay biển khác", mang_nho, (40, 40), 0, ["đúng", "tải trọng", "biển khác"], None, False, False),
-    "camera": Bo("kiểu dáng camera", mang_nho, (40, 40), 0, ["cầu", "hộp trên cần", "thân dài", "không phải"], None, False, True),
+    "camera": Bo("kiểu dáng camera", mang_quen, (96, 96), 0, ["cầu", "hộp trên cần", "thân dài", "không phải"], None, False, True, True),
     "kdc": Bo("biển khu đông dân cư", mang_sau((24, 48, 96, 96), 96 * 12, .3), (64, 48), .12 / 1.24, ["bảng khác", "khu đông dân cư"], [0, 1], True, False),
     "bangcamera": Bo('bảng "giám sát, xử phạt bằng camera"', mang_sau((20, 40, 72, 96), 96 * 24, .3), (96, 72), .1, ["bảng khác", "bảng báo có camera"], [0, 1], True, False),
 }

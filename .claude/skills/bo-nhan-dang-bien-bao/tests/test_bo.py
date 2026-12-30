@@ -11,6 +11,7 @@ from unittest import mock
 
 import cv2
 import numpy as np
+import torch
 
 SKILL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL / "scripts"))
@@ -73,6 +74,33 @@ class Bo(unittest.TestCase):
         cu = {i for i in map(str, range(500)) if bo.de_rieng(i)}
         moi = {i for i in map(str, range(900)) if bo.de_rieng(i)}
         self.assertEqual(cu, {i for i in moi if int(i) < 500})
+
+    def goi_camera(self, sach):
+        """Thêm bộ `camera` có sẵn mô hình (chưa dạy gì) vào gói giả."""
+        (self.goi / "anh-hoc/camera").mkdir()
+        lop, rng, nhan = bo.doan.BO["camera"].lop, np.random.default_rng(3), {}
+        for k in range(120):
+            nhan[str(k)] = lop[k % 4]
+            cv2.imwrite(str(self.goi / f"anh-hoc/camera/{k}.jpg"), ve(NHAN[k % 3], rng))
+        (self.goi / "nhan/camera.json").write_text(json.dumps(nhan, ensure_ascii=False))
+        torch.manual_seed(7)
+        mang = bo.doan.BO["camera"].tao(4)
+        torch.save(mang.state_dict(), self.goi / "mo-hinh/camera.pt")
+        cl = json.loads((self.goi / "chat-luong.json").read_text())
+        cl["camera"] = {"dung": 0, "sach": sach}
+        (self.goi / "chat-luong.json").write_text(json.dumps(cl))
+        return mang.state_dict()
+
+    def test_camera_hoc_tiep_tu_bo_dang_co(self):
+        truoc = self.goi_camera(True)
+        self.assertTrue(bo.day(self.goi, "camera", 0, thay=True)["thay"])
+        sau = torch.load(self.goi / "mo-hinh/camera.pt", weights_only=True)
+        self.assertTrue(all(torch.equal(truoc[k], sau[k]) for k in truoc))
+
+    def test_hoc_tiep_tu_bo_tung_hoc_anh_thu_thi_van_khong_sach(self):
+        self.goi_camera(False)
+        bo.day(self.goi, "camera", 0, thay=True)
+        self.assertFalse(json.loads((self.goi / "chat-luong.json").read_text())["camera"]["sach"])
 
     def test_giu_bo_cu_neu_bo_moi_kem_hon(self):
         truoc = (self.goi / "mo-hinh/tocdo.pt").read_bytes()

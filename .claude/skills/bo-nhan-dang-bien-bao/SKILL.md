@@ -17,7 +17,7 @@ Gói học từ ảnh Mapillary. Điều khoản của họ cấm dùng cho dẫ
 
 ## Bắt đầu
 
-1. Tìm gói trong scratchpad (thư mục có `mo-hinh/`, `nhan/`, `anh-hoc/`). Không có thì xin người dùng gửi file `bo-nhan-dang-bien-bao-<phiên bản>.zip` mới nhất, giải nén vào thư mục mới trong scratchpad và giữ nguyên file zip làm bản lui: công cụ sửa thẳng vào thư mục.
+1. Tìm gói trong scratchpad (thư mục có `mo-hinh/`, `nhan/`, `anh-hoc/`). Không có thì xin người dùng gửi file `bo-nhan-dang-bien-bao-<phiên bản>.zip` mới nhất, giải nén vào thư mục mới trong scratchpad và giữ nguyên file zip làm bản lui: công cụ sửa thẳng vào thư mục. Báo `camera` hỏng hoặc `size mismatch` là gói đời trước, xin gói mới hơn.
 2. `pip install torch opencv-python-headless numpy` trong một venv ở scratchpad.
 3. `bo.py xem <gói>`: phiên bản, nhãn dùng được, độ đúng.
 
@@ -44,7 +44,7 @@ Xem **nhãn sai hay máy sai** trước: `bo.py soat <gói> <bộ> <scratchpad>/
 | 1. Tìm nhãn sai hàng loạt | `bo.py to <gói> <bộ> <scratchpad>/to.png`, mở **từng trang**, mỗi hàng phải đúng một loại biển |
 | 2. Tìm nhãn sai lẻ | `bo.py soat <gói> <bộ> <scratchpad>/s.png`: ảnh máy gọi khác nhãn, có mã. Nhìn ảnh rồi mới sửa |
 | 3. Sửa, thêm | `bo.py nhan <gói> <bộ> sua.json --anh <thư mục>` với `{"mã": "nhãn"}`, `null` để bỏ |
-| 4. Dạy, nếu đáng | `bo.py day <gói> <bộ> <giây>`, chạy nền. Đáng dạy khi đổi từ khoảng 50 nhãn, hoặc có loại biển mới. `ten` khoảng 400 giây, bộ khác khoảng 75 |
+| 4. Dạy, nếu đáng | `bo.py day <gói> <bộ> <giây>`, chạy nền. Đáng dạy khi đổi từ khoảng 50 nhãn, hoặc có loại biển mới. `ten` khoảng 400 giây, `camera` khoảng 480 (học tiếp từ bộ đang có), bộ khác khoảng 75 |
 | 5. Đóng gói | `bo.py goi <gói> <thư mục ra> --ghi-chu "đã đổi gì, vì sao"` |
 | 6. Gửi | Gửi file zip cho người dùng ngay (SendUserFile), nói phiên bản và độ đúng ghi trong `PHIEN-BAN.md` |
 
@@ -61,6 +61,8 @@ Sau bước 4:
 - **Số trên biển tròn đỏ.** "10t", "2,5t", "H30" là tải trọng, không phải tốc độ. Tốc độ ở Việt Nam tối đa 120.
 - **Báo độ đúng trên ảnh đã dạy.** Chỉ dùng số đo trên ảnh để riêng. `de_rieng()` chọn theo mã nên những ảnh đó không đổi qua các phiên bản.
 - **Mẫu soát bị lệch.** Lấy ngẫu nhiên trong toàn bộ loại, đừng chỉ xem những cái đã có sẵn ảnh.
+- **Đoán nhãn từ ảnh mờ.** Lấy thêm 2, 3 ảnh khác của cùng vật và một ảnh rộng thấy cả cột rồi mới đặt nhãn; vẫn không rõ thì ghi `không rõ`.
+- **Đặt nhãn hàng loạt bị lệch ô.** Ghi nhãn theo số in dưới từng ảnh, không ghi thành một chuỗi chữ. Xong thì gom ảnh theo nhãn (`to`) và xem lại.
 - **Camera.** Máy chỉ biết kiểu dáng, không biết camera có phạt hay không. Hay nhầm nhất là tấm pin mặt trời, đèn đường và loa.
 
 Sửa công cụ thì chạy `python -m unittest discover -s tests` trong thư mục skill (khoảng 15 giây).

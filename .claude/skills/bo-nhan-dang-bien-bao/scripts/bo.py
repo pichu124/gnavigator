@@ -115,12 +115,16 @@ def day(goi, bo, giay, thay=False):
     if thieu:
         sys.exit(f"Bộ {bo}: không có ảnh nào cho {thieu}")
     theo = [[a for _, t, a in hoc if t == u] for u in lop]
-    mang = doan.BO[bo].tao(len(lop))
-    toi_uu = torch.optim.AdamW(mang.parameters(), 2.5e-3, weight_decay=.03)
+    cl = doc(goi / "chat-luong.json", {})
+    co_cu, sach_cu = (goi / f"mo-hinh/{bo}.pt").exists(), bool(cl.get(bo, {}).get("sach"))
+    hoc_tiep = co_cu and doan.BO[bo].hoc_tiep
+    mang = doan.nap(bo, goi / "mo-hinh")[1] if hoc_tiep else doan.BO[bo].tao(len(lop))
+    toc_do = 4e-4 if hoc_tiep else 2.5e-3
+    toi_uu = torch.optim.AdamW(mang.parameters(), toc_do, weight_decay=.03)
     bat_dau, luot = time.time(), 0
     while (qua := time.time() - bat_dau) < giay:
         for g in toi_uu.param_groups:
-            g["lr"] = 2.5e-3 * max(.02, 1 - qua / giay)
+            g["lr"] = toc_do * max(.02, 1 - qua / giay)
         chon = rng.integers(0, len(lop), 96)
         if lop[0] == "khác":  # một phần tư lô là thứ không phải biển, để máy biết từ chối
             chon[:24] = 0
@@ -134,9 +138,8 @@ def day(goi, bo, giay, thay=False):
         luot += 1
     # Bộ cũ chỉ được chấm trên ảnh để riêng khi chính công cụ này đã dạy nó. Bộ dạy bằng cách khác có thể đã học
     # những ảnh đó, điểm sẽ cao giả tạo; khi ấy lấy điểm đã ghi trong chat-luong.json, không có thì thôi.
-    cl = doc(goi / "chat-luong.json", {})
-    co_cu, dung_cu, chung = (goi / f"mo-hinh/{bo}.pt").exists(), cl.get(bo, {}).get("dung"), set(lop)
-    if co_cu and cl.get(bo, {}).get("sach"):
+    dung_cu, chung = cl.get(bo, {}).get("dung"), set(lop)
+    if co_cu and sach_cu:
         cu = doan.nap(bo, goi / "mo-hinh")
         chung &= set(cu[0])
         dung_cu = do_dung(bo, *cu, thu, chung)
@@ -148,7 +151,7 @@ def day(goi, bo, giay, thay=False):
         torch.save(mang.state_dict(), goi / f"mo-hinh/{bo}.pt")
         if doan.BO[bo].lop is None:
             ghi(goi / f"mo-hinh/{bo}-lop.json", lop)
-        cl[bo] = {"dung": round(kq["dung"], 3), "do_tren": len(thu), "anh": len(A), "lop": len(lop), "ngay": str(datetime.date.today()), "sach": True}
+        cl[bo] = {"dung": round(kq["dung"], 3), "do_tren": len(thu), "anh": len(A), "lop": len(lop), "ngay": str(datetime.date.today()), "sach": sach_cu or not hoc_tiep}
         ghi(goi / "chat-luong.json", cl)
     return kq
 
