@@ -101,9 +101,38 @@ chiếm một nửa phần có tên, 141 tên chiếm ba phần tư. Đánh dấ
 |---|---|---|
 | Danh sách xe bị phạt do công an công bố | Hai thông báo tháng 12/2026 cho 41 chỗ (29 chỗ phạt tốc độ, 14 chỗ có số km), chép ở `data/enforcement/` | Mới có Bắc Ninh, Ninh Bình; có nơi chỉ ghi tên đường và xã; có thể là máy bắn lưu động. 11 chỗ định vị được theo số km, vào app từ bản 0.6.0 |
 | Ảnh Mapillary, sửa vào OSM bằng tay | Điều khoản mục 13 cho phép dùng để biên tập OSM; trình sửa iD có sẵn lớp biển báo | Phải nhìn và nhập từng biển; chưa đo được độ phủ ảnh ở Hà Nội; không lấy thẳng vào app |
-| Máy tự đọc biển từ video khi lái | Có sẵn [mô hình 82 loại biển Việt Nam](https://huggingface.co/star092304/traffic-sign-detection-vietnam-yolo), đủ các mức 10–120 km/h và biển khu dân cư; [bộ ảnh 10.157 tấm](https://huggingface.co/datasets/star092304/Traffic-sign-detection-VietNam) | Độ đúng khoảng 96% do tác giả tự công bố, chưa thử trên đường thật; giấy phép của mô hình và bộ ảnh ghi chưa nhất quán, phải làm rõ trước khi đưa vào app |
+| Máy tự đọc biển từ video khi lái | Có sẵn [mô hình 82 loại biển Việt Nam](https://huggingface.co/star092304/traffic-sign-detection-vietnam-yolo), đủ các mức 10–120 km/h và biển khu dân cư; [bộ ảnh 10.157 tấm](https://huggingface.co/datasets/star092304/Traffic-sign-detection-VietNam) | Đã thử, xem mục dưới: tìm biển được, đọc số phải thay bằng bộ đọc riêng |; giấy phép của mô hình và bộ ảnh ghi chưa nhất quán, phải làm rõ trước khi đưa vào app |
 | Ghép nhiều lượt đi qua cùng một biển | [Pedersen và Torp 2021](https://vbn.aau.dk/ws/files/466935214/3469830.3470900.pdf) đạt sai số trung bình khoảng 5 m với hai lượt (đoạn trích tìm kiếm) | Chưa đọc toàn văn |
 | Dữ liệu mở của nhà nước | Không tìm thấy bộ toạ độ biển báo nào | Một lượt tìm, chưa loại trừ hẳn |
+
+## Thử máy đọc biển trên ảnh đường thật (30/12)
+
+Mô hình thử: [star092304 YOLO11s](https://huggingface.co/star092304/traffic-sign-detection-vietnam-yolo), bản ONNX.
+
+| Ảnh thử | Mô hình gốc đọc đúng số | Thêm bộ đọc số riêng |
+|---|---:|---:|
+| Ảnh kiểm tra của chính tác giả (1.016 ảnh) | 258/284 biển tốc độ | chưa thử |
+| [Ảnh đường phố Zalo AI 2020](https://huggingface.co/datasets/vtdung23/zalo-traffic-2020), biển từ 18 px, số đọc bằng mắt | 25/77 | 70/77; chỉ nhận khi chắc từ 0,8: 51 biển, sai 0 |
+| [Video camera hành trình Zalo AI](https://huggingface.co/datasets/hanguyen1907/VN_Zalo_traffic_video_vqa), 112 đoạn, khung 597×336 | 1/18 | 17/18 |
+
+- Điểm số tác giả công bố cao vì ảnh kiểm tra và ảnh huấn luyện có nhiều khung hình liền nhau của cùng chuyến đi, và nhiều biển tốc độ là ảnh nước ngoài.
+  Trên đường thật mô hình thường đọc 50, 60 thành 40, kể cả khi báo chắc 0,9.
+- Tìm thấy biển tốc độ (ảnh Zalo 2020): 134/173 biển từ 24 px, 41/77 biển 16-24 px, 33/134 biển dưới 16 px. Một biển hiện trong nhiều khung hình và to dần nên
+  khi chạy video cơ hội cao hơn, chưa đo.
+- Loại "đường có camera giám sát": hai lần báo trên video đều sai (biển công trường, bảng nhắc đội mũ bảo hiểm). Mô hình không có loại nào cho chính cái camera.
+- Bộ đọc số: mạng tích chập 3 tầng, 180 nghìn tham số, ảnh 32×32, dạy khoảng một phút bằng 552 biển cắt từ bộ ảnh của tác giả và biển tự vẽ (làm mờ, xoay,
+  đổi sáng ngẫu nhiên). Ảnh Zalo không dùng để dạy. Mẫu chấm chỉ gồm biển mà mô hình gốc đã tìm thấy.
+- Giấy phép mô hình và bộ ảnh ghi không thống nhất (CC BY 4.0 và CC BY-NC; YOLO là AGPL): dùng thử cá nhân thì được, đưa vào app công khai phải xem lại.
+
+## Kho ảnh đường phố và nguồn khác (30/12)
+
+| Nguồn | Điều khoản | Độ phủ miền Bắc | Kết luận |
+|---|---|---|---|
+| [KartaView](https://kartaview.org/terms) (Grab) | Ảnh CC BY-SA 4.0, được chép và sửa nếu ghi "© Grab and KartaView Contributors"; API công khai, 100 lượt mỗi giờ khi không đăng nhập | Khoảng 126 km đường, nội đô khoảng 53 km; quanh trung tâm phần lớn chụp 2018-2020 | Được phép nhưng ít và cũ |
+| [Panoramax](https://docs.panoramax.fr/) | Ảnh CC BY-SA 4.0 | Khoảng 570 ảnh, chừng 3,5 km | Quá ít để lấy; là chỗ đăng ảnh tự chụp được |
+| [Streetview.vn](https://streetview.vn/) (NDAMaps) | Chưa đọc được | Chưa rõ | Phải hỏi họ |
+| [AI Maps](https://play.google.com/store/apps/details?id=vn.aimap.android.app&hl=vi) | Trang điều khoản chặn máy đọc | Tự ghi: đội khảo sát thu thập trên đường, kết hợp tài xế đóng góp | Không có dữ liệu mở |
+| Cục Đường bộ | Đã chuẩn hoá [99% dữ liệu quốc lộ, cao tốc](https://www.vietnamplus.vn/nghi-quyet-57-nqtw-chuan-hoa-99-du-lieu-quoc-lo-cao-toc-post1147669.vnp), chưa thấy công bố ra ngoài | | Theo dõi |
 
 ## Bộ dữ liệu mở vn-road-data (30/12)
 
