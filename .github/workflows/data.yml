@@ -12,6 +12,7 @@ env:
   HANOI_BBOX: "105.28,20.56,106.03,21.39"
   HAIPHONG_BBOX: "106.40,20.60,106.85,21.02"
   INNER_BBOX: "105.74,20.95,105.92,21.10"
+  NORTH_BBOX: "102.0,19.85,108.3,23.5"
 
 jobs:
   test:
@@ -92,6 +93,23 @@ jobs:
             msg=$(sed -e 's/%/%25/g' "$out.review.md" | awk '{printf "%s%%0A", $0}')
             echo "::notice title=cameras $area $(basename "$f")::${msg}"
           done
+
+      - name: Sign and camera store
+        run: |
+          set -euo pipefail
+          osmium extract -b "$NORTH_BBOX" -s smart osm/vietnam-latest.osm.pbf -o osm/north.osm.pbf --overwrite
+          args=()
+          for f in osm/cameras/*-located.csv data/cameras/vn-road-data/*.csv; do args+=(--cameras "$f"); done
+          for f in data/enforcement/*.csv; do args+=(--spots "$f"); done
+          for f in data/signs/*.csv; do [ -e "$f" ] || continue; args+=(--signs "$f"); done
+          python -m gnavtools.kho osm/north.osm.pbf "${args[@]}" --note "Bản trích Geofabrik miền Bắc, mốc $(cat osm/timestamp.txt)." --out osm/kho
+          cat osm/kho/tom-tat.md >> "$GITHUB_STEP_SUMMARY"
+          ls -l osm/kho
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kho-bien-bao-camera
+          path: osm/kho/
 
       - name: Expressways open to motorcycles
         run: |
