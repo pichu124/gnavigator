@@ -1,13 +1,13 @@
 name: survey
 
-# Các bài đo chạy tay trên dữ liệu OSM miền Bắc (north: có gì, nặng bao nhiêu; lanes: ngã tư có ghi làn). Không ảnh hưởng tới app.
+# Các bài đo chạy tay trên dữ liệu OSM miền Bắc (north: có gì, nặng bao nhiêu; lanes: ngã tư có ghi làn; spots: cột km và hình đường để định vị chỗ phạt). Không ảnh hưởng tới app.
 on:
   push:
     paths: [".github/survey/**", ".github/workflows/survey.yml"]
   workflow_dispatch:
     inputs:
       script:
-        description: "Bài đo trong .github/survey: north hoặc lanes"
+        description: "Bài đo trong .github/survey: north, lanes hoặc spots"
         default: lanes
 
 permissions:
