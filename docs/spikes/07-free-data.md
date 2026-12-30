@@ -105,6 +105,30 @@ chiếm một nửa phần có tên, 141 tên chiếm ba phần tư. Đánh dấ
 | Ghép nhiều lượt đi qua cùng một biển | [Pedersen và Torp 2021](https://vbn.aau.dk/ws/files/466935214/3469830.3470900.pdf) đạt sai số trung bình khoảng 5 m với hai lượt (đoạn trích tìm kiếm) | Chưa đọc toàn văn |
 | Dữ liệu mở của nhà nước | Không tìm thấy bộ toạ độ biển báo nào | Một lượt tìm, chưa loại trừ hẳn |
 
+## Bộ dữ liệu mở vn-road-data (30/12)
+
+[vungoduyhd/vn-road-data](https://github.com/vungoduyhd/vn-road-data), bản ngày 27/12/2026, README ghi giấy phép ODbL 1.0 (không có tệp
+LICENSE riêng). Dùng thì phải ghi nguồn, và dữ liệu phát hành lại phải cùng giấy phép. Chưa đưa gì vào app.
+
+| Đã kiểm tra | Kết quả |
+|---|---|
+| Số camera | 851 điểm cả nước có toạ độ và nguồn công an từng danh sách; 30 điểm ghi rõ đo tốc độ |
+| So với toạ độ app tự tìm, danh sách Hà Nội đang chạy | 163 điểm chung, 158 điểm lệch không quá 40 m |
+| So với danh sách Hà Nội dự kiến | 123 điểm chung, 119 điểm lệch không quá 40 m |
+| Trong vùng bản đồ của app | 613 điểm, 612 điểm cách đường không quá 25 m |
+| App chưa có (không có camera nào trong 60 m) | 295 điểm: 131 ở Hà Nội (100 thuộc danh sách dự kiến), 164 ở tỉnh khác; 6 điểm đo tốc độ |
+| Giới hạn tốc độ do cơ quan nhà nước công bố | 19 nguồn, gần hết ở phía Nam; phía Bắc chỉ có cầu Nhật Tân đang bật |
+| Biển tốc độ do người dùng một app khác góp | Có mô tả trong README, chưa xem được số lượng (bản lưu trong kho chưa có) |
+
+Hai bên cùng dò trên OpenStreetMap nên khớp nhau chỉ chứng tỏ cách dò đúng, không thay cho kiểm tra ngoài đường.
+
+Lỗi của app lộ ra khi so:
+
+- Bốn camera danh sách dự kiến đặt sai chỗ 140–270 m: số 125, 131, 134, 191. Số 67 của danh sách đang chạy lệch 321 m, chưa rõ bên nào đúng.
+- **Cầu Nhật Tân**: app ghi ô tô 90, làn xe máy 60–70. Theo thông báo của Sở Xây dựng Hà Nội, từ 27/9/2026 đến hết 27/3/2027 cả ba làn ô tô
+  là 80, làn xe máy là 40 (đã áp dụng từ trước): [Nhân Dân](https://nhandan.vn/ha-noi-thi-diem-dieu-chinh-toc-do-tren-cau-nhat-tan-tu-ngay-279-post990859.html),
+  [VTV](https://vtv.vn/thi-diem-giam-toc-do-tren-cau-nhat-tan-tu-27-9-100260927094824857.htm) (đọc qua tóm tắt tìm kiếm). Cần bảng sửa tay cho các số như vậy.
+
 ## Hạn chế
 
 - Quy tắc tốc độ mặc định đã đối chiếu nguyên văn Điều 6–8 Thông tư 38/2024/TT-BGTVT ngày 2026-12-21; cả sáu giá trị khớp. Bản trích: `data/legal/tt38-2024-dieu6-8.md`. Chưa có định nghĩa “đường đôi”, “khu vực đông dân cư”.
