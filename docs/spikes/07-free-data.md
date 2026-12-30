@@ -117,7 +117,7 @@ LICENSE riêng). Dùng thì phải ghi nguồn, và dữ liệu phát hành lạ
 | So với danh sách Hà Nội dự kiến | 123 điểm chung, 119 điểm lệch không quá 40 m |
 | Trong vùng bản đồ của app | 613 điểm, 612 điểm cách đường không quá 25 m |
 | App chưa có (không có camera nào trong 60 m) | 295 điểm: 131 ở Hà Nội (100 thuộc danh sách dự kiến), 164 ở tỉnh khác; 6 điểm đo tốc độ |
-| Giới hạn tốc độ do cơ quan nhà nước công bố | 19 nguồn, gần hết ở phía Nam; phía Bắc chỉ có cầu Nhật Tân đang bật |
+| Giới hạn tốc độ do cơ quan nhà nước công bố | 18 nguồn, gần hết ở phía Nam; phía Bắc chỉ có cầu Nhật Tân đang bật |
 | Biển tốc độ do người dùng một app khác góp | Có mô tả trong README, chưa xem được số lượng (bản lưu trong kho chưa có) |
 
 Hai bên cùng dò trên OpenStreetMap nên khớp nhau chỉ chứng tỏ cách dò đúng, không thay cho kiểm tra ngoài đường.
