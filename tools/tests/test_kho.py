@@ -41,6 +41,10 @@ def test_sign_values_are_read_from_the_code_or_the_tag():
     assert kho.decode_sign({"traffic_sign": "W.245a: Slow down"}) == ("cảnh báo nguy hiểm", None)
 
 
+def test_speed_sign_for_motorcycles_only_keeps_its_number():
+    assert kho.decode_sign({"traffic_sign": "maxspeed", "maxspeed:motorcycle": "50"}) == ("giới hạn tốc độ xe máy", 50)
+
+
 def test_sign_of_unknown_type_stays_unknown():
     assert kho.decode_sign({"traffic_sign": "yes"}) == ("chưa rõ loại", None)
     assert kho.decode_sign({"traffic_sign": "yes", "maxspeed": "40"}) == ("giới hạn tốc độ", 40)
@@ -59,6 +63,20 @@ def test_osm_points_carry_road_date_and_reference(tmp_path):
 def test_private_surveillance_cameras_are_left_out(tmp_path):
     items, _ = osm(tmp_path)
     assert "node/5" not in {i.ref for i in items}
+
+
+def test_traffic_zone_camera_counts_as_traffic(tmp_path):
+    path = tmp_path / "z.osm"
+    path.write_text(OSM.replace('v="outdoor"/>', 'v="public"/><tag k="surveillance:zone" v="traffic"/>'), encoding="utf-8")
+    items, _ = kho.from_osm(path)
+    assert next(i for i in items if i.ref == "node/5").type == "giao thông"
+
+
+def test_second_list_only_fills_gaps():
+    def cam(lon, source):
+        return kho.Item("camera", "phạt nguội", None, 21.0, lon, None, "", source, "2026-01-01", 3, source)
+    have = [cam(105.8, "a")]
+    assert kho.fill_gaps(have, [cam(105.8002, "b"), cam(105.9, "b")]) == have + [cam(105.9, "b")]
 
 
 def test_road_table_separates_known_and_missing_limits(tmp_path):

@@ -1,7 +1,7 @@
 """Kho biển báo và camera: gom mọi nguồn được phép vào một bảng, mỗi dòng giữ nguồn, ngày và độ tin cậy.
 
     python -m gnavtools.kho osm/north.osm.pbf --cameras osm/cameras/hanoi-2026-04-01.csv \
-        --cameras data/cameras/vn-road-data/2026-12-27.csv --spots data/enforcement/2026-12.csv \
+        --more-cameras data/cameras/vn-road-data/2026-12-27.csv --spots data/enforcement/2026-12.csv \
         --signs data/signs/kartaview.csv --note "mốc dữ liệu ..." --out kho
 
 Kết quả trong thư mục --out:
@@ -26,8 +26,9 @@ from pathlib import Path
 import osmium
 
 from .cameras import LOCATED
-from .geo import line_length_m
-from .osmload import MAIN_HIGHWAYS, VEHICLE_HIGHWAYS, is_camera_node
+from .geo import haversine_m, line_length_m
+from .osmload import MAIN_HIGHWAYS, VEHICLE_HIGHWAYS, traffic_camera
+from .roadsdb import CAMERA_TWIN_M
 from .speed_rules import way_maxspeed
 
 ATTRIBUTION = "© OpenStreetMap contributors (ODbL); vn-road-data (ODbL); © Grab and KartaView Contributors (CC BY-SA 4.0)"
@@ -97,19 +98,18 @@ def decode_sign(tags: dict[str, str]) -> tuple[str, int | None]:
     if not kind and _number(tags.get("maxspeed")):
         kind = SPEED
     if kind == SPEED:
-        return kind, value or _number(tags.get("maxspeed"))
+        value = value or _number(tags.get("maxspeed"))
+        only = _number(tags.get("maxspeed:motorcycle"))
+        return (kind, value) if value or not only else (kind + " xe máy", only)
     return kind or "chưa rõ loại", None
 
 
 def _item(o, tags: dict[str, str], road: str) -> Item | None:
     common = dict(lat=round(o.location.lat, 6), lon=round(o.location.lon, 6), heading=_heading(tags.get("direction") or tags.get("camera:direction")),
                   road=road, source="OpenStreetMap", source_date=o.timestamp.date().isoformat(), ref=f"node/{o.id}")
-    if is_camera_node(tags):
-        speed = tags.get("highway") == "speed_camera" or tags.get("enforcement") == "maxspeed"
-        traffic = speed or tags.get("enforcement") or tags.get("surveillance") == "traffic" or tags.get("surveillance:type") == "ALPR"
-        if not traffic:
-            return None
-        return Item("camera", "đo tốc độ" if speed else "giao thông", _number(tags.get("maxspeed")), confidence=2, note=tags.get("name", ""), **common)
+    camera = traffic_camera(tags)
+    if camera:
+        return Item("camera", camera, _number(tags.get("maxspeed")), confidence=2, note=tags.get("name", ""), **common)
     if "traffic_sign" in tags:
         kind, value = decode_sign(tags)
         raw = tags["traffic_sign"]
@@ -161,6 +161,11 @@ def from_cameras(path: Path) -> list[Item]:
                  _heading(r.get("heading")), r["location"], r["source"], r["source_date"], 1 if r.get("status") in doubt else 3,
                  f"{path.parent.name}/{path.stem}#{r['site_id']}", doubt.get(r.get("status", ""), ""))
             for r in _rows(path) if r["match"] in LOCATED and r["lat"]]
+
+
+def fill_gaps(have: list[Item], more: list[Item]) -> list[Item]:
+    """Thêm từ danh sách thứ hai những điểm mà trong 60 m chưa có điểm nào của danh sách thứ nhất."""
+    return have + [m for m in more if all(haversine_m((m.lon, m.lat), (h.lon, h.lat)) > CAMERA_TWIN_M for h in have)]
 
 
 def from_spots(path: Path) -> list[Item]:
@@ -215,13 +220,15 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("osm")
     ap.add_argument("--cameras", type=Path, action="append", default=[], help="CSV camera đã có toạ độ")
+    ap.add_argument("--more-cameras", type=Path, action="append", default=[], help="CSV camera chỉ thêm chỗ còn thiếu")
     ap.add_argument("--spots", type=Path, action="append", default=[], help="CSV chỗ hay phạt (data/enforcement)")
     ap.add_argument("--signs", type=Path, action="append", default=[], help="CSV biển đọc từ ảnh (data/signs)")
     ap.add_argument("--note", default="")
     ap.add_argument("--out", required=True, type=Path)
     args = ap.parse_args(argv)
     items, roads = from_osm(args.osm)
-    for read, files in ((from_cameras, args.cameras), (from_spots, args.spots), (from_signs, args.signs)):
+    items += fill_gaps([i for f in args.cameras for i in from_cameras(f)], [i for f in args.more_cameras for i in from_cameras(f)])
+    for read, files in ((from_spots, args.spots), (from_signs, args.signs)):
         items += [i for f in files for i in read(f)]
     write(items, roads, args.out, args.note)
     print(summary(items, roads, args.note))

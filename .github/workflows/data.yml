@@ -99,7 +99,8 @@ jobs:
           set -euo pipefail
           osmium extract -b "$NORTH_BBOX" -s smart osm/vietnam-latest.osm.pbf -o osm/north.osm.pbf --overwrite
           args=()
-          for f in osm/cameras/*-located.csv data/cameras/vn-road-data/*.csv; do args+=(--cameras "$f"); done
+          for f in osm/cameras/*-located.csv; do args+=(--cameras "$f"); done
+          for f in data/cameras/vn-road-data/*.csv; do args+=(--more-cameras "$f"); done
           for f in data/enforcement/*.csv; do args+=(--spots "$f"); done
           for f in data/signs/*.csv; do [ -e "$f" ] || continue; args+=(--signs "$f"); done
           python -m gnavtools.kho osm/north.osm.pbf "${args[@]}" --note "Bản trích Geofabrik miền Bắc, mốc $(cat osm/timestamp.txt)." --out osm/kho

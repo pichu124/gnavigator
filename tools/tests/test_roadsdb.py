@@ -207,3 +207,21 @@ def test_spot_gives_way_to_a_speed_camera_but_not_to_other_cameras():
     light, radar = ((105.8002, 21.0), 0, "đèn đỏ"), ((105.801, 21.0), roadsdb.CAMERA_SPEED, "đo tốc độ")
     assert roadsdb.add_spots([light], [spot]) == [light, spot]
     assert roadsdb.add_spots([radar], [spot]) == [radar]
+
+
+def test_osm_traffic_cameras_are_added_as_doubtful_and_named_after_their_road():
+    data = OsmData()
+    data.ways = [Way(1, {"highway": "primary", "name": "Đường A"}, [7, 8], [(105.80, 21.0), (105.81, 21.0)])]
+    data.cameras = [
+        Point(7, {"highway": "speed_camera", "direction": "10"}, (105.80, 21.0)),
+        Point(9, {"man_made": "surveillance", "surveillance:type": "camera", "surveillance:zone": "traffic"}, (105.805, 21.0001)),
+        Point(10, {"man_made": "surveillance", "surveillance": "public", "surveillance:type": "camera"}, (105.81, 21.0)),
+    ]
+    speed, unsure = roadsdb.CAMERA_SPEED, roadsdb.CAMERA_UNSURE
+    assert roadsdb.osm_cameras(data) == [((105.80, 21.0), speed | unsure, "Đường A"), ((105.805, 21.0001), unsure, "Đường A")]
+
+
+def test_osm_cameras_do_not_repeat_known_places_or_each_other():
+    known = [((105.80, 21.0), 0, "A - B")]
+    found = [((105.8001, 21.0), roadsdb.CAMERA_UNSURE, "Đường A"), ((105.82, 21.0), 3, "Đường B"), ((105.8201, 21.0), 3, "Đường B")]
+    assert roadsdb.add_unknown(known, found) == known + [((105.82, 21.0), 3, "Đường B")]

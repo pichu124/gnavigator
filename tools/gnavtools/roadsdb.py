@@ -51,6 +51,7 @@ AREA_KINDS = {"water": 0, "park": 1}
 CAMERA_SPEED, CAMERA_UNSURE, CAMERA_HEADING, CAMERA_SPOT = 1, 2, 4, 8  # SPOT chỉ có nghĩa khi không có HEADING
 HEADING_STEP = 11.25
 CAMERA_TWIN_M = 60.0  # hai điểm trong khoảng này coi là cùng một nút
+OSM_CAMERA_ROAD_M = 40.0
 SPOT_TWIN_M = 300.0  # chỗ hay phạt gần camera đo tốc độ chừng này thì chính là camera đó
 MIN_AREA_M2 = 5_000.0
 AREA_TOLERANCE_M = 8.0
@@ -164,6 +165,18 @@ def densify(points: list[tuple[int, int]]) -> list[tuple[int, int]]:
     return out
 
 
+def _distance_m(p: LonLat, line: list[LonLat]) -> float:
+    k = math.cos(math.radians(p[1])) * 111_320
+    xy = [((q[0] - p[0]) * k, (q[1] - p[1]) * 111_320) for q in line]
+    best = math.inf
+    for (ax, ay), (bx, by) in zip(xy, xy[1:]):
+        dx, dy = bx - ax, by - ay
+        d2 = dx * dx + dy * dy
+        t = max(0.0, min(1.0, -(ax * dx + ay * dy) / d2)) if d2 else 0.0
+        best = min(best, math.hypot(ax + t * dx, ay + t * dy))
+    return best
+
+
 def simplify(points: list[LonLat], tolerance_m: float) -> list[LonLat]:
     """Douglas-Peucker, không đệ quy."""
     if len(points) < 3:
@@ -254,6 +267,40 @@ def add_missing(have: list[tuple[LonLat, int, str]], more: list[tuple[LonLat, in
         near = [k for k in have if haversine_m(c[0], k[0]) <= CAMERA_TWIN_M and not _opposite(c[1], k[1])]
         return all(k[1] & CAMERA_UNSURE for k in near) and (not near or not c[1] & CAMERA_UNSURE)
     return have + [c for c in more if news(c)]
+
+
+def osm_cameras(data: osmload.OsmData) -> list[tuple[LonLat, int, str]]:
+    """Camera giao thông do người dùng OSM ghi, mang tên đường nó đứng trên hoặc đứng cạnh. Luôn là chưa chắc:
+    không có cơ quan nào công bố, và hướng ghi trong OSM là hướng ống kính chứ không phải chiều xe chạy."""
+    found = [(p, osmload.traffic_camera(p.tags)) for p in data.cameras]
+    found = [(p, kind) for p, kind in found if kind]
+    wanted = {p.id for p, _ in found}
+    on_way: dict[int, str] = {}
+    beside: dict[int, tuple[float, str]] = {}
+    for w in data.ways:
+        name = w.tags.get("name", "")
+        if not name:
+            continue
+        for n in wanted.intersection(w.node_ids):
+            on_way.setdefault(n, name)
+        lons, lats = [c[0] for c in w.coords], [c[1] for c in w.coords]
+        for p, _ in found:
+            x, y = p.lonlat
+            if min(lons) - 0.0005 < x < max(lons) + 0.0005 and min(lats) - 0.0005 < y < max(lats) + 0.0005:
+                d = _distance_m(p.lonlat, w.coords)
+                if d < beside.get(p.id, (OSM_CAMERA_ROAD_M, ""))[0]:
+                    beside[p.id] = (d, name)
+    return [(p.lonlat, CAMERA_UNSURE | (CAMERA_SPEED if kind == "đo tốc độ" else 0), on_way.get(p.id) or beside.get(p.id, (0, ""))[1])
+            for p, kind in found]
+
+
+def add_unknown(have: list[tuple[LonLat, int, str]], more: list[tuple[LonLat, int, str]]) -> list[tuple[LonLat, int, str]]:
+    """Thêm những điểm chưa có gì trong 60 m, kể cả điểm vừa thêm (OSM hay ghi mỗi ống kính một điểm)."""
+    out = list(have)
+    for c in more:
+        if all(haversine_m(c[0], k[0]) > CAMERA_TWIN_M for k in out):
+            out.append(c)
+    return out
 
 
 def read_spots(path: Path) -> list[tuple[LonLat, int, str]]:
@@ -395,11 +442,14 @@ def main(argv: list[str] | None = None) -> None:
     cameras = add_missing([c for f in args.cameras for c in read_cameras(Path(f))],
                           [c for f in args.more_cameras for c in read_cameras(f)])
     cameras = drop_doubtful_twins(cameras)
+    data = osmload.load(args.osm)
+    official = len(cameras)
+    cameras = add_unknown(cameras, osm_cameras(data))
+    print(f"{len(cameras) - official} camera chỉ có trong OSM")
     unsure = sum(1 for c in cameras if c[1] & CAMERA_UNSURE)
     before = len(cameras)
     cameras = add_spots(cameras, [s for f in args.spots for s in read_spots(f)])
     published = read_published(args.limits, datetime.date.today()) if args.limits else {}
-    data = osmload.load(args.osm)
     data.ways = select(data.ways, args.detail)
     if args.towns:
         add_towns(data.pois, args.towns)

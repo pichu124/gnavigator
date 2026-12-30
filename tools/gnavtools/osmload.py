@@ -69,10 +69,18 @@ class OsmData:
     restrictions: list["Restriction"] = field(default_factory=list)
 
 
+def traffic_camera(tags: dict[str, str]) -> str | None:
+    """Loại camera nếu là camera giao thông; None với camera an ninh, camera nhà riêng."""
+    if tags.get("highway") == "speed_camera" or tags.get("enforcement") == "maxspeed":
+        return "đo tốc độ"
+    if tags.get("enforcement") or tags.get("surveillance:type") == "ALPR" \
+            or "traffic" in (tags.get("surveillance"), tags.get("surveillance:zone")):
+        return "giao thông"
+    return None
+
+
 def is_camera_node(tags: dict[str, str]) -> bool:
-    if tags.get("highway") == "speed_camera":
-        return True
-    if tags.get("enforcement"):
+    if traffic_camera(tags):
         return True
     return (
         tags.get("man_made") == "surveillance"
