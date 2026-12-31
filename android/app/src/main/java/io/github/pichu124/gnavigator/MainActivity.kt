@@ -15,8 +15,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.InputType
 import android.view.View
 import android.view.WindowInsets
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -27,6 +29,8 @@ import io.github.pichu124.gnavigator.gmaps.Maneuver
 import io.github.pichu124.gnavigator.link.WatchLink
 import io.github.pichu124.gnavigator.ui.CameraMark
 import io.github.pichu124.gnavigator.ui.Kit
+import io.github.pichu124.gnavigator.update.PackSource
+import io.github.pichu124.gnavigator.update.PackSync
 import io.github.pichu124.gnavigator.update.Updater
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -72,6 +76,9 @@ class MainActivity : Activity() {
     private lateinit var details: TextView
     private lateinit var packText: TextView
     private lateinit var packRemove: View
+    private lateinit var syncText: TextView
+    private lateinit var syncOn: View
+    private lateinit var syncRow: View
     private var installAfterGrant = false
     private var askedAt = 0L
     private val handler = Handler(Looper.getMainLooper())
@@ -158,10 +165,24 @@ class MainActivity : Activity() {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_PACK)
         }, 10)
         packRemove = kit.button("Gỡ gói biển báo", R.drawable.ic_delete) {
+            PackSync.turnOff(this) // không thì gói sẽ tự quay lại
             Roads.removePack(this)
             refresh()
         }
         add(packRemove, 8)
+        syncText = kit.text("", 16f, kit.muted)
+        add(syncText, 14)
+        syncOn = kit.button("Bật tự cập nhật gói", R.drawable.ic_system_update) { askToken() }
+        add(syncOn, 10)
+        syncRow = kit.row().apply {
+            addView(kit.button("Kiểm tra gói mới") {
+                PackSync.check(this@MainActivity) { e -> syncDone(e, "Gói biển báo đang là bản mới nhất") }
+                refresh()
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(kit.button("Tắt") { PackSync.turnOff(this@MainActivity); refresh() },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = kit.px(8) })
+        }
+        add(syncRow, 10)
 
         val arrows = ArrowLog.entries(this)
         heading("Mũi tên Google Maps")
@@ -383,6 +404,42 @@ class MainActivity : Activity() {
         else "Đang dùng ${p.signs.size} biển, ${p.cameras.size} camera. Có thể sai hoặc đã cũ, hãy nhìn biển thật. " + (Roads.data?.signLimitCount ?: 0).let { n -> if (n > 0) "$n đoạn đường lấy giới hạn tốc độ theo biển." else "Gói này chưa có giới hạn tốc độ." } + "\n${p.note}"
         if (packText.text.toString() != s) packText.text = s
         packRemove.visibility = if (p == null) View.GONE else View.VISIBLE
+        val on = PackSync.isOn(this)
+        val at = PackSync.checkedAt(this)
+        val sync = when {
+            PackSync.busy -> "Đang kiểm tra gói mới…"
+            !on -> "Gói để ở kho riêng của bạn, nên app cần một mã chỉ đọc. Dán mã một lần, sau đó app tự lấy gói mới."
+            else -> "Tự cập nhật gói đang bật. " + (PackSync.error(this) ?: "Kiểm tra lần cuối lúc ${SimpleDateFormat("HH:mm dd/MM", Locale.US).format(Date(at))}.")
+        }
+        if (syncText.text.toString() != sync) syncText.text = sync
+        syncOn.visibility = if (on) View.GONE else View.VISIBLE
+        syncRow.visibility = if (on) View.VISIBLE else View.GONE
+    }
+
+    private fun syncDone(error: String?, ok: String) {
+        Toast.makeText(applicationContext, error ?: ok, Toast.LENGTH_LONG).show()
+        if (!isDestroyed) refresh()
+    }
+
+    private fun askToken() {
+        val box = EditText(this).apply {
+            hint = "github_pat_…"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this).setTitle("Tự cập nhật gói")
+            .setMessage("1. Bấm Tạo mã, đăng nhập GitHub.\n2. Ở Repository access, chọn Only select repositories rồi chọn ${PackSource.REPO}.\n" +
+                "3. Bấm Generate token, chép mã.\n4. Quay lại app, bấm lại nút này rồi dán vào ô dưới.\n\nMã chỉ đọc được kho đó và chỉ nằm trong máy này.")
+            .setView(LinearLayout(this).apply {
+                setPadding(kit.px(20), 0, kit.px(20), 0)
+                addView(box, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            })
+            .setPositiveButton("Bật") { _, _ ->
+                if (box.text.isBlank()) return@setPositiveButton
+                PackSync.turnOn(this, box.text.toString()) { e -> syncDone(e, "Đã bật. Gói biển báo là bản mới nhất") }
+                refresh()
+            }
+            .setNeutralButton("Tạo mã") { _, _ -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PackSource.NEW_TOKEN))) } }
+            .setNegativeButton("Bỏ qua", null).show()
     }
 
     // --- trạng thái ---

@@ -6,6 +6,7 @@ import android.os.Looper
 import io.github.pichu124.gnavigator.route.SavedPlaces
 import io.github.pichu124.gnavigator.safety.RoadData
 import io.github.pichu124.gnavigator.safety.SignPack
+import io.github.pichu124.gnavigator.update.PackSource
 import io.github.pichu124.gnavigator.safety.Vehicle
 import java.io.File
 import java.io.InputStream
@@ -52,8 +53,8 @@ object Roads {
         pack = p
     }
 
-    /** Nạp gói người dùng chọn và giữ một bản trong máy. [onDone] nhận lời báo lỗi, null khi xong. Chỉ gọi từ luồng chính. */
-    fun importPack(context: Context, open: () -> InputStream?, onDone: (String?) -> Unit) {
+    /** Nạp gói và giữ một bản trong máy. [guard]: gói tự tải về, hụt biển nhiều so với gói đang dùng thì không nhận. [onDone] nhận lời báo lỗi, null khi xong. Chỉ gọi từ luồng chính. */
+    fun importPack(context: Context, open: () -> InputStream?, guard: Boolean = false, onDone: (String?) -> Unit) {
         val app = context.applicationContext
         load(app) { d ->
             Thread {
@@ -70,6 +71,7 @@ object Roads {
                         out.toByteArray()
                     }
                     val p = SignPack.parse(bytes)
+                    require(!guard || !PackSource.shrunk(pack?.signs?.size ?: 0, p.signs.size)) { "chỉ có ${p.signs.size} biển, ít hơn hẳn gói đang dùng" }
                     val part = File(app.filesDir, "bien-bao.part")
                     part.writeBytes(bytes)
                     check(part.renameTo(packFile(app))) { "không lưu được" }

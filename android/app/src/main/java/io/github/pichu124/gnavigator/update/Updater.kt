@@ -239,7 +239,7 @@ object Updater {
             if (step == Step.READY && screen == null && !driving) {
                 if (mayInstall(app) && Build.VERSION.SDK_INT >= 31) install(app) else notifyReady(app)
             }
-            onDone()
+            PackSync.check(app) { onDone() }
         }
     }
 
@@ -252,7 +252,7 @@ object Updater {
         notify(c, "Đã cập nhật gnavigator lên ${currentName(c)}", "Cài đặt và nơi đã lưu vẫn giữ nguyên.")
     }
 
-    private fun notify(c: Context, title: String, body: String) {
+    internal fun notify(c: Context, title: String, body: String) {
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Cập nhật app", NotificationManager.IMPORTANCE_LOW))
         nm.notify(NOTIFICATION_ID, Notification.Builder(c, CHANNEL)

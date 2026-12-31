@@ -63,7 +63,7 @@ Tìm biển, camera **mới có** và **đã bị tháo** trong ảnh mới trê
 6. Tìm biển, camera đã tháo, cùng thư mục tạm (cần thêm `pip install osmium`): `scripts/tim_go.py nghi <kho> <tạm> <maps> <ngày lần quét trước>` (chạy nền), rồi `to`. Mỗi mục là ảnh cũ thấy biển, bên cạnh là các ảnh mới nhìn về đúng chỗ đó. Chỉ ghi "go" vào `<tạm>/go.json` khi ảnh mới nhìn rõ đúng chỗ cũ (đối chiếu cột, nhà, cây) mà biển không còn; bị che, tối, không nhận ra chỗ thì để nguyên. `tim_go.py ghi` thêm vào `<maps>/soat/da-go.csv`, gói bỏ các chỗ đó. Thấy lại biển sau ngày ghi thì gói tự lấy lại. Kho đầy đủ không bị xoá dòng nào.
 7. Có biển mới thì đẩy repo riêng tư, đợi Release `ban-do-…` mới, có dòng "Đếm lại, không rơi điểm nào".
 8. Cập nhật maps-collector: làm bản gọn (mục dưới), giải nén vào thư mục tên là ngày của bản đó, `python3 tools/build.py <thư mục>`, `python3 tools/check.py <thư mục>` phải đạt hết, sửa số liệu trong README, commit.
-9. Dựng gói theo mục "Gói cho app". So với số biển ở lần trước: ít đi nhiều hơn số vừa gỡ thì tìm hiểu trước khi gửi. Gửi người dùng gói đó, kèm số biển mới, số biển bỏ theo loại và cách nạp. Không thêm, không bỏ gì thì báo một câu, không cần gửi gói.
+9. Dựng gói theo mục "Gói cho app". So với số biển ở lần trước: ít đi nhiều hơn số vừa gỡ thì tìm hiểu trước khi gửi. Đẩy gói lên `<kho>` để app tự tải, và gửi người dùng một bản kèm số biển mới, số biển bỏ theo loại. Không thêm, không bỏ gì thì báo một câu, không cần gửi gói.
 10. Sửa tên máy đọc sai ở bước 4 không tự động dạy lại bộ nhận dạng. Nếu có dạy lại thì theo skill `bo-nhan-dang-bien-bao`.
 
 ## Bản gọn, không link Mapillary
@@ -80,7 +80,7 @@ Khi người dùng bảo "bỏ link Mapillary", "bản không có nguồn ảnh"
 
 ## Gói cho app
 
-Người dùng đã cho dùng kho này trong app (31/12/2026). Kho dạng app đọc được nằm ở repo riêng tư `pichu124/maps-collector`. Có bản mới thì dựng gói rồi gửi người dùng nạp ở Cài đặt, Gói biển báo:
+Người dùng đã cho dùng kho này trong app (31/12/2026). Kho dạng app đọc được nằm ở repo riêng tư `pichu124/maps-collector`. App (từ 0.8.7) tự tải gói từ nhánh `main` của `<kho>`, file `ban-do-giao-thong/goi-app/bien-bao.gnav`, bằng mã chỉ đọc người dùng dán một lần. Có bản mới thì dựng gói, chép vào đó, commit, đẩy `<kho>`: máy dựng xong tự đưa `main` lên. Kiểm tra lại: `gh api repos/pichu124/traffic-sign-detector/contents/ban-do-giao-thong/goi-app/bien-bao.gnav --jq .size`. Gói ít hơn 80% số biển đang dùng thì app không tự thay.
 
     curl -L -o <scratchpad>/roads.bin https://github.com/pichu124/gnavigator/releases/download/dev/roads.bin
     cd tools && python -m gnavtools.goi <maps-collector>/app/maps.sqlite --out <scratchpad>/bien-bao.gnav --duong <scratchpad>/roads.bin --can-soat <scratchpad>/can-soat.csv

@@ -41,6 +41,7 @@ import io.github.pichu124.gnavigator.ui.Format
 import io.github.pichu124.gnavigator.ui.HudView
 import io.github.pichu124.gnavigator.ui.Kit
 import io.github.pichu124.gnavigator.ui.RoadMapView
+import io.github.pichu124.gnavigator.update.PackSync
 import io.github.pichu124.gnavigator.update.Updater
 import java.util.Calendar
 
@@ -113,6 +114,7 @@ class HomeActivity : Activity() {
         WatchLink.start(this)
         Roads.load(this) { map.setData(it) }
         Updater.onAppOpened(this)
+        PackSync.onAppOpened(this)
         lastKnown()?.let { onFix(it, ageMs = SystemClock.elapsedRealtime() - it.timeMs) }
         if (savedInstanceState == null) {
             handleIntent(intent)
@@ -367,10 +369,14 @@ class HomeActivity : Activity() {
         gap(strip)
         (strip.layoutParams as LinearLayout.LayoutParams).apply { leftMargin = -px(16); rightMargin = -px(16) } // cuộn sát mép màn hình
         gap(vehicleChoice(k))
-        gap(k.button("Bật cảnh báo tốc độ và camera", R.drawable.ic_speed, Kit.SIGN, Color.WHITE) {
+        // Chọn nơi đến thì cảnh báo tự bật; nút này chỉ cho lúc lái mà không cần chỉ đường, nên để nhỏ.
+        gap(k.row(k.button("Chỉ cảnh báo, không dẫn đường", R.drawable.ic_speed) {
             if (DriveService.hasLocation(this)) DriveService.startByHand(this) else askLocation()
             refresh()
-        })
+        }.apply {
+            minimumHeight = px(48)
+            (getChildAt(1) as TextView).textSize = 15f
+        }).apply { gravity = Gravity.CENTER })
         watchText = k.text("", 15f, k.muted)
         gap(k.row(k.icon(R.drawable.ic_watch, k.muted, 18)).apply {
             gravity = Gravity.CENTER
