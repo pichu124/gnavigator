@@ -5,19 +5,20 @@ description: Use when làm bất cứ việc gì với bộ nhận dạng biển
 
 # Bộ nhận dạng biển báo và camera
 
-Mô hình, ảnh và nhãn nằm trong **một gói zip ngoài repo**. Repo chỉ giữ công cụ và cách làm. Mỗi lần nhãn hoặc mô hình thay đổi thì đóng một phiên bản mới và gửi file cho người dùng: máy làm việc trên mây bị xoá sau mỗi phiên, bản chưa gửi là bản mất.
+Mô hình, ảnh và nhãn (gọi là **gói**) nằm trong repo riêng tư `pichu124/traffic-sign-detector`. Repo gnavigator công khai, chỉ giữ công cụ và cách làm. Mỗi lần nhãn hoặc mô hình thay đổi thì lưu một phiên bản mới lên repo riêng tư: máy làm việc trên mây bị xoá sau mỗi phiên, bản chưa đẩy lên là bản mất.
 
 ## Ranh giới
 
 Gói học từ ảnh Mapillary. Điều khoản của họ cấm dùng cho dẫn đường thời gian thực, và repo này công khai.
 
-- Gói, ảnh, nhãn, mô hình và kết quả đọc từ ảnh Mapillary không vào repo, `data/`, `kho.py` hay app. Dùng để học và sửa OpenStreetMap.
-- Sửa nhãn hoặc dạy lại thì **không có gì để commit**. Người dùng bảo "commit luôn" thì gửi file zip và nói lý do này. Chỉ commit khi sửa chính công cụ hoặc skill.
+- Gói, ảnh, nhãn, mô hình và kết quả đọc từ ảnh Mapillary không vào repo gnavigator, `data/`, `kho.py` hay app. Dùng để học và sửa OpenStreetMap.
+- Sửa nhãn hoặc dạy lại thì commit vào **repo riêng tư**, trong gnavigator **không có gì để commit**. Chỉ commit vào gnavigator khi sửa chính công cụ hoặc skill.
 - Để đọc biển cho app: chỉ chạy trên ảnh từ nguồn được phép (KartaView, Panoramax, ảnh tự chụp) và bằng bộ dạy từ những ảnh đó. Hiện có `doc-so-toc-do/num.0.pt` (đọc số tốc độ), không học từ Mapillary.
 
 ## Bắt đầu
 
-1. Tìm gói trong scratchpad (thư mục có `mo-hinh/`, `nhan/`, `anh-hoc/`). Không có thì xin người dùng gửi file `bo-nhan-dang-bien-bao-<phiên bản>.zip` mới nhất, giải nén vào thư mục mới trong scratchpad và giữ nguyên file zip làm bản lui: công cụ sửa thẳng vào thư mục. Báo `camera` hỏng hoặc `size mismatch` là gói đời trước, xin gói mới hơn.
+1. Nối repo `pichu124/traffic-sign-detector` vào phiên bằng công cụ `add_repo` với `access: push`, rồi clone. Thư mục clone chính là `<gói>`. Đã clone từ trước thì `git pull` trước khi làm.
+   Không nối được thì xin người dùng file `bo-nhan-dang-bien-bao-<phiên bản>.zip` mới nhất (mục Releases của repo đó), giải nén vào thư mục mới trong scratchpad.
 2. `pip install torch opencv-python-headless numpy` trong một venv ở scratchpad.
 3. `bo.py xem <gói>`: phiên bản, nhãn dùng được, độ đúng.
 
@@ -25,13 +26,13 @@ Gói học từ ảnh Mapillary. Điều khoản của họ cấm dùng cho dẫ
 |---|---|
 | `ten` | tên biển tiếng Việt, và `khác` cho thứ không phải biển |
 | `tocdo` | `đúng` (biển tốc độ thật), `tải trọng`, `biển khác`, `không rõ` |
-| `camera` | `cầu`, `hộp trên cần`, `thân dài`, `không phải`, `không rõ` |
+| `camera` | `cầu`, `hộp trên cần`, `thân dài`, `không phải` (loa, đèn, pin mặt trời…), `không rõ` |
 | `kdc` | khu đông dân cư: `1`, `0` |
 | `bangcamera` | bảng báo có camera phạt: `1`, `0` |
 
 ## Khi có ảnh bị gọi sai
 
-Xem **nhãn sai hay máy sai** trước: `bo.py soat <gói> <bộ> <scratchpad>/s.png --ma <mã>,<mã>` in nhãn đang lưu và tên máy gọi, kèm ảnh. Nhãn sai thì sửa nhãn. Nhãn đúng mà máy gọi sai thì mới cần dạy lại.
+Xem **nhãn sai hay máy sai** trước: `bo.py soat <gói> <bộ> <scratchpad>/s.png --ma <mã>,<mã>` in nhãn đang lưu và tên máy gọi, kèm ảnh. Nhãn sai thì sửa nhãn. Nhãn đúng mà máy gọi sai thì mới cần dạy lại, và chỉ khi đủ nhiều (bước 4 ở dưới). Lệnh ra `0 ảnh` là mã đó mang nhãn `không rõ` hoặc không có trong gói: mở thẳng `nhan/<bộ>.json` và `anh-hoc/<bộ>/<mã>.jpg`.
 
 Ảnh chưa có trong gói: cắt sát một biển rồi chạy `doan.py <bộ> <ảnh>` trong gói.
 
@@ -45,10 +46,18 @@ Xem **nhãn sai hay máy sai** trước: `bo.py soat <gói> <bộ> <scratchpad>/
 | 2. Tìm nhãn sai lẻ | `bo.py soat <gói> <bộ> <scratchpad>/s.png`: ảnh máy gọi khác nhãn, có mã. Nhìn ảnh rồi mới sửa |
 | 3. Sửa, thêm | `bo.py nhan <gói> <bộ> sua.json --anh <thư mục>` với `{"mã": "nhãn"}`, `null` để bỏ |
 | 4. Dạy, nếu đáng | `bo.py day <gói> <bộ> <giây>`, chạy nền. Đáng dạy khi đổi từ khoảng 50 nhãn, hoặc có loại biển mới. `ten` khoảng 400 giây, `camera` khoảng 480 (học tiếp từ bộ đang có), bộ khác khoảng 75 |
-| 5. Đóng gói | `bo.py goi <gói> <thư mục ra> --ghi-chu "đã đổi gì, vì sao"` |
-| 6. Gửi | Gửi file zip cho người dùng ngay (SendUserFile), nói phiên bản và độ đúng ghi trong `PHIEN-BAN.md` |
+| 5. Ghi phiên bản | `bo.py goi <gói> --ghi-chu "đã đổi gì, vì sao"` |
+| 6. Lưu | Xem mục dưới |
 
 Chỉ sửa nhãn thì bỏ bước 4, vẫn làm bước 5 và 6.
+
+**Lưu lên repo riêng tư**, làm trong thư mục gói:
+1. `gh api repos/pichu124/traffic-sign-detector --jq .private` phải ra `true`. Ra `false` thì dừng, không đẩy, báo người dùng.
+2. `git add -A`, commit, push. Đẩy lên nhánh nào cũng được: GitHub tự đóng zip, tạo Release `v<phiên bản>` và đưa `main` lên bản đó, mất khoảng một phút.
+3. Kiểm tra `gh api repos/pichu124/traffic-sign-detector/releases/latest --jq .tag_name` đúng phiên bản vừa ghi rồi mới báo đã lưu. Nói phiên bản và độ đúng ghi trong `PHIEN-BAN.md`.
+   Quá ba phút chưa thấy thì xem lần chạy mới nhất: `gh api "repos/pichu124/traffic-sign-detector/actions/runs?per_page=1"`. Lỗi "vẫn mang số…" là quên bước 5; cảnh báo "chưa đưa lên được" là `main` đã có thay đổi khác, gộp nhánh vào `main` rồi đẩy lại.
+
+Không đẩy được thì đóng zip bằng `bo.py goi <gói> <scratchpad>/ra --ghi-chu "…"`, gửi file cho người dùng (SendUserFile) và nói rõ là **chưa lưu lên repo**.
 
 Sau bước 4:
 - `CHƯA ĐỦ`: máy đang bận nên học được ít lượt. Tăng số giây, dạy lại.
@@ -65,4 +74,4 @@ Sau bước 4:
 - **Đặt nhãn hàng loạt bị lệch ô.** Ghi nhãn theo số in dưới từng ảnh, không ghi thành một chuỗi chữ. Xong thì gom ảnh theo nhãn (`to`) và xem lại.
 - **Camera.** Máy chỉ biết kiểu dáng, không biết camera có phạt hay không. Hay nhầm nhất là tấm pin mặt trời, đèn đường và loa.
 
-Sửa công cụ thì chạy `python -m unittest discover -s tests` trong thư mục skill (khoảng 15 giây).
+Sửa công cụ thì sửa ở `scripts/` của skill này (bản trong gói được `goi` chép đè), rồi chạy `python -m unittest discover -s tests` trong thư mục skill (khoảng 15 giây).

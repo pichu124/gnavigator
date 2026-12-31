@@ -171,6 +171,19 @@ class Bo(unittest.TestCase):
         self.assertEqual([x["ghi_chu"] for x in nk], ["thử lần đầu", "thử lần hai"])
         self.assertGreater(nk[-1]["bo"]["tocdo"]["dung"], 0.8)
 
+    def test_dong_goi_trong_repo_rieng_tu_ghi_thang_vao_goi(self):
+        self.assertIsNone(bo.dong_goi(self.goi, None, "không cần zip", "2026-12-30"))
+        self.assertEqual(json.loads((self.goi / "nhat-ky.json").read_text())[-1]["phien_ban"], "2026-12-30.1")
+        for f in ("bo.py", "doan.py"):
+            self.assertEqual((self.goi / f).read_bytes(), (SKILL / "scripts" / f).read_bytes())
+
+    def test_zip_khong_mang_theo_file_an_cua_git(self):
+        (self.goi / ".git").mkdir()
+        (self.goi / ".git/config").write_text("x")
+        (self.goi / ".gitignore").write_text("x")
+        z = bo.dong_goi(self.goi, self.tam, "x", "2026-12-30")
+        self.assertFalse([t for t in zipfile.ZipFile(z).namelist() if "/.git" in t])
+
     def test_dong_goi_tu_tao_thu_muc_ra(self):
         self.assertTrue(bo.dong_goi(self.goi, self.tam / "chua/co", "x", "2026-12-30").exists())
 
@@ -210,6 +223,10 @@ class Bo(unittest.TestCase):
         g = self.tam / "moi/bo-nhan-dang-bien-bao"
         r = subprocess.run([sys.executable, str(g / "doan.py"), "tocdo", str(g / "anh-hoc/tocdo/1000.jpg")], capture_output=True, text=True)
         self.assertIn("đúng", r.stdout, r.stderr)
+        truoc = (g / "bo.py").read_bytes()
+        r = subprocess.run([sys.executable, str(g / "bo.py"), "goi", str(g), "--ghi-chu", "lần nữa"], capture_output=True, text=True)
+        self.assertEqual(json.loads((g / "nhat-ky.json").read_text())[-1]["ghi_chu"], "lần nữa", r.stderr)
+        self.assertEqual((g / "bo.py").read_bytes(), truoc)
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@
     python bo.py soat <gói> <bộ> <ra.png> [--ma a,b] ảnh có mã mà máy gọi khác nhãn, hoặc đúng những mã đã cho
     python bo.py nhan <gói> <bộ> <sửa.json> [--anh <thư mục>]   {"mã": "nhãn mới" hoặc null để bỏ}
     python bo.py day  <gói> <bộ> <giây> [--thay]     dạy, đo trên ảnh để riêng, chỉ thay khi không kém bộ cũ
-    python bo.py goi  <gói> <thư mục ra> --ghi-chu "đã đổi gì"
+    python bo.py goi  <gói> [<thư mục ra>] --ghi-chu "đã đổi gì"   ghi phiên bản mới; có thư mục ra thì đóng thêm file zip
 
 <gói> là thư mục đã giải nén, có mo-hinh/, nhan/, anh-hoc/.
 """
@@ -243,7 +243,8 @@ def soat(goi, bo, ra, chon=None, toi_da=160):
 
 
 def dong_goi(goi, ra, ghi_chu, ngay=None):
-    goi, ra = ngoai_repo(goi), ngoai_repo(ra)
+    """Ghi phiên bản mới và mã chạy vào gói. `ra` là thư mục để đóng thêm file zip, None nếu không cần."""
+    goi, ra = ngoai_repo(goi), ra and ngoai_repo(ra)
     co = [b for b in doan.BO if (goi / f"nhan/{b}.json").exists()]
     for b in co:  # mọi bộ phải nạp được và chấm được một tấm trước khi đóng
         try:
@@ -264,21 +265,22 @@ def dong_goi(goi, ra, ghi_chu, ngay=None):
                 do += f", đo trước khi đổi {q['nhan_doi_sau_do']} nhãn"
             dong.append(f"| {b} | {do} | {q.get('anh', '')} |")
         dong.append("")
-    moi = {"nhat-ky.json": json.dumps(nk, ensure_ascii=False, indent=0), "PHIEN-BAN.md": "\n".join(dong)}
-    ma_chay = {f: Path(__file__).resolve().parent / f for f in ("doan.py", "bo.py")}
-    ra.mkdir(parents=True, exist_ok=True)
-    z = ra / f"{TEN_GOI}-{so}.zip"
-    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as o:
-        for f in sorted(goi.rglob("*")):
-            ten = str(f.relative_to(goi))
-            if f.is_file() and "__pycache__" not in f.parts and ten not in moi and ten not in ma_chay:
-                o.write(f, f"{TEN_GOI}/{ten}")
-        for ten, f in ma_chay.items():
-            o.write(f, f"{TEN_GOI}/{ten}")
-        for ten, chu in moi.items():
-            o.writestr(f"{TEN_GOI}/{ten}", chu)
-    for ten, chu in moi.items():  # chỉ ghi nhận phiên bản khi file zip đã xong
-        (goi / ten).write_text(chu, encoding="utf-8")
+    moi = {"nhat-ky.json": json.dumps(nk, ensure_ascii=False, indent=0).encode(), "PHIEN-BAN.md": "\n".join(dong).encode()}
+    for f in ("doan.py", "bo.py"):
+        moi[f] = (Path(__file__).resolve().parent / f).read_bytes()
+    z = None
+    if ra:
+        ra.mkdir(parents=True, exist_ok=True)
+        z = ra / f"{TEN_GOI}-{so}.zip"
+        with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as o:
+            for f in sorted(goi.rglob("*")):
+                ten = f.relative_to(goi)
+                if f.is_file() and str(ten) not in moi and not any(p == "__pycache__" or p.startswith(".git") for p in ten.parts):
+                    o.write(f, f"{TEN_GOI}/{ten}")
+            for ten, b in moi.items():
+                o.writestr(f"{TEN_GOI}/{ten}", b)
+    for ten, b in moi.items():  # chỉ ghi nhận phiên bản khi file zip đã xong
+        (goi / ten).write_bytes(b)
     return z
 
 
@@ -333,7 +335,8 @@ def main():
     else:
         if not a.ghi_chu:
             p.error('goi cần --ghi-chu "đã đổi gì"')
-        print(dong_goi(a.goi, a.them[0], a.ghi_chu))
+        z = dong_goi(a.goi, a.them[0] if a.them else None, a.ghi_chu)
+        print("Phiên bản", doc(a.goi / "nhat-ky.json")[-1]["phien_ban"], z or "đã ghi vào gói, chưa đẩy lên repo")
 
 
 if __name__ == "__main__":
