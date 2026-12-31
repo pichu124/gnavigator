@@ -1,0 +1,104 @@
+package io.github.pichu124.gnavigator.safety
+
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import kotlin.math.roundToInt
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SignPackTest {
+    private val north = TestWay("Đường Bắc", 0, 0, 0, 0.0 to 0.0, 0.0 to 2000.0)
+
+    private fun sign(kind: SignKind, y: Double, travel: Double, x: Double = 5.0, kmh: Int = 0) =
+        RoadSign(TestRoads.lat(y), TestRoads.lon(x), kind, kmh, travel, false)
+
+    private fun pack(vararg s: RoadSign, cams: List<Pair<Double, Double>> = emptyList()) = SignPack("thử", s.toList(), cams)
+
+    private fun engine(d: RoadData, v: Vehicle = Vehicle.CAR, y: Double = 100.0) = SafetyEngine(d, v) {}.also {
+        it.onFix(Fix(TestRoads.lat(y), TestRoads.lon(0.0), 1000, 10.0, 0.0, 5.0))
+    }
+
+    private fun bytes(kinds: List<Int>, cameras: Int = 1): ByteArray {
+        val out = ByteArrayOutputStream()
+        val o = DataOutputStream(out)
+        val note = "nguồn".toByteArray()
+        o.writeBytes("GNSG"); o.writeShort(1); o.writeShort(note.size); o.write(note)
+        o.writeInt(kinds.size)
+        for (k in kinds) { o.writeInt(21_000_000); o.writeInt(105_800_000); o.writeByte(k); o.writeByte(120); o.writeShort(359); o.writeByte(1) }
+        o.writeInt(cameras)
+        repeat(cameras) { o.writeInt(21_100_000); o.writeInt(105_900_000) }
+        return out.toByteArray()
+    }
+
+    @Test fun `đọc đúng tệp do goi_py ghi`() {
+        val p = SignPack.parse(bytes(listOf(1, 25)))
+        assertEquals("nguồn", p.note)
+        assertEquals(listOf(SignKind.SPEED, SignKind.CAR_NO_LEFT_U), p.signs.map { it.kind })
+        assertEquals(120, p.signs[0].kmh)
+        assertEquals(359.0, p.signs[0].travel, 0.0)
+        assertTrue(p.signs[0].conditional)
+        assertEquals(listOf(21.1 to 105.9), p.cameras)
+    }
+
+    @Test fun `loại biển app chưa biết thì bỏ qua, phần sau vẫn đọc đúng`() {
+        val p = SignPack.parse(bytes(listOf(200, 1)))
+        assertEquals(1, p.signs.size)
+        assertEquals(1, p.cameras.size)
+    }
+
+    @Test fun `tệp khác hoặc bị cắt thì báo lỗi`() {
+        assertThrows(IllegalArgumentException::class.java) { SignPack.parse("SQLite format 3".toByteArray()) }
+        val whole = bytes(listOf(1, 2))
+        for (n in 0 until whole.size) assertThrows(IllegalArgumentException::class.java) { SignPack.parse(whole.copyOf(n)) }
+    }
+
+    @Test fun `báo biển gần nhất phía trước, đúng chiều`() {
+        val d = TestRoads.data(listOf(north))
+        d.use(pack(sign(SignKind.BUMP, 300.0, 0.0), sign(SignKind.SPEED, 200.0, 180.0, kmh = 40), sign(SignKind.BEND, 50.0, 0.0), sign(SignKind.BEND, 330.0, 0.0)))
+        val e = engine(d)
+        assertEquals(SignKind.BUMP, e.sign?.kind)
+        assertEquals((200.0).roundToInt().toDouble(), e.signM.toDouble(), 2.0)
+    }
+
+    @Test fun `biển ở xa hoặc ở đường bên cạnh thì thôi`() {
+        val d = TestRoads.data(listOf(north))
+        d.use(pack(sign(SignKind.BUMP, 900.0, 0.0), sign(SignKind.BUMP, 200.0, 0.0, x = 40.0)))
+        assertNull(engine(d).sign)
+        assertEquals(-1, engine(d).signM)
+    }
+
+    @Test fun `biển chỉ cấm ô tô thì không báo cho xe máy`() {
+        val d = TestRoads.data(listOf(north))
+        d.use(pack(sign(SignKind.CAR_NO_LEFT, 200.0, 0.0)))
+        assertNull(engine(d, Vehicle.MOTORCYCLE).sign)
+        assertEquals(SignKind.CAR_NO_LEFT, engine(d, Vehicle.CAR).sign?.kind)
+    }
+
+    @Test fun `biển tốc độ không đổi giới hạn của đường`() {
+        val d = TestRoads.data(listOf(north))
+        d.use(pack(sign(SignKind.SPEED, 200.0, 0.0, kmh = 40)))
+        assertEquals(0, engine(d).limit.kmh)
+    }
+
+    @Test fun `camera của gói là chưa chắc và nhường camera sẵn có`() {
+        val d = TestRoads.data(listOf(north), listOf(Triple(0.0, 600.0, 0)))
+        d.use(pack(cams = listOf(TestRoads.lat(630.0) to TestRoads.lon(0.0), TestRoads.lat(300.0) to TestRoads.lon(0.0))))
+        assertEquals(2, d.cameras.size)
+        assertFalse(d.cameras[1].sure)
+        assertFalse(d.cameras[1].isSpeed)
+        assertEquals(listOf(0, 1), d.cameras.map { it.id })
+        assertEquals(200.0, engine(d, y = 100.0).let { if (it.cameraM >= 0) -1.0 else it.maybeCameraM.toDouble() }, 2.0)
+    }
+
+    @Test fun `gỡ gói thì về như cũ`() {
+        val d = TestRoads.data(listOf(north), listOf(Triple(0.0, 600.0, 0)))
+        d.use(pack(sign(SignKind.BUMP, 200.0, 0.0), cams = listOf(TestRoads.lat(300.0) to TestRoads.lon(0.0))))
+        d.use(null)
+        assertEquals(1, d.cameras.size)
+        assertNull(engine(d).sign)
+    }
+}

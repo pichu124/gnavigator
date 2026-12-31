@@ -1,0 +1,83 @@
+package io.github.pichu124.gnavigator.safety
+
+import java.nio.ByteBuffer
+
+/** Loại biển app biết báo. Thứ tự trùng với KINDS trong tools/gnavtools/goi.py: mã = vị trí + 1, chỉ thêm vào cuối. */
+enum class SignKind(val label: String, val shape: Shape, val carOnly: Boolean = false) {
+    SPEED("Giới hạn tốc độ", Shape.SPEED),
+    BEND("Chỗ ngoặt nguy hiểm", Shape.DANGER),
+    BUMP("Gờ giảm tốc", Shape.DANGER),
+    NARROWS("Đường hẹp lại", Shape.DANGER),
+    CHILDREN("Trẻ em", Shape.DANGER),
+    RAILWAY("Giao đường sắt", Shape.DANGER),
+    ROADWORKS("Công trường", Shape.DANGER),
+    STOP("Dừng lại", Shape.STOP),
+    SLOW("Đi chậm", Shape.DANGER),
+    ROCKS("Đá lở", Shape.DANGER),
+    HILL("Dốc", Shape.DANGER),
+    SLIPPERY("Đường trơn", Shape.DANGER),
+    NO_OVERTAKING("Cấm vượt", Shape.BAN),
+    DANGER("Nguy hiểm", Shape.DANGER),
+    NO_LEFT("Cấm rẽ trái", Shape.BAN),
+    NO_RIGHT("Cấm rẽ phải", Shape.BAN),
+    NO_U("Cấm quay đầu", Shape.BAN),
+    NO_LEFT_U("Cấm rẽ trái, quay đầu", Shape.BAN),
+    NO_RIGHT_U("Cấm rẽ phải, quay đầu", Shape.BAN),
+    NO_LEFT_RIGHT("Cấm rẽ trái, rẽ phải", Shape.BAN),
+    NO_STRAIGHT("Cấm đi thẳng", Shape.BAN),
+    CAR_NO_LEFT("Cấm ô tô rẽ trái", Shape.BAN, carOnly = true),
+    CAR_NO_RIGHT("Cấm ô tô rẽ phải", Shape.BAN, carOnly = true),
+    CAR_NO_U("Cấm ô tô quay đầu", Shape.BAN, carOnly = true),
+    CAR_NO_LEFT_U("Cấm ô tô rẽ trái, quay đầu", Shape.BAN, carOnly = true);
+
+    /**
+     * Có vẽ trên bản đồ không. Biển cấm rẽ phủ kín các nút lớn, biển nguy hiểm trùng hình với chỗ hay phạt tốc độ:
+     * hai nhóm đó chỉ báo khi sắp tới, kèm tên.
+     */
+    val onMap get() = shape == Shape.SPEED || shape == Shape.STOP
+
+    enum class Shape { SPEED, DANGER, STOP, BAN }
+}
+
+/** [travel]: chiều xe đi mà biển nhắm tới (độ, 0 = bắc). [conditional]: có biển phụ (giờ, loại xe) mà app không đọc được. */
+class RoadSign(val lat: Double, val lon: Double, val kind: SignKind, val kmh: Int, val travel: Double, val conditional: Boolean) {
+    fun appliesTo(v: Vehicle) = v == Vehicle.CAR || !kind.carOnly
+}
+
+/**
+ * Gói biển báo và camera người dùng tự nạp từ tệp (định dạng: tools/gnavtools/goi.py). Không có trong APK vì app
+ * phát hành công khai mà gói chỉ để dùng riêng.
+ */
+class SignPack(val note: String, val signs: List<RoadSign>, val cameras: List<Pair<Double, Double>>) {
+    companion object {
+        const val MAGIC = "GNSG"
+        private const val VERSION = 1
+        private const val SIGN_BYTES = 13
+        private const val CAMERA_BYTES = 8
+
+        fun parse(bytes: ByteArray): SignPack {
+            require(bytes.size >= 8 && String(bytes, 0, 4, Charsets.US_ASCII) == MAGIC) { "không phải gói biển báo" }
+            val b = ByteBuffer.wrap(bytes, 4, bytes.size - 4)
+            val version = b.short.toInt()
+            require(version == VERSION) { "gói phiên bản $version, app cần $VERSION" }
+            val size = b.short.toInt() and 0xFFFF
+            require(size <= b.remaining()) { "tệp bị cắt" }
+            val note = String(ByteArray(size).also { b.get(it) }, Charsets.UTF_8)
+            fun count(each: Int): Int {
+                require(b.remaining() >= 4) { "tệp bị cắt" }
+                return b.int.also { require(it in 0..b.remaining() / each) { "tệp bị cắt" } }
+            }
+            val signs = ArrayList<RoadSign>()
+            repeat(count(SIGN_BYTES)) {
+                val lat = b.int / 1e6
+                val lon = b.int / 1e6
+                val kind = SignKind.entries.getOrNull((b.get().toInt() and 0xFF) - 1)
+                val kmh = b.get().toInt() and 0xFF
+                val travel = (b.short.toInt() and 0xFFFF).toDouble()
+                val flags = b.get().toInt()
+                if (kind != null) signs.add(RoadSign(lat, lon, kind, kmh, travel, flags and 1 != 0)) // gói mới có loại app chưa biết
+            }
+            return SignPack(note, signs, List(count(CAMERA_BYTES)) { b.int / 1e6 to b.int / 1e6 })
+        }
+    }
+}

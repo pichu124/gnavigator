@@ -5,7 +5,9 @@ import android.os.Handler
 import android.os.Looper
 import io.github.pichu124.gnavigator.route.SavedPlaces
 import io.github.pichu124.gnavigator.safety.RoadData
+import io.github.pichu124.gnavigator.safety.SignPack
 import io.github.pichu124.gnavigator.safety.Vehicle
+import java.io.File
 import java.io.InputStream
 
 /** Nạp dữ liệu đường một lần (vài giây, chạy ngầm) và nhớ loại xe đang chọn. */
@@ -26,6 +28,8 @@ object Roads {
         val app = context.applicationContext
         Thread {
             val result = runCatching { RoadData.parse(app.assets.open("roads.bin").use(::readAll)) }
+            // Gói hỏng thì app vẫn phải chạy như khi chưa nạp gói.
+            result.getOrNull()?.let { d -> packFile(app).takeIf { it.exists() }?.let { f -> runCatching { SignPack.parse(f.readBytes()) }.getOrNull()?.let { apply(d, it) } } }
             main.post {
                 loading = false
                 val d = result.getOrNull()
@@ -37,6 +41,52 @@ object Roads {
             }
         }.start()
     }
+
+    /** Gói biển báo đang dùng; null khi chưa nạp. */
+    @Volatile var pack: SignPack? = null; private set
+
+    private fun packFile(c: Context) = File(c.filesDir, "bien-bao.gnav")
+
+    private fun apply(d: RoadData, p: SignPack?) {
+        d.use(p)
+        pack = p
+    }
+
+    /** Nạp gói người dùng chọn và giữ một bản trong máy. [onDone] nhận lời báo lỗi, null khi xong. Chỉ gọi từ luồng chính. */
+    fun importPack(context: Context, open: () -> InputStream?, onDone: (String?) -> Unit) {
+        val app = context.applicationContext
+        load(app) { d ->
+            Thread {
+                val error = runCatching {
+                    val bytes = requireNotNull(open()) { "không mở được tệp" }.use { s ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val part = ByteArray(65_536)
+                        while (true) {
+                            val n = s.read(part)
+                            if (n < 0) break
+                            out.write(part, 0, n)
+                            require(out.size() <= PACK_MAX) { "tệp quá lớn, không phải gói biển báo" } // như maps.sqlite 41 MB
+                        }
+                        out.toByteArray()
+                    }
+                    val p = SignPack.parse(bytes)
+                    val part = File(app.filesDir, "bien-bao.part")
+                    part.writeBytes(bytes)
+                    check(part.renameTo(packFile(app))) { "không lưu được" }
+                    apply(d, p)
+                }.exceptionOrNull()
+                main.post { onDone(error?.let { it.message ?: it.javaClass.simpleName }) }
+            }.start()
+        }
+    }
+
+    fun removePack(context: Context) {
+        packFile(context).delete()
+        pack = null
+        data?.use(null)
+    }
+
+    private const val PACK_MAX = 10_000_000
 
     /** Như readBytes nhưng cấp đúng cỡ ngay từ đầu, khỏi tốn gấp đôi bộ nhớ với tệp vài chục MB. */
     private fun readAll(s: InputStream): ByteArray {

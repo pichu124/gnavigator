@@ -17,6 +17,7 @@ import android.view.View
 import io.github.pichu124.gnavigator.route.Route
 import io.github.pichu124.gnavigator.route.RouteGuide
 import io.github.pichu124.gnavigator.safety.Camera
+import io.github.pichu124.gnavigator.safety.RoadSign
 import io.github.pichu124.gnavigator.safety.RoadData
 import java.util.concurrent.Executors
 import kotlin.math.PI
@@ -127,6 +128,7 @@ class RoadMapView(context: Context) : View(context) {
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val mark = CameraMark(context)
+    private val signMark = SignMark(context)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Kit.bold(context) }
     private val matrix = Matrix()
 
@@ -329,7 +331,8 @@ class RoadMapView(context: Context) : View(context) {
         val marks = marks()
         frame?.let { if (drawLabels(c, it, marks, t, ms)) moving = true }
         // Dấu chắc chắn vẽ sau để không bị dấu chưa chắc che.
-        for (m in marks) if (m.camera == null) light(c, m.x, m.y)
+        for (m in marks) m.sign?.let { signMark.draw(c, m.x, m.y, m.r, it) }
+        for (m in marks) if (m.camera == null && m.sign == null) light(c, m.x, m.y)
         for (m in marks) if (m.camera?.sure == false) camera(c, m, m.camera)
         for (m in marks) if (m.camera?.sure == true) camera(c, m, m.camera)
         target?.let { (x, y) -> pin(c, x, y) }
@@ -362,8 +365,8 @@ class RoadMapView(context: Context) : View(context) {
         return (width / 2 + dx * cos(r) - dy * sin(r)).toFloat() to (anchorY() + dx * sin(r) + dy * cos(r)).toFloat()
     }
 
-    /** Dấu camera hoặc cột đèn ([camera] null) đang thấy trên màn hình; [r]: bán kính chỗ nó chiếm. */
-    private class Mark(val x: Float, val y: Float, val r: Float, val camera: Camera?)
+    /** Dấu camera, biển báo, hoặc cột đèn (cả hai null) đang thấy trên màn hình; [r]: bán kính chỗ nó chiếm. */
+    private class Mark(val x: Float, val y: Float, val r: Float, val camera: Camera?, val sign: RoadSign? = null)
 
     private fun marks(): List<Mark> {
         val d = data ?: return emptyList()
@@ -382,6 +385,14 @@ class RoadMapView(context: Context) : View(context) {
             val cam = d.cameras.firstOrNull { abs(it.lat - lat) < near && abs(it.lon - lon) < near }
             val x = if (cam == null) at.first else screen(Flat.x(cam.lon), Flat.y(cam.lat)).first + LIGHT_CLEAR_DP * dp
             out.add(Mark(x, at.second, 9 * dp, null))
+        }
+        if (perDp <= SIGN_M_PER_DP) for (s in d.signs) {
+            if (!s.kind.onMap) continue
+            val (x, y) = screen(Flat.x(s.lon), Flat.y(s.lat))
+            if (!seen(x, y)) continue
+            val r = 8 * dp
+            // Phố dày biển: chỗ đã có dấu thì thôi, kẻo che mất đường.
+            if (out.none { hypot((it.x - x).toDouble(), (it.y - y).toDouble()) < it.r + r }) out.add(Mark(x, y, r, null, s))
         }
         return out
     }
@@ -645,6 +656,7 @@ class RoadMapView(context: Context) : View(context) {
         val LOST = Color.rgb(0x86, 0x8F, 0x9B)
         const val CAMERA_M_PER_DP = 15.0
         const val LIGHT_M_PER_DP = 4.0
+        const val SIGN_M_PER_DP = 2.0
         const val LIGHT_CLEAR_DP = 18f
         val LIGHT_BOX = Color.rgb(0x26, 0x2D, 0x38)
         val LIGHTS = intArrayOf(Color.rgb(0xF4, 0x43, 0x36), Color.rgb(0xFF, 0xC1, 0x07), Color.rgb(0x4C, 0xAF, 0x50))

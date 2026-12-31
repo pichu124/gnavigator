@@ -70,6 +70,8 @@ class MainActivity : Activity() {
     private lateinit var updateNotes: TextView
     private lateinit var updateButton: LinearLayout
     private lateinit var details: TextView
+    private lateinit var packText: TextView
+    private lateinit var packRemove: View
     private var installAfterGrant = false
     private var askedAt = 0L
     private val handler = Handler(Looper.getMainLooper())
@@ -144,9 +146,22 @@ class MainActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }), 10)
         mark(CameraMark.Kind.SURE, "Camera đang hoạt động", "Rung nếu bạn đang vượt tốc độ khi sắp tới. Camera đo tốc độ thì luôn rung.")
-        mark(CameraMark.Kind.MAYBE, "Chưa chắc chắn", "Có trong danh sách dự kiến, hoặc chưa rõ đúng chỗ. Cũng rung nếu bạn đang vượt tốc độ.")
+        mark(CameraMark.Kind.MAYBE, "Chưa chắc chắn", "Có trong danh sách dự kiến, chưa rõ đúng chỗ, hoặc camera của gói biển báo mà chưa rõ có phạt không. Cũng rung nếu bạn đang vượt tốc độ.")
         mark(CameraMark.Kind.SPOT, "Chỗ hay phạt tốc độ", "Công an vừa công bố có xe bị phạt chạy quá tốc độ ở đây. Không chắc có camera cố định, " +
             "và vị trí có thể lệch vài trăm mét. Luôn rung từ xa. Đồng hồ hiện dấu “?”.")
+
+        heading("Gói biển báo")
+        packText = kit.text("", 16f, kit.muted)
+        add(packText, 6)
+        add(kit.button("Chọn tệp gói biển báo") {
+            // Tệp .gnav không có kiểu riêng nên phải cho chọn mọi loại; đọc xong mới biết có đúng không.
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_PACK)
+        }, 10)
+        packRemove = kit.button("Gỡ gói biển báo", R.drawable.ic_delete) {
+            Roads.removePack(this)
+            refresh()
+        }
+        add(packRemove, 8)
 
         val arrows = ArrowLog.entries(this)
         heading("Mũi tên Google Maps")
@@ -348,6 +363,28 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    // --- gói biển báo ---
+
+    @Deprecated("Activity thường, không dùng AndroidX")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (requestCode != PICK_PACK || resultCode != RESULT_OK || uri == null) return
+        val resolver = applicationContext.contentResolver
+        Roads.importPack(this, { resolver.openInputStream(uri) }) { error ->
+            Toast.makeText(applicationContext, if (error == null) "Đã nạp gói biển báo" else "Không nạp được: $error", Toast.LENGTH_LONG).show()
+            if (!isDestroyed) refresh()
+        }
+    }
+
+    private fun refreshPack() {
+        val p = Roads.pack
+        val s = if (p == null) "Chưa nạp. Có gói thì app báo biển sắp tới khi đang chạy, hiện biển tốc độ trên bản đồ và thêm camera thấy trong ảnh."
+        else "Đang dùng ${p.signs.size} biển, ${p.cameras.size} camera. Có thể sai hoặc đã cũ, hãy nhìn biển thật. Biển không đổi giới hạn tốc độ app đang hiện.\n${p.note}"
+        if (packText.text.toString() != s) packText.text = s
+        packRemove.visibility = if (p == null) View.GONE else View.VISIBLE
+    }
+
     // --- trạng thái ---
 
     private fun listenerAllowed(): Boolean {
@@ -359,6 +396,7 @@ class MainActivity : Activity() {
     private fun refresh() {
         items.forEach { it.update() }
         refreshUpdate()
+        refreshPack()
         if (details.visibility == View.VISIBLE) refreshDetails()
     }
 
@@ -431,6 +469,7 @@ class MainActivity : Activity() {
         private const val GARMIN_CONNECT = "com.garmin.android.apps.connectmobile"
         private const val ASK_LOCATION = 1
         private const val ASK_ALWAYS = 2
+        private const val PICK_PACK = 3
         private const val NOT_ASKED_MS = 400L
         private val COLOR_OS = Build.MANUFACTURER.lowercase() in listOf("oneplus", "oppo", "realme")
     }

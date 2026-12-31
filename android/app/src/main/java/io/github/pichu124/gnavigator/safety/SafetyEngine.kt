@@ -15,7 +15,7 @@ import kotlin.math.sin
  */
 class SafetyEngine(
     private val data: RoadData,
-    vehicle: Vehicle,
+    private val vehicle: Vehicle,
     private val emit: (Map<String, Any>) -> Unit,
 ) {
     private val matcher = RoadMatcher(data, vehicle)
@@ -30,6 +30,10 @@ class SafetyEngine(
     var maybeCameraM = -1; private set
     /** Thứ ở [maybeCameraM] là chỗ hay phạt tốc độ, không phải camera. */
     var isSpot = false; private set
+
+    /** Biển báo gần nhất phía trước và còn bao nhiêu mét; chỉ có khi đã nạp gói biển báo. Chỉ hiện trên điện thoại, không rung. */
+    var sign: RoadSign? = null; private set
+    var signM = -1; private set
 
     /** Tuyến đang theo, nếu đang dẫn đường và xe không đi lệch: camera và tên đường được tìm dọc theo nó. */
     var planned: Planned? = null
@@ -65,6 +69,7 @@ class SafetyEngine(
         if (moving) updateLimit(m, fix.timeMs)
         updateOver(fix.timeMs)
         updateCamera(fix, m)
+        updateSign(fix, onRoad = planned != null || m != null)
         sendState(fix)
         sendCamerasNearby(fix)
     }
@@ -155,6 +160,24 @@ class SafetyEngine(
         if (due) alert("K")
     }
 
+    /** Gọi sau [updateCamera], vì dùng chung con đường phía trước. Không rõ đang ở đường nào thì không báo. */
+    private fun updateSign(fix: Fix, onRoad: Boolean) {
+        sign = null
+        signM = -1
+        if (heading == null || !onRoad) return
+        val within = max(SIGN_AHEAD_M, speed * SIGN_AHEAD_S).coerceAtMost(CAMERA_AHEAD_M)
+        val reach = (within + SIGN_SIDE_M) / 111_320
+        var best = Double.MAX_VALUE
+        for (s in data.signs) {
+            if (abs(s.lat - fix.lat) > reach || abs(s.lon - fix.lon) > reach * 1.2 || !s.appliesTo(vehicle)) continue
+            val d = ahead.distanceTo(s.lat, s.lon, SIGN_SIDE_M)
+            if (d <= 0 || d > within || d >= best || Geo.angle(ahead.headingAt(d), s.travel) > SIGN_TURN) continue
+            best = d
+            sign = s
+        }
+        if (sign != null) signM = best.roundToInt()
+    }
+
     private fun firstTime(c: Camera, now: Long): Boolean {
         if (now - (alertedCameras[c.id] ?: NEVER) <= CAMERA_REPEAT_MS) return false
         alertedCameras[c.id] = now
@@ -236,6 +259,10 @@ class SafetyEngine(
         const val CAMERA_TURN = 60.0
         const val CAMERA_ALERT_M = 300.0
         const val CAMERA_ALERT_S = 15.0
+        const val SIGN_AHEAD_M = 250.0
+        const val SIGN_AHEAD_S = 15.0
+        const val SIGN_SIDE_M = 25.0
+        const val SIGN_TURN = 45.0
         const val CAMERA_REPEAT_MS = 300_000L
         const val STATE_EVERY_MS = 900L // GPS cho một vị trí mỗi giây, có khi sớm hơn vài chục ms
         const val STILL_M = 4.0

@@ -38,7 +38,7 @@ class RoadData private constructor(
     val pointWay: IntArray,   // đường chứa điểm này
     val latE6: IntArray,
     val lonE6: IntArray,
-    val cameras: List<Camera>,
+    private val ownCameras: List<Camera>,
     val turnRules: List<TurnRule>,
     val grounds: List<Ground>,
     private val placeName: IntArray,
@@ -47,6 +47,10 @@ class RoadData private constructor(
     private val lightPoints: Set<Long>, // các điểm của đường có đèn giao thông
 ) {
     val wayCount get() = wayName.size
+    /** Camera của roads.bin, rồi tới camera của gói nạp thêm. */
+    @Volatile var cameras: List<Camera> = ownCameras; private set
+    /** Biển báo của gói nạp thêm; chưa nạp thì rỗng. */
+    @Volatile var signs: List<RoadSign> = emptyList(); private set
     private val wayStart = IntArray(wayName.size + 1).also { s ->
         for (w in pointWay) s[w + 1]++
         for (i in 1 until s.size) s[i] += s[i - 1]
@@ -75,6 +79,21 @@ class RoadData private constructor(
             val c1 = (max(lonE6[i], lonE6[i + 1]) - minLon) / CELL_E6
             for (r in r0..r1) for (c in c0..c1) action(r * cols + c, i)
         }
+    }
+
+    /**
+     * Thêm (hoặc với null: gỡ) gói biển báo. Camera của gói chỉ thấy trong ảnh, không rõ có phạt không, nên luôn là
+     * chưa chắc, và bỏ nếu chỗ đó app đã có camera. Biển không đổi giới hạn tốc độ của đường: đo trên đường có sẵn số
+     * thì chỉ khớp khoảng 3/10, vì biển hay thuộc một làn, nhánh ra hoặc đường bên cạnh.
+     */
+    fun use(pack: SignPack?) {
+        val more = pack?.cameras.orEmpty().filter { (lat, lon) ->
+            ownCameras.none { c ->
+                kotlin.math.abs(c.lat - lat) < 0.001 && Geo.offset(lat, lon, c.lat, c.lon).let { (x, y) -> Geo.hypot(x, y) } < TWIN_M
+            }
+        }
+        cameras = ownCameras + more.mapIndexed { i, (lat, lon) -> Camera(ownCameras.size + i, lat, lon, isSpeed = false, sure = false, name = "") }
+        signs = pack?.signs.orEmpty()
     }
 
     /** Các điểm (lat, lon) của một đường, theo chiều vẽ. */
@@ -172,6 +191,7 @@ class RoadData private constructor(
         private const val CELL_E6 = 4000 // khoảng 400 m
         private const val M_PER_E6 = 0.11132
         const val VERSION = 2
+        private const val TWIN_M = 60.0 // như CAMERA_TWIN_M trong roadsdb.py
         /** Các cột đèn cách nhau chừng này là của cùng một ngã tư. */
         const val CROSSING_M = 50.0
 

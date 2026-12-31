@@ -60,8 +60,16 @@ Khi người dùng bảo "bỏ link Mapillary", "bản không có nguồn ảnh"
 
 - Bỏ: cột "Ảnh", cột `xem_anh`, mã ảnh và nút "Mở ảnh", "Xem ảnh quanh đây". Giữ: mọi điểm, vị trí, độ chắc, nút "Sửa bản đồ". Lệnh tự so với bản gốc và dừng nếu khác hoặc còn sót.
 - Mở trang bản đồ, chạm một biển, một camera, rồi gửi người dùng file `-gon.zip`.
-- Nói rõ: bản gọn không kiểm tra lại được bằng ảnh, nên giữ cả bản đầy đủ. Bỏ link không đổi nguồn: bản này chỉ để dùng riêng, vẫn không vào app; đưa cho người khác thì phải ghi công như yêu cầu 4.
+- Nói rõ: bản gọn không kiểm tra lại được bằng ảnh, nên giữ cả bản đầy đủ. Bỏ link không đổi nguồn: bản này chỉ để dùng riêng; đưa cho người khác thì phải ghi công như yêu cầu 4.
 - Sửa nút mở ảnh hay cột trong `trang.html`, `xuat.py` thì sửa `bo_link.py` theo.
+
+## Gói cho app
+
+Người dùng đã cho dùng kho này trong app (31/12/2026). Kho dạng app đọc được nằm ở repo riêng tư `pichu124/maps-collector`. Có bản mới thì dựng gói rồi gửi người dùng nạp ở Cài đặt, Gói biển báo:
+
+    cd tools && python -m gnavtools.goi <maps-collector>/app/maps.sqlite --out <scratchpad>/bien-bao.gnav
+
+Gói không vào repo này hay APK (đều công khai); lệnh tự từ chối ghi vào đây. Thêm loại biển: thêm vào cuối `KINDS` trong `goi.py` và `SignKind` trong `SignPack.kt`.
 
 ## Trước khi báo xong
 

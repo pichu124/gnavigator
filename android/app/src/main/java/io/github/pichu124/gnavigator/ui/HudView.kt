@@ -12,6 +12,8 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.view.View
 import io.github.pichu124.gnavigator.link.Hud
+import io.github.pichu124.gnavigator.safety.RoadSign
+import io.github.pichu124.gnavigator.safety.SignKind
 import kotlin.math.min
 
 /**
@@ -25,6 +27,9 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
             field = value
             invalidate()
         }
+    /** Biển báo sắp tới, từ gói nạp thêm; chỉ có trên điện thoại, đồng hồ không hiện. */
+    var sign: RoadSign? = null
+    var signM = -1
     /** Phần bị thanh trạng thái và thanh điều hướng che. */
     var insetTop = 0
     var insetBottom = 0
@@ -35,6 +40,7 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG)
 
     private val mark = CameraMark(context)
+    private val signMark = SignMark(context)
     private val zero = Rect()
     private val face: Typeface = Kit.bold(context)
 
@@ -85,7 +91,19 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
             c.drawRoundRect(cameraBox(), dp(12f), dp(12f), fill)
             camera(c, w - dp(56f), top - dp(4f), dp(1.15f))
         }
+        sign?.let { s ->
+            val box = signBox()
+            fill.color = Color.BLACK
+            c.drawRoundRect(box, dp(12f), dp(12f), fill)
+            signMark.draw(c, box.left + dp(27f), box.centerY(), dp(18f), s)
+            val left = box.left + dp(54f)
+            val room = box.right - dp(8f) - left
+            label(c, signName(s), left, box.centerY() - dp(11f), 15f, Color.WHITE, Paint.Align.LEFT, room)
+            label(c, Format.distanceText(signM), left, box.centerY() + dp(12f), 17f, CameraMark.YELLOW, Paint.Align.LEFT, room)
+        }
     }
+
+    private fun signName(s: RoadSign) = (if (s.kind == SignKind.SPEED) "Biển ${s.kmh} km/h" else s.kind.label) + if (s.conditional) " (có biển phụ)" else ""
 
     fun stripHeight() = dp(126f)
 
@@ -93,11 +111,21 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
     private fun speedBox() = (panelTop() + (if (hud.limit > 0) dp(76f) else 0f)).let { RectF(dp(14f), it - dp(28f), dp(82f), it + dp(28f)) }
     private fun cameraBox() = panelTop().let { RectF(width - dp(98f), it - dp(38f), width - dp(14f), it + dp(38f)) }
 
+    /** Dưới ô camera, sát mép phải; rộng theo tên biển nhưng không lấn sang ô tốc độ. */
+    private fun signBox(): RectF {
+        text.textSize = dp(15f)
+        text.typeface = face
+        val wide = (dp(66f) + (sign?.let { text.measureText(signName(it)) } ?: 0f)).coerceIn(dp(130f), width - dp(110f))
+        val top = if (hud.cameraM >= 0 || hud.maybeCameraM >= 0) cameraBox().bottom + dp(8f) else cameraBox().top
+        return RectF(width - dp(14f) - wide, top, width - dp(14f), top + dp(56f))
+    }
+
     /** Các ô đang đè lên bản đồ, để tên đường tránh ra. */
     fun panels(): List<RectF> = listOfNotNull(
         if (hud.driving && hud.limit > 0) panelTop().let { RectF(dp(14f), it - dp(34f), dp(82f), it + dp(34f)) } else null,
         if (hud.driving && hud.speedKmh >= 0) speedBox() else null,
         if (hud.cameraM >= 0 || hud.maybeCameraM >= 0) cameraBox() else null,
+        if (sign != null) signBox() else null,
     )
 
     private fun summary() = Format.clock(hud.etaMin) + if (hud.remainM >= 0) ", còn ${Format.distanceText(hud.remainM)}" else ""

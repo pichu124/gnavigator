@@ -19,4 +19,5 @@ osm/
 
 # Bộ nhận dạng học từ Mapillary: để ngoài repo (xem .claude/skills/bo-nhan-dang-bien-bao)
 *.pt
+*.gnav
 bo-nhan-dang-bien-bao*.zip

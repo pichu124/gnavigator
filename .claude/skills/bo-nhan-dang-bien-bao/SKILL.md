@@ -11,9 +11,9 @@ Mô hình, ảnh và nhãn (gọi là **gói**) nằm trong repo riêng tư `pic
 
 Gói học từ ảnh Mapillary. Điều khoản của họ cấm dùng cho dẫn đường thời gian thực, và repo này công khai.
 
-- Gói, ảnh, nhãn, mô hình và kết quả đọc từ ảnh Mapillary không vào repo gnavigator, `data/`, `kho.py` hay app. Dùng để học và sửa OpenStreetMap.
+- Gói, ảnh, nhãn, mô hình và kết quả đọc từ ảnh Mapillary không vào repo gnavigator, `data/` hay `kho.py`. Kết quả đọc chỉ vào app qua gói nạp riêng (`gnavtools.goi`, chủ dự án quyết định 31/12/2026), không đóng vào APK.
 - Sửa nhãn hoặc dạy lại thì commit vào **repo riêng tư**, trong gnavigator **không có gì để commit**. Chỉ commit vào gnavigator khi sửa chính công cụ hoặc skill.
-- Để đọc biển cho app: chỉ chạy trên ảnh từ nguồn được phép (KartaView, Panoramax, ảnh tự chụp) và bằng bộ dạy từ những ảnh đó. Hiện có `doc-so-toc-do/num.0.pt` (đọc số tốc độ), không học từ Mapillary.
+- Để đọc biển cho dữ liệu đi kèm APK: chỉ chạy trên ảnh từ nguồn được phép (KartaView, Panoramax, ảnh tự chụp) và bằng bộ dạy từ những ảnh đó. Hiện có `doc-so-toc-do/num.0.pt` (đọc số tốc độ), không học từ Mapillary.
 
 ## Bắt đầu
 

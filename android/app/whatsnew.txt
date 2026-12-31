@@ -1,5 +1,4 @@
-Tên đường không còn đè lên nhau hay bị dấu camera, ô tốc độ che; tên đường sắp rẽ được ưu tiên hiện
-Bản đồ tự nhìn xa khi chạy nhanh, tự phóng gần khi sắp rẽ
-Chạm nhẹ không làm bản đồ đứng lại; kéo đi xem chỗ khác thì khoảng 10 giây sau tự quay về xe khi đang chạy
-Mất GPS thì mũi tên chuyển màu xám
-Mũi tên chạy bám theo tuyến và ôm góc cua, đoạn đã đi qua được xoá, tuyến vẽ to hơn khi nhìn gần
+Nạp được gói biển báo riêng: Cài đặt, Gói biển báo, Chọn tệp gói biển báo
+Có gói thì app báo biển sắp tới khi đang chạy: tốc độ, cấm rẽ, cấm quay đầu, chỗ ngoặt, gờ giảm tốc, đường sắt…
+Biển tốc độ hiện trên bản đồ khi nhìn gần; thêm camera thấy trong ảnh, vẽ kiểu chưa chắc chắn
+Biển chỉ hiện trên điện thoại, không rung và không đổi giới hạn tốc độ

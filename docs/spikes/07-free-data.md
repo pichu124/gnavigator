@@ -87,7 +87,7 @@ rung 3 m mỗi điểm. Đây là mô phỏng: chỉ đo việc khớp đúng đ
 | Nguồn | Kết quả | Dùng được không |
 |---|---|---|
 | Overture Maps (bản 2026-12-16.0) | Khung nội đô: 57% của 1.484 km đường chính có giới hạn tốc độ; khung Hà Nội: 24% của 9.188 km. Không cao hơn OSM ở bảng trên. Phần đường lấy từ TomTom chỉ khoảng 79 km và không thấy ghi TomTom là nguồn giới hạn tốc độ | Không cần: không thêm được gì |
-| Mapillary (biển báo nhận từ ảnh) | [Điều khoản](https://www.mapillary.com/terms) cấm dùng dịch vụ với hệ thống dẫn đường theo thời gian thực. Mục 13 cho phép dùng để đóng góp cho OSM | Không dùng trực tiếp trong app |
+| Mapillary (biển báo nhận từ ảnh) | [Điều khoản](https://www.mapillary.com/terms) cấm dùng dịch vụ với hệ thống dẫn đường theo thời gian thực. Mục 13 cho phép dùng để đóng góp cho OSM | Không đi kèm app. Từ 0.8.0 chủ dự án tự nạp gói riêng trên máy mình, xem "Gói biển báo nạp riêng" |
 | Vietmap | [Trang tổng quan](https://maps.vietmap.vn/docs/map-api/overview/) nói có hơn 200.000 biển báo, giới hạn tốc độ và vị trí camera. Các trang tài liệu đã đọc (Route v4, map matching, SDK Android) không có trường nào trả về các giá trị này. Chưa đọc được điều khoản sử dụng | Phải hỏi Vietmap |
 | AI Maps (aimaps.vn) | Trang giới thiệu bên thứ ba ([mwm.ai](https://mwm.ai/apps/ai-maps/6799399486), đoạn trích tìm kiếm) ghi khoảng 440.000 điểm giới hạn tốc độ, 25.700 camera, 25.300 biển báo. Không tìm thấy API công khai; chưa đọc được điều khoản | Phải hỏi AI Maps |
 | Waze | [Điều khoản](https://support.google.com/waze/answer/12373727) cấm sao chép và lấy dữ liệu tự động (đoạn trích tìm kiếm) | Không |
@@ -149,6 +149,16 @@ còn thiếu 29.921 km.
 - **Ảnh KartaView, máy đọc thử 1.477 tấm**: 28 lần báo biển tốc độ, nhìn lại chỉ có 1 biển thật (60, ba tấm). Các lần sai là biển cấm quay đầu (có lần đọc
   thành 70 với độ chắc 0,95), bánh xe, vân kính. Kết quả máy đọc phải qua mắt người trước khi vào `data/signs/`; chưa có tệp nào.
 - `from_signs` chỉ nhận ảnh KartaView, Panoramax hoặc tự quay. Dữ liệu Mapillary bị từ chối vì kho này nuôi app dẫn đường.
+
+## Gói biển báo nạp riêng (31/12)
+
+Chủ dự án biết điều khoản Mapillary cấm dùng cho dẫn đường và quyết định vẫn dùng dữ liệu của mình trong app. `python -m gnavtools.goi` dựng gói
+từ repo riêng tư `pichu124/maps-collector`; gói nạp ở Cài đặt, không nằm trong repo này hay APK. Bản đầu: 20.091 biển, 1.768 camera, 269 KB.
+
+- Chỉ lấy biển có chiều xe đi và độ chắc từ mức 2. Bỏ chỗ sang đường, giao nhau (có ở khắp nơi), biển dưới 20 km/h (cổng, bãi xe), biển xe tải, biển chiều cao (không có số).
+- Biển chỉ hiện khi nằm trên đường sắp đi và đúng chiều, không rung, không đổi giới hạn tốc độ: biển và số của đường chỉ khớp khoảng 3/10.
+- Camera của gói là chưa chắc: chỉ rung khi đang vượt tốc độ. Camera app: 655 lên 2.417 chỗ (6 chỗ trùng thì bỏ).
+- Chạy giả 880 km trong nội đô: khoảng 5-6 biển mỗi km, có biển trên màn hình gần nửa thời gian. Chưa kiểm chứng ngoài đường.
 
 ## Bộ dữ liệu mở vn-road-data (30/12)
 
