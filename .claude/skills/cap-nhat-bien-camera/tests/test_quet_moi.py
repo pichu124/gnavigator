@@ -1,4 +1,4 @@
-"""Kiểm tra phần chọn và ghi của lần quét hằng tháng (không gọi mạng, không cần mô hình)."""
+"""Kiểm tra phần chọn và ghi của lần quét hằng tuần (không gọi mạng, không cần mô hình)."""
 import base64
 import csv
 import gzip

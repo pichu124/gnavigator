@@ -1,6 +1,6 @@
 ---
 name: cap-nhat-bien-camera
-description: Use when quét, cập nhật, làm mới biển báo hoặc camera cho app gnavigator; khi tới hẹn quét hằng tháng; khi hỏi biển hay camera mới gắn, đã tháo; khi dựng, đẩy gói bien-bao.gnav; khi sửa quet_moi.py, tim_go.py, chot.py hay các file trong soat/.
+description: Use when quét, cập nhật, làm mới biển báo hoặc camera cho app gnavigator; khi tới hẹn quét hằng tuần; khi hỏi biển hay camera mới gắn, đã tháo; khi dựng, đẩy gói bien-bao.gnav; khi sửa quet_moi.py, tim_go.py, chot.py hay các file trong soat/.
 ---
 
 # Cập nhật biển báo, camera cho app
@@ -14,7 +14,7 @@ description: Use when quét, cập nhật, làm mới biển báo hoặc camera 
 - **Ảnh chụp sau cùng quyết định.** Biển sót tìm thấy trong ảnh 2023 vẫn phải qua phần "Biển bị tháo", nên phần đó luôn làm **sau khi** đã thêm biển vào kho.
 - Hỏi Mapillary thì vẫn hỏi mọi ô, vì chỉ có cách đó mới biết chỗ nào có gì mới. Đọc và nhìn bằng mắt thì chỉ phần mới.
 
-`scripts/chot.py` là cửa duy nhất đưa gói lên: thiếu phần nào nó in ra bước cần làm và không ghi gói. Bị từ chối thì làm nốt bước đó. Không tự chép gói vào `goi-app/`, không sửa sổ hay nới ngưỡng trong lệnh để qua cửa. Không kịp làm hết thì giữ `<tạm>` để làm tiếp trong 7 ngày, để app dùng gói cũ, báo người dùng còn thiếu bước nào. "Phần cũ để tháng sau" cũng là chưa đủ.
+`scripts/chot.py` là cửa duy nhất đưa gói lên: thiếu phần nào nó in ra bước cần làm và không ghi gói. Bị từ chối thì làm nốt bước đó. Không tự chép gói vào `goi-app/`, không sửa sổ hay nới ngưỡng trong lệnh để qua cửa. Không kịp làm hết thì giữ `<tạm>` để làm tiếp trong 7 ngày, để app dùng gói cũ, báo người dùng còn thiếu bước nào. "Phần cũ để lần sau" cũng là chưa đủ.
 
 `<kho>` = clone `pichu124/traffic-sign-detector`, `<maps>` = clone `pichu124/maps-collector`, `<tạm>` = thư mục mới ngoài mọi repo, dùng suốt một lần. Mọi lệnh dưới đây là `<tạm>/venv/bin/python scripts/<lệnh>`, chạy từ thư mục skill này. Làm hết không cần hỏi người dùng, trừ khi lệnh dừng.
 
@@ -53,7 +53,7 @@ Biển ghi là đã tháo nằm ở `<maps>/soat/da-go.csv`: gói bỏ nó, kho 
 
 ## Chốt và đẩy
 
-11. `chot.py <kho> <tạm> <maps> <roads.bin>`: kiểm tra đủ các phần, dựng gói, dời mốc, ghi `goi-app/bien-bao.gnav` và một dòng nhật ký `da-quet/nhat-ky.csv`. Tháng không có gì mới cũng chạy, để nhật ký ghi là đã dò.
+11. `chot.py <kho> <tạm> <maps> <roads.bin>`: kiểm tra đủ các phần, dựng gói, dời mốc, ghi `goi-app/bien-bao.gnav` và một dòng nhật ký `da-quet/nhat-ky.csv`. Lần nào không có gì mới cũng chạy, để nhật ký ghi là đã dò.
 12. Commit, đẩy `<maps>` rồi `<kho>`. Máy của `<kho>` đưa `main` lên sau khi dựng xong; app chỉ đọc `main`, nên kiểm tra: `gh api repos/pichu124/traffic-sign-detector/contents/ban-do-giao-thong/goi-app/bien-bao.gnav --jq .size` khớp file vừa ghi. App (từ 0.8.7) tự tải trong vòng 12 giờ.
 13. Báo người dùng: đã dò bao nhiêu biển cũ, bao nhiêu chỗ đáng nghi, thêm gì, bỏ gì theo loại, chỗ nào không hỏi được. Có thay đổi thì gửi kèm file gói. Chỉ thấy được chỗ có người chụp ảnh mới, nói rõ điều đó.
 
