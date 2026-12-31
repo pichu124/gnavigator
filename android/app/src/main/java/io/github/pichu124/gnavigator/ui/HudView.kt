@@ -15,6 +15,7 @@ import io.github.pichu124.gnavigator.link.Hud
 import io.github.pichu124.gnavigator.safety.RoadSign
 import io.github.pichu124.gnavigator.safety.SignAhead
 import io.github.pichu124.gnavigator.safety.SignKind
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -41,6 +42,8 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
 
     private val mark = CameraMark(context)
     private val signMark = SignMark(context)
+    private val approach = Approach()
+    private val plate = Paint(Paint.ANTI_ALIAS_FLAG)
     private val zero = Rect()
     private val face: Typeface = Kit.bold(context)
 
@@ -60,12 +63,11 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
         if (hud.guiding) {
             // Tấm biển chỉ đường: nền xanh, viền trắng lùi vào trong.
             val plate = RectF(dp(8f), insetTop + dp(6f), w - dp(8f), insetTop + stripHeight() - dp(4f))
-            fill.color = Kit.SIGN
-            c.drawRoundRect(plate, dp(12f), dp(12f), fill)
+            card(c, plate, Kit.SIGN)
             stroke.color = Color.WHITE
-            stroke.strokeWidth = dp(2.5f)
+            stroke.strokeWidth = dp(2f)
             plate.inset(dp(5f), dp(5f))
-            c.drawRoundRect(plate, dp(8f), dp(8f), stroke)
+            c.drawRoundRect(plate, dp(11.5f), dp(11.5f), stroke)
             val cy = plate.centerY()
             arrow(c, hud.maneuver, dp(62f), cy, dp(0.72f))
             val left = dp(114f)
@@ -74,57 +76,92 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
             else label(c, Format.distanceText(hud.stepM), left, cy - dp(17f), 40f, Color.WHITE, Paint.Align.LEFT, room)
             label(c, hud.road, left, cy + dp(21f), 22f, Color.WHITE, Paint.Align.LEFT, room)
         }
-        val top = panelTop()
-        if (hud.driving) {
-            sign(c, dp(48f), top, dp(34f))
+        if (hud.driving && (hud.limit > 0 || hud.speedKmh >= 0)) {
+            // Biển giới hạn và tốc độ đang chạy chung một thẻ để so được bằng một cái liếc.
+            val box = speedBox()
+            card(c, box, if (hud.over) RED else CARD)
+            if (hud.limit > 0) {
+                if (hud.over) { // viền trắng để biển không chìm vào thẻ đỏ
+                    fill.color = Color.WHITE
+                    c.drawCircle(box.centerX(), box.top + dp(40f), dp(35f), fill)
+                }
+                sign(c, box.centerX(), box.top + dp(40f), dp(if (hud.over) 32.5f else 33f), invert = false)
+            }
             if (hud.speedKmh >= 0) {
-                fill.color = if (hud.over) RED else Color.BLACK
-                val box = speedBox()
-                val y = box.centerY()
-                c.drawRoundRect(box, dp(12f), dp(12f), fill)
-                label(c, "${hud.speedKmh}", dp(48f), y - dp(6f), 28f, Color.WHITE, Paint.Align.CENTER, dp(66f))
-                label(c, "km/h", dp(48f), y + dp(17f), 12f, LIGHT, Paint.Align.CENTER, dp(66f))
+                val y = box.bottom - dp(31f)
+                label(c, "${hud.speedKmh}", box.centerX(), y - dp(6f), 30f, Color.WHITE, Paint.Align.CENTER, dp(70f))
+                label(c, "km/h", box.centerX(), y + dp(17f), 12f, if (hud.over) Color.WHITE else LIGHT, Paint.Align.CENTER, dp(66f))
             }
         }
-        if (hud.cameraM >= 0 || hud.maybeCameraM >= 0) {
-            fill.color = Color.BLACK
-            c.drawRoundRect(cameraBox(), dp(12f), dp(12f), fill)
-            camera(c, w - dp(56f), top - dp(4f), dp(1.15f))
-        }
+        if (hasCamera()) {
+            val kind = cameraKind()
+            val m = cameraM()
+            val box = cameraBox()
+            card(c, box, CARD)
+            mark.body(c, box.left + dp(33f), box.centerY() - dp(3f), dp(22f), dp(1f), kind)
+            val left = box.left + dp(66f)
+            val room = box.right - dp(10f) - left
+            label(c, cameraName(kind), left, box.centerY() - dp(18f), 15f, Color.WHITE, Paint.Align.LEFT, room)
+            label(c, Format.distanceText(m), left, box.centerY() + dp(9f), 25f, if (kind == CameraMark.Kind.MAYBE) Color.WHITE else CameraMark.YELLOW, Paint.Align.LEFT, room)
+            // Thanh ngắn dần khi tới gần, để biết còn bao xa mà không phải đọc số.
+            val bar = RectF(box.left + dp(12f), box.bottom - dp(10f), box.right - dp(12f), box.bottom - dp(6f))
+            fill.color = TRACK
+            c.drawRoundRect(bar, dp(2f), dp(2f), fill)
+            bar.right = bar.left + bar.width() * approach.left(m)
+            fill.color = if (kind == CameraMark.Kind.MAYBE) LIGHT else CameraMark.YELLOW
+            c.drawRoundRect(bar, dp(2f), dp(2f), fill)
+        } else approach.left(-1)
         signs.forEachIndexed { i, (s, m) ->
             val box = signBox(i)
-            fill.color = Color.BLACK
-            c.drawRoundRect(box, dp(12f), dp(12f), fill)
-            signMark.draw(c, box.left + dp(27f), box.centerY(), dp(18f), s)
-            val left = box.left + dp(54f)
-            val room = box.right - dp(8f) - left
+            card(c, box, CARD)
+            signMark.draw(c, box.left + dp(29f), box.centerY(), dp(18f), s)
+            val left = box.left + dp(56f)
+            val room = box.right - dp(10f) - left
             label(c, signName(s), left, box.centerY() - dp(11f), 15f, Color.WHITE, Paint.Align.LEFT, room)
             label(c, Format.distanceText(m), left, box.centerY() + dp(12f), 17f, CameraMark.YELLOW, Paint.Align.LEFT, room)
         }
+    }
+
+    private fun card(c: Canvas, box: RectF, color: Int) {
+        plate.color = color
+        plate.setShadowLayer(dp(5f), 0f, dp(2f), SHADOW)
+        c.drawRoundRect(box, dp(16f), dp(16f), plate)
+    }
+
+    private fun hasCamera() = hud.cameraM >= 0 || hud.maybeCameraM >= 0
+    private fun cameraKind() = if (hud.cameraM >= 0) CameraMark.Kind.SURE else if (hud.isSpot) CameraMark.Kind.SPOT else CameraMark.Kind.MAYBE
+    private fun cameraM() = if (hud.cameraM >= 0) hud.cameraM else hud.maybeCameraM
+    private fun cameraName(k: CameraMark.Kind) = when (k) {
+        CameraMark.Kind.SURE -> "Camera"
+        CameraMark.Kind.MAYBE -> "Có thể có camera"
+        CameraMark.Kind.SPOT -> "Hay phạt tốc độ"
     }
 
     private fun signName(s: RoadSign) = (if (s.kind == SignKind.SPEED) "Biển ${s.kmh} km/h" else s.kind.label) + if (s.conditional) " (có biển phụ)" else ""
 
     fun stripHeight() = dp(126f)
 
-    private fun panelTop() = insetTop + (if (hud.guiding) stripHeight() else dp(76f)) + dp(44f)
-    private fun speedBox() = (panelTop() + (if (hud.limit > 0) dp(76f) else 0f)).let { RectF(dp(14f), it - dp(28f), dp(82f), it + dp(28f)) }
-    private fun cameraBox() = panelTop().let { RectF(width - dp(98f), it - dp(38f), width - dp(14f), it + dp(38f)) }
+    private fun panelTop() = insetTop + (if (hud.guiding) stripHeight() else dp(76f)) + dp(8f)
+    private fun speedBox() = RectF(dp(12f), panelTop(), dp(92f),
+        panelTop() + (if (hud.limit > 0) dp(76f) else dp(4f)) + (if (hud.speedKmh >= 0) dp(58f) else dp(4f)))
+    private fun cameraBox() = cardBox(cameraName(cameraKind()), dp(80f), panelTop(), dp(78f), dp(156f))
 
-    /** Dưới ô camera, sát mép phải, biển sau ở dưới biển trước; rộng theo tên biển nhưng không lấn sang ô tốc độ. */
-    private fun signBox(i: Int): RectF {
+    /** Dưới thẻ camera, sát mép phải, biển sau ở dưới biển trước. */
+    private fun signBox(i: Int) = cardBox(signName(signs[i].sign), dp(68f),
+        (if (hasCamera()) cameraBox().bottom + dp(8f) else panelTop()) + i * dp(64f), dp(56f), dp(130f))
+
+    /** Thẻ sát mép phải, rộng theo tên nhưng không lấn sang thẻ tốc độ. */
+    private fun cardBox(name: String, extra: Float, top: Float, tall: Float, least: Float): RectF {
         text.textSize = dp(15f)
         text.typeface = face
-        val wide = (dp(66f) + text.measureText(signName(signs[i].sign))).coerceIn(dp(130f), width - dp(110f))
-        val top = (if (hud.cameraM >= 0 || hud.maybeCameraM >= 0) cameraBox().bottom + dp(8f) else cameraBox().top) + i * dp(62f)
-        return RectF(width - dp(14f) - wide, top, width - dp(14f), top + dp(56f))
+        val wide = (extra + text.measureText(name)).coerceIn(least, max(least, width - dp(112f)))
+        return RectF(width - dp(12f) - wide, top, width - dp(12f), top + tall)
     }
 
     /** Các ô đang đè lên bản đồ, để tên đường tránh ra. */
     fun panels(): List<RectF> = listOfNotNull(
-        if (hud.driving && hud.limit > 0) panelTop().let { RectF(dp(14f), it - dp(34f), dp(82f), it + dp(34f)) } else null,
-        if (hud.driving && hud.speedKmh >= 0) speedBox() else null,
-        if (hud.cameraM >= 0 || hud.maybeCameraM >= 0) cameraBox() else null,
+        if (hud.driving && (hud.limit > 0 || hud.speedKmh >= 0)) speedBox() else null,
+        if (hasCamera()) cameraBox() else null,
     ) + signs.indices.map(::signBox)
 
     private fun summary() = Format.clock(hud.etaMin) + if (hud.remainM >= 0) ", còn ${Format.distanceText(hud.remainM)}" else ""
@@ -160,7 +197,7 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
             else -> label(c, "Chưa dẫn đường", cx, y(0.5f), 36 * sp, Color.WHITE, Paint.Align.CENTER, side * 0.7f)
         }
         sign(c, cx - side * 0.385f, y(0.50f), 34 * u)
-        if (hud.cameraM >= 0 || hud.maybeCameraM >= 0) camera(c, cx + side * 0.375f, y(0.48f), 1.1f * u)
+        if (hasCamera()) camera(c, cx + side * 0.375f, y(0.48f), 1.1f * u)
     }
 
     private fun wrap(s: String, size: Float, maxW: Float): List<String> {
@@ -182,21 +219,20 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
         c.drawText(fit, x, cy + zero.height() / 2f, text)
     }
 
-    private fun sign(c: Canvas, x: Float, y: Float, r: Float) {
+    private fun sign(c: Canvas, x: Float, y: Float, r: Float, invert: Boolean = hud.over) {
         if (hud.limit <= 0) return
         fill.color = if (hud.over || hud.confirmed) RED else DARK
         c.drawCircle(x, y, r, fill)
-        fill.color = if (hud.over) RED else Color.WHITE
+        fill.color = if (invert) RED else Color.WHITE
         c.drawCircle(x, y, r * 0.78f, fill)
         label(c, "${hud.limit}", x, y, r * (if (hud.limit >= 100) 0.75f else 0.95f) / density,
-            if (hud.over) Color.WHITE else Color.BLACK, Paint.Align.CENTER, r * 2)
+            if (invert) Color.WHITE else Color.BLACK, Paint.Align.CENTER, r * 2)
     }
 
     private fun camera(c: Canvas, x: Float, y: Float, s: Float) {
-        val kind = if (hud.cameraM >= 0) CameraMark.Kind.SURE else if (hud.isSpot) CameraMark.Kind.SPOT else CameraMark.Kind.MAYBE
-        mark.body(c, x, y, s, kind)
-        val m = if (kind == CameraMark.Kind.SURE) hud.cameraM else hud.maybeCameraM
-        label(c, Format.distanceText(m), x, y + 21 * s, 17 * s / density, if (kind == CameraMark.Kind.MAYBE) LIGHT else CameraMark.YELLOW, Paint.Align.CENTER, 74 * s)
+        val kind = cameraKind()
+        mark.body(c, x, y - 12 * s, 24 * s, s, kind)
+        label(c, Format.distanceText(cameraM()), x, y + 25 * s, 17 * s / density, if (kind == CameraMark.Kind.MAYBE) LIGHT else CameraMark.YELLOW, Paint.Align.CENTER, 74 * s)
     }
 
     /** Cùng hình với watch/source/Arrows.mc: khung toạ độ khoảng -50..50 nhân hệ số s. */
@@ -270,6 +306,9 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
         val LIGHT = Color.rgb(0xBD, 0xBD, 0xBD)
         val DARK = Color.rgb(0x61, 0x61, 0x61)
         val DIM = Color.rgb(0x6E, 0x6E, 0x6E)
+        val CARD = Color.rgb(0x14, 0x19, 0x22)
+        val TRACK = Color.rgb(0x3A, 0x42, 0x50)
+        const val SHADOW = 0x59000000
         val RING = Color.rgb(0x26, 0x26, 0x26)
     }
 }

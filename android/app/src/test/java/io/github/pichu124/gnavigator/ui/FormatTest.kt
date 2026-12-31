@@ -25,4 +25,10 @@ class FormatTest {
         assertEquals("1 giờ 05", Format.shortDuration(65 * 60.0))
         assertEquals("2 giờ", Format.shortDuration(120 * 60.0))
     }
+
+    @Test fun minutesLeftCrossMidnight() {
+        assertEquals(25, Format.minutesTo(625, 600))
+        assertEquals(20, Format.minutesTo(10, 1430))
+        assertEquals(0, Format.minutesTo(598, 600))
+    }
 }

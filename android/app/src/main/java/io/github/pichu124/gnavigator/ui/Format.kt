@@ -14,6 +14,9 @@ object Format {
 
     fun clock(minuteOfDay: Int) = if (minuteOfDay < 0) "--:--" else "%02d:%02d".format(minuteOfDay % 1440 / 60, minuteOfDay % 60)
 
+    /** Còn mấy phút tới giờ [etaMin]; giờ vừa trôi qua vài phút thì là 0, không phải gần một ngày. */
+    fun minutesTo(etaMin: Int, nowMin: Int) = Math.floorMod(etaMin - nowMin, 1440).let { if (it > 1440 - 120) 0 else it }
+
     fun duration(seconds: Double): String {
         val min = Math.round(seconds / 60).toInt().coerceAtLeast(1)
         return if (min < 60) "$min phút" else "${min / 60} giờ ${min % 60} phút"

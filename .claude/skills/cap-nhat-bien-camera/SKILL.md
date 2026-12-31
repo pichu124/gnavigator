@@ -77,6 +77,7 @@ Xem ảnh từng biển trong `can-soat.csv`, ghi vào `<maps>/soat/toc-do.csv` 
 
 ## Nhớ
 
+- Người dùng gửi chữ bắt đầu bằng `gnavigator-bao` là các chỗ họ bấm nút lá cờ trong app (0.8.8 trở lên, cột xem `ReportLog.kt`): xem ảnh quanh các chỗ đó trước khi nhìn tờ khác. Đó là vị trí thật của họ, chỉ để trong `<tạm>`.
 - Gói, ảnh, dữ liệu quét không vào repo gnavigator hay APK (đều công khai). Các lệnh tự từ chối ghi vào đây.
 - Thêm loại biển: thêm vào **cuối** `KINDS` trong `goi.py` và `SignKind` trong `SignPack.kt`.
 - Sửa mã: viết test trước, chạy `python -m unittest discover -s tests` ở skill này và skill `ban-do-giao-thong`.

@@ -1,5 +1,7 @@
-Gói biển báo và camera tự cập nhật: vào Cài đặt, Gói biển báo, bấm Bật tự cập nhật gói và dán mã một lần
-Nút bật cảnh báo bằng tay thu nhỏ, đổi tên thành "Chỉ cảnh báo, không dẫn đường". Chọn nơi đến thì cảnh báo vẫn tự bật
-Khi dẫn đường, biển giới hạn tốc độ hiện ngay lúc xe còn đứng hoặc bò chậm, không phải chờ chạy trên 7 km/h
-Sửa lỗi bấm Cập nhật cứ báo "chưa xong" khi vừa có bản mới hơn
-Gói biển báo mới có thêm giới hạn tốc độ cho những đường bản đồ chưa có số. Cần nạp lại gói trong Cài đặt, Gói biển báo
+Mũi tên và bản đồ quay theo hướng điện thoại khi bạn đứng yên hoặc đi bộ; đang chạy xe thì quay theo hướng đi
+Camera trên bản đồ là ghim có hình camera, mũi ghim chỉ đúng chỗ đặt, thay cho chấm tròn
+Thẻ báo camera có tên, khoảng cách chữ lớn và thanh ngắn dần khi tới gần
+Biển giới hạn và tốc độ đang chạy nằm chung một thẻ, cả thẻ đổi đỏ khi chạy quá
+Đang dẫn đường thì thấy luôn còn bao nhiêu phút
+Nút lá cờ trên bản đồ: thấy app báo sai hoặc thiếu camera, biển thì bấm để ghi lại chỗ đó. Xem và gửi trong Cài đặt
+Phần đọc chỉ dẫn từ Google Maps tự nối lại khi bị Android ngắt

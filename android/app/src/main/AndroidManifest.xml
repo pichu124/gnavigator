@@ -71,6 +71,11 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name=".ListenerJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Cảnh báo tốc độ và camera trong lúc lái. -->
         <service
             android:name=".DriveService"

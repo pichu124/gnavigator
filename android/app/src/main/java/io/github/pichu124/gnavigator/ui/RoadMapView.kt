@@ -68,6 +68,14 @@ class RoadMapView(context: Context) : View(context) {
     private var turn = 0.0            // bản đồ đang quay bao nhiêu độ (hướng đi ở phía trên)
 
     private val car = Glide()
+    private val look = Turner() // hướng mũi tên đang hiện
+    /** Hướng máy đang quay, khi nên theo la bàn thay cho hướng đi; null thì theo hướng đi. */
+    var facing: Double? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
     private var speedMps = 0.0
     private var seenAt = 0L     // lần cuối có vị trí tốt
     private var stale = false
@@ -231,7 +239,7 @@ class RoadMapView(context: Context) : View(context) {
         } else {
             offX = cx - car.x
             offY = cy - car.y
-            offTurn = Glide.turn(car.heading, turn)
+            offTurn = Glide.turn(look.shown, turn)
         }
         onFollowChanged()
         invalidate()
@@ -242,6 +250,7 @@ class RoadMapView(context: Context) : View(context) {
         val ms = if (drawnAt < 0) 0.0 else (t - drawnAt).coerceIn(0, 100).toDouble()
         drawnAt = t
         var moving = car.step(t)
+        if (look.step(car.heading, facing, ms, jump = synchronous)) moving = true
         if (!following) return moving
         val left = FollowRule.left(ms)
         offX *= left
@@ -258,7 +267,7 @@ class RoadMapView(context: Context) : View(context) {
         if (car.ready) {
             cx = car.x + offX
             cy = car.y + offY
-            turn = car.heading + offTurn
+            turn = look.shown + offTurn
         }
         if (!ownZoom) {
             val goal = goalMpp()
@@ -366,7 +375,7 @@ class RoadMapView(context: Context) : View(context) {
     }
 
     /** Dấu camera, biển báo, hoặc cột đèn (cả hai null) đang thấy trên màn hình; [r]: bán kính chỗ nó chiếm. */
-    private class Mark(val x: Float, val y: Float, val r: Float, val camera: Camera?, val sign: RoadSign? = null)
+    private class Mark(val x: Float, val y: Float, val r: Float, val camera: Camera?, val sign: RoadSign? = null, val pinned: Boolean = false)
 
     private fun marks(): List<Mark> {
         val d = data ?: return emptyList()
@@ -375,7 +384,11 @@ class RoadMapView(context: Context) : View(context) {
         fun seen(x: Float, y: Float) = x >= 0 && y >= 0 && x <= width && y <= height
         if (perDp <= CAMERA_M_PER_DP) for (cam in d.cameras) { // nhìn rộng thì camera chỉ che mất đường
             val (x, y) = screen(Flat.x(cam.lon), Flat.y(cam.lat))
-            if (seen(x, y)) out.add(Mark(x, y, (if (perDp > 5) 5f else 10f) * dp, cam))
+            if (!seen(x, y)) continue
+            // Nhìn gần thì là ghim, mũi chỉ đúng chỗ đặt; nhìn rộng thì thu lại thành chấm tròn có hình camera.
+            val pinned = perDp <= PIN_M_PER_DP && !cam.isSpot
+            val r = (if (pinned) 12.5f else if (perDp > PIN_M_PER_DP) (if (cam.sure) 7.5f else 3.5f) else 10f) * dp
+            out.add(Mark(x, if (pinned) y - CameraMark.TIP * r else y, r, cam, pinned = pinned))
         }
         if (perDp <= LIGHT_M_PER_DP) for ((lat, lon) in d.lights) {
             val at = screen(Flat.x(lon), Flat.y(lat))
@@ -477,7 +490,7 @@ class RoadMapView(context: Context) : View(context) {
     }
 
     private fun camera(c: Canvas, m: Mark, cam: Camera) = mark.dot(c, m.x, m.y, m.r, dp,
-        if (cam.isSpot) CameraMark.Kind.SPOT else if (cam.sure) CameraMark.Kind.SURE else CameraMark.Kind.MAYBE)
+        if (cam.isSpot) CameraMark.Kind.SPOT else if (cam.sure) CameraMark.Kind.SURE else CameraMark.Kind.MAYBE, m.pinned)
 
     /** Cột đèn nhỏ ba màu; chỉ hiện khi nhìn gần. */
     private fun light(c: Canvas, x: Float, y: Float) {
@@ -505,7 +518,7 @@ class RoadMapView(context: Context) : View(context) {
         val (x, y) = screen(car.x, car.y)
         c.save()
         c.translate(x, y)
-        c.rotate((car.heading - turn).toFloat())
+        c.rotate((look.shown - turn).toFloat())
         fill.color = Color.WHITE
         c.drawCircle(0f, 0f, 17 * dp, fill)
         fill.color = if (stale) LOST else ROUTE
@@ -655,6 +668,7 @@ class RoadMapView(context: Context) : View(context) {
         val ROUTE_EDGE = Color.rgb(0x0B, 0x47, 0xA1)
         val LOST = Color.rgb(0x86, 0x8F, 0x9B)
         const val CAMERA_M_PER_DP = 15.0
+        const val PIN_M_PER_DP = 5.0
         const val LIGHT_M_PER_DP = 4.0
         const val SIGN_M_PER_DP = 2.0
         const val LIGHT_CLEAR_DP = 18f

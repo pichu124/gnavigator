@@ -17,6 +17,8 @@ import android.os.Handler
 import android.os.Looper
 import io.github.pichu124.gnavigator.DriveService
 import io.github.pichu124.gnavigator.HomeActivity
+import io.github.pichu124.gnavigator.ListenerJob
+import io.github.pichu124.gnavigator.NavListener
 import io.github.pichu124.gnavigator.Navigator
 import io.github.pichu124.gnavigator.R
 import io.github.pichu124.gnavigator.link.WatchLink
@@ -71,6 +73,8 @@ object Updater {
     /** Khi mở app: xem có bản mới không, tối đa 6 giờ một lần. */
     fun onAppOpened(c: Context) {
         schedule(c)
+        ListenerJob.schedule(c)
+        NavListener.reconnect(c)
         if (latest == null) remembered(c)
         val now = System.currentTimeMillis()
         val since = now - prefs(c).getLong("checked", 0)
@@ -249,6 +253,8 @@ object Updater {
     internal fun onReplaced(c: Context) {
         folder(c).deleteRecursively()
         schedule(c)
+        ListenerJob.schedule(c)
+        NavListener.reconnect(c)
         notify(c, "Đã cập nhật gnavigator lên ${currentName(c)}", "Cài đặt và nơi đã lưu vẫn giữ nguyên.")
     }
 

@@ -79,6 +79,8 @@ class MainActivity : Activity() {
     private lateinit var syncText: TextView
     private lateinit var syncOn: View
     private lateinit var syncRow: View
+    private lateinit var reportText: TextView
+    private lateinit var reportRow: View
     private var installAfterGrant = false
     private var askedAt = 0L
     private val handler = Handler(Looper.getMainLooper())
@@ -184,6 +186,21 @@ class MainActivity : Activity() {
         }
         add(syncRow, 10)
 
+        heading("Chỗ bạn đã báo")
+        reportText = kit.text("", 16f, kit.muted)
+        add(reportText, 6)
+        reportRow = kit.row().apply {
+            addView(kit.button("Gửi các chỗ đã báo", R.drawable.ic_flag) {
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, ReportLog.export(this@MainActivity)), "Gửi các chỗ đã báo"))
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(kit.button("Xoá") {
+                AlertDialog.Builder(this@MainActivity).setTitle("Xoá các chỗ đã báo?").setMessage("Hãy gửi trước nếu chưa gửi.")
+                    .setPositiveButton("Xoá") { _, _ -> ReportLog.clear(this@MainActivity); refresh() }.setNegativeButton("Bỏ qua", null).show()
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = kit.px(8) })
+        }
+        add(reportRow, 10)
+
         val arrows = ArrowLog.entries(this)
         heading("Mũi tên Google Maps")
         if (arrows.isEmpty()) add(kit.text("Gặp kiểu mũi tên lạ, app sẽ giữ hình ở đây để bạn gửi đi bổ sung.", 16f, kit.muted), 6)
@@ -206,7 +223,7 @@ class MainActivity : Activity() {
         }
 
         heading("Riêng tư")
-        add(kit.text("Nơi đã lưu và lịch sử chỉ nằm trong điện thoại này. Vị trí chỉ gửi sang đồng hồ của bạn, qua Garmin Connect.", 16f, kit.muted), 6)
+        add(kit.text("Nơi đã lưu, lịch sử và các chỗ bạn báo chỉ nằm trong điện thoại này. Vị trí chỉ gửi sang đồng hồ của bạn, qua Garmin Connect.", 16f, kit.muted), 6)
         add(kit.button("Xoá nơi đã lưu và lịch sử", R.drawable.ic_delete) {
             AlertDialog.Builder(this).setTitle("Xoá Nhà, Cơ quan và các nơi vừa đi?")
                 .setPositiveButton("Xoá") { _, _ ->
@@ -454,6 +471,11 @@ class MainActivity : Activity() {
         items.forEach { it.update() }
         refreshUpdate()
         refreshPack()
+        val reports = ReportLog.lines(this).size
+        val s = if (reports == 0) "Đang lái mà thấy app báo sai hoặc thiếu, bấm nút lá cờ trên bản đồ. App ghi lại chỗ đó để lần quét sau xem trước."
+        else "Đã ghi $reports chỗ. Tệp gửi đi có vị trí từng chỗ, chỉ gửi cho người bạn tin."
+        if (reportText.text.toString() != s) reportText.text = s
+        reportRow.visibility = if (reports == 0) View.GONE else View.VISIBLE
         if (details.visibility == View.VISIBLE) refreshDetails()
     }
 

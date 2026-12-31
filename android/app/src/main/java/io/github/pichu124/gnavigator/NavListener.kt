@@ -1,6 +1,9 @@
 package io.github.pichu124.gnavigator
 
 import android.app.Notification
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -42,6 +45,7 @@ class NavListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         connected = false
+        reconnect(this)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -133,6 +137,14 @@ class NavListener : NotificationListenerService() {
 
     companion object {
         @Volatile var connected = false; private set
+
+        fun allowed(c: Context) = c.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(ComponentName(c, NavListener::class.java))
+
+        /** Đã được phép mà đang bị ngắt thì xin Android nối lại. */
+        fun reconnect(c: Context) {
+            if (!connected && allowed(c)) runCatching { requestRebind(ComponentName(c, NavListener::class.java)) }
+        }
+
         @Volatile var parsed = 0; private set
         @Volatile var rerouting = 0; private set
         /** Số thông báo dẫn đường không kèm hình nào. */

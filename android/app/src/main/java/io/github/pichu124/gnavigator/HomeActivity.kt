@@ -37,7 +37,9 @@ import io.github.pichu124.gnavigator.route.Place
 import io.github.pichu124.gnavigator.route.Route
 import io.github.pichu124.gnavigator.safety.Fix
 import io.github.pichu124.gnavigator.safety.Vehicle
+import io.github.pichu124.gnavigator.ui.Flat
 import io.github.pichu124.gnavigator.ui.Format
+import io.github.pichu124.gnavigator.ui.HeadingRule
 import io.github.pichu124.gnavigator.ui.HudView
 import io.github.pichu124.gnavigator.ui.Kit
 import io.github.pichu124.gnavigator.ui.RoadMapView
@@ -67,6 +69,7 @@ class HomeActivity : Activity() {
     private lateinit var results: ListView
     private lateinit var sheet: LinearLayout
     private lateinit var recenter: View
+    private lateinit var report: View
     private var sheetTitle: TextView? = null
     private var sheetSub: TextView? = null
     private var watchText: TextView? = null
@@ -94,6 +97,10 @@ class HomeActivity : Activity() {
             handler.postDelayed(this, 500)
         }
     }
+    private val headings = HeadingRule()
+    @Suppress("DEPRECATION") // cách mới cần Android 11
+    private val compass by lazy { Compass(this, { windowManager.defaultDisplay.rotation }, ::faceCompass) }
+    private fun faceCompass() { map.facing = headings.facing(compass.heading, SystemClock.elapsedRealtime()) }
     private val feed by lazy { PositionFeed(this) { if (!DriveService.running) onFix(it) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -225,6 +232,11 @@ class HomeActivity : Activity() {
             elevation = px(4).toFloat()
         }
         root.addView(recenter, FrameLayout.LayoutParams(px(56), px(56), Gravity.BOTTOM or Gravity.END))
+        report = kit.iconButton(R.drawable.ic_flag, "Báo camera hoặc biển sai", kit.surface, kit.link, 56) { reportHere() }.apply {
+            elevation = px(4).toFloat()
+            visibility = View.GONE
+        }
+        root.addView(report, FrameLayout.LayoutParams(px(56), px(56), Gravity.BOTTOM or Gravity.START))
         sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             elevation = px(8).toFloat()
@@ -236,12 +248,12 @@ class HomeActivity : Activity() {
     }
 
     private fun placeRecenter() {
-        val lp = recenter.layoutParams as FrameLayout.LayoutParams
-        val bottom = sheet.height + px(12)
-        if (lp.bottomMargin != bottom) {
-            lp.bottomMargin = bottom
-            lp.rightMargin = px(12)
-            recenter.post { recenter.layoutParams = lp }
+        for (v in listOf(recenter, report)) {
+            val lp = v.layoutParams as FrameLayout.LayoutParams
+            val bottom = sheet.height + px(12)
+            if (lp.bottomMargin == bottom) continue
+            lp.setMargins(px(12), 0, px(12), bottom)
+            v.post { v.layoutParams = lp }
         }
     }
 
@@ -280,6 +292,7 @@ class HomeActivity : Activity() {
         if (!busy) hud.big = false
         searchBar.visibility = if (nav || h.guiding || hud.big) View.GONE else View.VISIBLE
         recenter.visibility = if (map.auto || hud.big) View.GONE else View.VISIBLE
+        report.visibility = if (DriveService.running && !DriveService.isDemo && !hud.big) View.VISIBLE else View.GONE
         map.visibility = if (hud.big) View.INVISIBLE else View.VISIBLE
         if (nav) map.setRoute(Navigator.route) else if (chosen == null) map.setRoute(DriveService.line?.route)
         val kind = when {
@@ -459,7 +472,7 @@ class HomeActivity : Activity() {
                 sub = when {
                     Navigator.rerouting -> "Đi lệch tuyến, đang tính lại…"
                     DriveService.isDemo -> "Chạy thử, còn ${Format.distanceText(h.remainM.coerceAtLeast(0))}"
-                    h.remainM >= 0 -> "Còn ${Format.distanceText(h.remainM)}"
+                    h.remainM >= 0 -> remainText(h.etaMin, h.remainM)
                     else -> Navigator.destinationName
                 }
             }
@@ -467,7 +480,7 @@ class HomeActivity : Activity() {
                 title = if (h.guiding) (if (h.etaMin >= 0) "Đến ${Format.clock(h.etaMin)}" else "Đang đi") else "Đang cảnh báo"
                 sub = when {
                     !DriveService.running -> "Cảnh báo tốc độ và camera đang tắt"
-                    h.guiding && h.remainM >= 0 -> "Theo Google Maps, còn ${Format.distanceText(h.remainM)}"
+                    h.guiding && h.remainM >= 0 -> "${remainText(h.etaMin, h.remainM)}, theo Google Maps"
                     h.guiding -> "Theo Google Maps"
                     h.hereRoad.isNotEmpty() -> h.hereRoad
                     else -> "Tốc độ và camera"
@@ -496,7 +509,39 @@ class HomeActivity : Activity() {
         })
     }
 
+    private fun remainText(etaMin: Int, m: Int): String {
+        val now = Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
+        val time = if (etaMin < 0) "" else Format.duration(Format.minutesTo(etaMin, now) * 60.0) + ", "
+        return "Còn $time${Format.distanceText(m)}"
+    }
+
     private fun put(v: TextView?, s: String) { if (v != null && v.text.toString() != s) v.text = s }
+
+    // --- báo chỗ sai ---
+
+    /** Lấy vị trí ngay lúc bấm. Đang lái thì khỏi cần chọn: vài giây sau tự ghi lại, về nhà xem sau. */
+    private fun reportHere() {
+        val at = here ?: return
+        val e = DriveService.engine
+        val now = System.currentTimeMillis()
+        var done = false
+        fun keep(kind: ReportLog.Kind) {
+            if (done) return
+            done = true
+            ReportLog.add(this, ReportLog.line(now, kind, at.lat, at.lon, e?.heading ?: at.bearing, e?.speedKmh ?: 0, e?.limit?.kmh ?: 0, e?.road.orEmpty()))
+            Toast.makeText(this, "Đã ghi. Xem và gửi trong Cài đặt.", Toast.LENGTH_SHORT).show()
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("Chỗ này sai gì?")
+            .setItems(ReportLog.Kind.entries.map { it.label }.toTypedArray()) { _, i -> keep(ReportLog.Kind.entries[i]) }
+            .setNegativeButton("Bỏ") { _, _ -> done = true }
+            .setOnCancelListener { done = true }.show()
+        handler.postDelayed({
+            if (!done && !isFinishing && !isDestroyed) {
+                keep(ReportLog.Kind.OTHER)
+                dialog.dismiss()
+            }
+        }, REPORT_WAIT_MS)
+    }
 
     // --- cập nhật app ---
 
@@ -705,7 +750,9 @@ class HomeActivity : Activity() {
         val route = if (nav) Navigator.route else if (chosen == null) line?.route else null
         if (route != null) map.setRoute(route)
         val speed = fix.speedMps ?: 0.0
-        map.setPosition(fix.lat, fix.lon, fix.bearing.takeIf { speed >= 1.5 }, speed, route, if (nav) Navigator.spot else line?.spot,
+        val course = headings.course(Flat.x(fix.lon), Flat.y(fix.lat), fix.bearing, if (ageMs > 0) 0.0 else speed, SystemClock.elapsedRealtime())
+        faceCompass()
+        map.setPosition(fix.lat, fix.lon, course, speed, route, if (nav) Navigator.spot else line?.spot,
             good = fix.accuracyM <= GOOD_M, ageMs = ageMs)
         planIfReady()
     }
@@ -728,6 +775,7 @@ class HomeActivity : Activity() {
         DriveService.watcher = ::onFix
         listen()
         DriveService.onScreen(this)
+        compass.start()
         handler.post(refresher)
     }
 
@@ -735,6 +783,7 @@ class HomeActivity : Activity() {
         if (Updater.screen === this) Updater.screen = null
         DriveService.watcher = null
         feed.stop()
+        compass.stop()
         handler.removeCallbacks(refresher)
         super.onPause()
     }
@@ -748,6 +797,7 @@ class HomeActivity : Activity() {
         val CENTER = 21.0285 to 105.8522
         /** Tuyến hết trước nơi đến xa hơn chừng này thì nói cho biết. */
         const val GAP_M = 200
+        const val REPORT_WAIT_MS = 10_000L
         /** Sai số quá mức này thì coi như chưa có vị trí. */
         const val GOOD_M = 50.0
     }

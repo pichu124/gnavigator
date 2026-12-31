@@ -1,6 +1,7 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
+import Toybox.Sensor;
 import Toybox.System;
 import Toybox.Timer;
 import Toybox.WatchUi;
@@ -18,6 +19,9 @@ class LiveMap extends WatchUi.View {
     const MAX_AHEAD_MS = 5000;              // không đoán xa hơn, lỡ xe đã dừng
     const SLOW_DRAW_MS = 200;               // vẽ lâu hơn chừng này thì vẽ thưa lại một nửa
     const HELLO_EVERY_MS = 10000;
+    const WALK_KMH = 6;
+    const RIDE_KMH = 14;
+    const HOLD_MS = 60000;
     const M_PER_UNIT = 1.1132;              // 1/100000 độ vĩ bằng bấy nhiêu mét
     const ROUTE_COLOR = 0x2E8BFF;
     // Theo cấp đường: 0 cao tốc và quốc lộ, 1 đường chính, 2–3 nhỏ dần, 4 phố, 5 ngõ.
@@ -29,6 +33,7 @@ class LiveMap extends WatchUi.View {
     private var _timer as Timer.Timer?;
     private var _zoom as Number = 0;
     private var _heading as Float = 0.0;    // hướng đang vẽ, quay dần tới hướng thật
+    private var _rodeMs as Number?;         // lần cuối thấy đang chạy xe
     private var _helloMs as Number = 0;
     private var _drawMs as Number = 0;      // lần vẽ vừa rồi mất bao lâu
     private var _skip as Boolean = false;
@@ -133,7 +138,7 @@ class LiveMap extends WatchUi.View {
     }
 
     private function drawMap(dc as Graphics.Dc, piece as RoadPiece?) as Void {
-        turnToward(_session.heading);
+        turnToward(facing());
         var angle = Math.toRadians(_heading);
         var scale = _w / 2.0 / HALF_SIZES_M[_zoom];
         _a = (Math.cos(angle) * scale).toFloat();
@@ -156,6 +161,22 @@ class LiveMap extends WatchUi.View {
         drawRoute(dc, perLon, east, north);
         drawCameras(dc, perLon, east, north);
         drawCar(dc);
+    }
+
+    // Đang chạy thì theo hướng xe. Đứng yên hoặc đi bộ thì theo la bàn đồng hồ, trừ lúc vừa chạy xe xong
+    // (dừng đèn đỏ): tay trên lái không chỉ hướng xe.
+    private function facing() as Number {
+        var now = System.getTimer();
+        var kmh = _session.state.speedKmh;
+        if (kmh >= RIDE_KMH) {
+            _rodeMs = now;
+        }
+        var rode = _rodeMs;
+        if (kmh >= WALK_KMH || (rode != null && now - rode < HOLD_MS)) {
+            return _session.heading;
+        }
+        var h = Sensor.getInfo().heading;
+        return (h == null) ? _session.heading : (Math.toDegrees(h).toNumber() + 360) % 360;
     }
 
     // Quay dần để khúc cua không giật; lệch quá nhiều (vừa quay đầu) thì quay luôn.
