@@ -12,18 +12,27 @@ import kotlin.math.roundToInt
 class RouteGuide(val route: Route) {
     var progressM = 0.0; private set
     var offRoute = false; private set
+    /** Đã tới nơi: hai vị trí liên tiếp ở cuối tuyến, và chưa đi xa khỏi đó. */
     var arrived = false; private set
     /** Xe đang ở mét [m] của tuyến, cách tuyến [offM] mét. */
     class Spot(val m: Double, val offM: Double)
     /** Chỗ vẽ xe trên tuyến theo vị trí gần nhất; null khi xe ở xa tuyến tới mức không nên kéo về. */
     var spot: Spot? = null; private set
     private var misses = 0
+    private var passedM = 0.0 // đã đi qua tới mét nào; GPS trôi lùi vài mét thì giữ nguyên
 
     fun onFix(fix: Fix) {
-        val near = project(fix, progressM - 30, progressM + 200 + (fix.speedMps ?: 0.0) * 5)
+        val speed = fix.speedMps ?: 0.0
         val tolerance = OFF_ROUTE_M + fix.accuracyM.coerceAtMost(20.0)
+        val fromEnd = Geo.offset(route.lat.last(), route.lon.last(), fix.lat, fix.lon).let { (x, y) -> Geo.hypot(x, y) }
+        if (arrived && fromEnd > AWAY_M) arrived = false
+        // Xe gần như đứng yên thì không thể nhảy cả trăm mét tới trước: GPS lệch sang chiều bên kia của đường đôi thì bỏ qua.
+        val near = (if (speed < 2) project(fix, progressM - 30, progressM + 30)?.takeIf { it.second <= tolerance } else null)
+            ?: project(fix, progressM - 30, progressM + 200 + speed * 5)
         // Có thể đã đi tắt tới một khúc sau của tuyến.
         val hit = near?.takeIf { it.second <= tolerance }
+            // Nơi đến ngay chỗ đang đứng: tuyến ngắn tới mức không có gì để bám.
+            ?: (route.lengthM to fromEnd).takeIf { route.lengthM <= ARRIVE_M && fromEnd <= tolerance }
             ?: project(fix, 0.0, route.lengthM)?.takeIf { it.second <= 20 }
         spot = hit?.takeIf { it.second <= SPOT_M }?.let { Spot(it.first, it.second) }
         if (hit == null) {
@@ -33,8 +42,11 @@ class RouteGuide(val route: Route) {
         }
         misses = 0
         offRoute = false
+        val leftBefore = route.lengthM - progressM
         progressM = hit.first
-        if (route.lengthM - progressM <= ARRIVE_M) arrived = true
+        passedM = if (progressM < passedM - BACK_M) progressM else maxOf(passedM, progressM)
+        // Một vị trí lạc tới cuối tuyến chưa phải là tới nơi: vị trí trước cũng phải ở gần đó.
+        if (route.lengthM - progressM <= ARRIVE_M && leftBefore <= ARRIVE_M + speed * 2) arrived = true
     }
 
     /** Tuyến phía trước cho phần cảnh báo; null khi đi lệch. [toEnd]: tuyến kết thúc ở nơi đến. */
@@ -67,7 +79,7 @@ class RouteGuide(val route: Route) {
         return best
     }
 
-    fun nextStep(): Step = route.steps.firstOrNull { it.atM > progressM - 5 } ?: route.steps.last()
+    fun nextStep(): Step = route.steps.firstOrNull { it.atM > passedM - 5 } ?: route.steps.last()
 
     fun remainingSeconds(): Double {
         val i = route.metersAt.binarySearch(progressM).let { if (it < 0) -it - 1 else it }.coerceIn(1, route.size - 1)
@@ -109,6 +121,8 @@ class RouteGuide(val route: Route) {
         private const val SPOT_M = 25.0
         private const val MISSES = 4
         private const val ARRIVE_M = 25.0
+        private const val AWAY_M = 80.0
+        private const val BACK_M = 30.0
         private const val SOON_M = 80.0
         private val TURNS = setOf("L", "R", "U")
         private val THEN = mapOf("L" to "rẽ trái", "R" to "rẽ phải", "U" to "quay đầu", "O" to "vào vòng xuyến", "D" to "tới nơi")

@@ -17,6 +17,9 @@ class NavSession(
     var guide: RouteGuide? = null; private set
     var rerouting = false; private set
     var finished = false; private set
+    /** Đang đi lệch tuyến và chưa có tuyến mới. Đã tới nơi rồi tìm chỗ đỗ thì không tính. */
+    val lost get() = guide?.let { it.offRoute && !it.arrived } == true
+    private var lostTold = false
     private val alerts = TurnAlerts()
     private var routeId = 0
     private var shapeFrom = 0.0
@@ -31,6 +34,8 @@ class NavSession(
         rerouting = false
         if (route == null || finished) return
         guide = RouteGuide(route)
+        lostTold = false
+        arrivedAt = -1
         alerts.reset()
         last = null
         send(0, 0.0, force = true)
@@ -55,16 +60,32 @@ class NavSession(
         if (g.arrived) {
             if (arrivedAt < 0) arrivedAt = fix.timeMs
             if (fix.timeMs - arrivedAt >= END_AFTER_MS) return stop()
-        } else if (g.offRoute && !rerouting && fix.timeMs - askedAt >= REROUTE_EVERY_MS) {
-            rerouting = true
-            askedAt = fix.timeMs
-            requestRoute(fix)
+        } else {
+            arrivedAt = -1
+            if (g.offRoute) tellLost()
+            if (g.offRoute && !rerouting && fix.timeMs - askedAt >= REROUTE_EVERY_MS) {
+                rerouting = true
+                askedAt = fix.timeMs
+                requestRoute(fix)
+            }
         }
-        // Đang lệch tuyến thì khoảng cách cũ vô nghĩa: giữ yên tới khi có tuyến mới.
         if (g.offRoute) return
+        lostTold = false
         send(fix.timeMs, fix.speedMps ?: 0.0, force = false)
         val runningOut = shapeTo < g.route.lengthM && g.progressM > shapeTo - SHAPE_REFILL_M
         if (runningOut || g.progressM < shapeFrom) sendShape(g)
+    }
+
+    /**
+     * Mũi tên và số mét cũ giờ là sai, nên thay bằng "?" một lần rồi giữ yên tới khi có tuyến mới hoặc xe về lại tuyến cũ.
+     * Không qua [alerts]: dấu "?" này không phải một chỗ rẽ. Giờ đến và quãng còn lại gửi -1 để đồng hồ thôi hiện số cũ.
+     */
+    private fun tellLost() {
+        if (lostTold) return
+        lostTold = true
+        val msg = mapOf("v" to Protocol.VERSION, "k" to "g", "m" to "?", "d" to -1, "n" to "Đang tìm lại đường", "e" to -1, "rm" to -1)
+        last = msg
+        emit(msg)
     }
 
     private fun send(now: Long, speedMps: Double, force: Boolean) {
