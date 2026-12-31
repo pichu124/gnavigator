@@ -63,6 +63,7 @@ class SafetyEngine(
     var speaksMaybe = true
     private var lastState: Map<String, Any>? = null
     private var lastStateAt = NEVER
+    private var movedAt = NEVER
     private var pointsAt: Fix? = null
     private var shownAt: Fix? = null
 
@@ -179,7 +180,9 @@ class SafetyEngine(
             isSpot = !shown.first.sure && shown.first.isSpot
         }
         // Chưa chạy thì chưa rung, chưa đọc: để dành tới lúc chạy, kẻo lần tới gần thật lại im.
-        if (speed < MIN_HEADING_MPS) return
+        // Mất tốc độ (chỉ còn vị trí theo Wi-Fi) khi vừa đang chạy thì vẫn rung.
+        val moving = speed >= MIN_HEADING_MPS
+        if (moving) movedAt = fix.timeMs else if (fix.speedMps != null || fix.timeMs - movedAt > MOVED_HOLD_MS) return
         // Camera phạt nguội có ở hầu hết nút lớn: chỉ rung khi đang vượt tốc độ (docs/plan.md).
         // Camera chưa chắc chắn cũng rung như vậy (đợt 2 đã vận hành từ 7/2026), màn hình vẫn vẽ dấu hỏi.
         val near = max(CAMERA_ALERT_M, speed * CAMERA_ALERT_S)
@@ -189,7 +192,7 @@ class SafetyEngine(
         for (f in close) if ((f.first.isSpeed || (over && f === shown)) && firstTime(alertedCameras, f.first, fix.timeMs)) due = true
         if (due) alert("K")
         // Mỗi lần một câu, gần trước; cái đã đọc hoặc đang tắt đọc thì nhường cái sau.
-        close.any { (c, d) -> speakOnce(c, d.roundToInt(), fix.timeMs) }
+        if (moving) close.any { (c, d) -> speakOnce(c, d.roundToInt(), fix.timeMs) }
     }
 
     /**
@@ -342,6 +345,7 @@ class SafetyEngine(
         const val NEVER = Long.MIN_VALUE / 2
         const val MAX_ACCURACY_M = 35.0
         const val SPEED_HOLD_MS = 10_000L
+        private const val MOVED_HOLD_MS = 120_000L
         const val MIN_HEADING_MPS = 2.0
         const val KEEP_LIMIT_MS = 8_000L
         const val OVER_BY_KMH = 5

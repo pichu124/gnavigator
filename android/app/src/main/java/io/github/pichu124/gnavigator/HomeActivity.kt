@@ -461,7 +461,7 @@ class HomeActivity : Activity() {
         val hint = slot?.let { "Tìm địa chỉ ${it.label.lowercase()}" } ?: "Tìm nơi đến"
         if (searchBox.hint?.toString() != hint) searchBox.hint = hint
         val need = need()
-        val key = "$kind|$side|$need|$loadFailed|$guessed|${System.identityHashCode(choices)}|${choices.indexOfFirst { it.route === preview }}|${hud.big}|${Roads.vehicle(this)}|${chosen?.name}|$slot|$update|${DriveService.running}|${if (kind == Sheet.IDLE) message else null}|${Roads.places(this).write().hashCode()}"
+        val key = "$kind|$side|${map.width}|$need|$loadFailed|$guessed|${System.identityHashCode(choices)}|${choices.indexOfFirst { it.route === preview }}|${hud.big}|${Roads.vehicle(this)}|${chosen?.name}|$slot|$update|${DriveService.running}|${if (kind == Sheet.IDLE) message else null}|${Roads.places(this).write().hashCode()}"
         if (key != shownSheet) {
             shownSheet = key
             fillSheet(kind, update)

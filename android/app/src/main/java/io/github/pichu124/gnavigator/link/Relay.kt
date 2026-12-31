@@ -83,7 +83,8 @@ class Relay(
                 current.remove("c:stop")
                 // App vừa khởi động lại giữa chuyến: đồng hồ có thể còn giữ chỉ dẫn cũ.
                 if ("g" !in current && "c:end" !in current) current["c:end"] = END
-                if (current[kind] != msg) positionAt = now()
+                // Tin báo mất GPS vẫn mang chỗ cũ: tính là mới thì xe trên đồng hồ giật lùi.
+                if (current[kind] != msg && msg["kmh"] != -1) positionAt = now()
             }
             if (current.put(kind, msg) != msg) retries.remove(kind)
         }

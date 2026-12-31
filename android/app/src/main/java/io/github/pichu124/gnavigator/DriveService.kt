@@ -74,6 +74,12 @@ class DriveService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (back && !hasBackgroundLocation(this) && Comeback.decide(aliveAt(this), System.currentTimeMillis(), 0) != Comeback.Do.NOTHING) {
+            // Quyền "khi dùng app" thì dịch vụ dựng lại từ phía sau chạy mà không nhận được vị trí.
+            tellCut(this, openApp = true)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (back && !mayComeBack()) {
             stopSelf()
             return START_NOT_STICKY
@@ -90,7 +96,11 @@ class DriveService : Service() {
         }
         active = true
         running = true
-        auto = if (back) prefs(this).getBoolean(ALIVE_AUTO, false) else intent?.getBooleanExtra(EXTRA_AUTO, false) ?: false
+        auto = when {
+            back -> prefs(this).getBoolean(ALIVE_AUTO, false)
+            intent?.getBooleanExtra(EXTRA_AGAIN, false) == true -> guided && WatchLink.hud.guiding // như bấm bật trong app
+            else -> intent?.getBooleanExtra(EXTRA_AUTO, false) ?: false
+        }
         cameBack = back
         if (back) {
             tellLostRoute()
@@ -139,6 +149,7 @@ class DriveService : Service() {
     private fun roadsFailed() {
         if (!active) return
         state = "không nạp được dữ liệu đường"
+        broken = true
         Toast.makeText(applicationContext, "Không nạp được dữ liệu đường, cảnh báo chưa bật.", Toast.LENGTH_LONG).show()
         notice(this, "Cảnh báo tốc độ chưa bật", "Không nạp được dữ liệu đường. Chạm để mở app rồi bật lại.", openApp(this))
         stopSelf()
@@ -178,7 +189,7 @@ class DriveService : Service() {
             val vehicle = Roads.vehicle(this)
             Thread {
                 val route = DemoDrive.route(data, vehicle)
-                handler.post { if (isDemo && demoRoute == null) startDemo(route) } // trong lúc tìm có thể đã đổi sang đi thật
+                handler.post { if (Companion.isDemo && demoRoute == null) startDemo(route) } // trong lúc tìm có thể đã đổi sang đi thật
             }.start()
         } else {
             requestLocation()
@@ -417,6 +428,8 @@ class DriveService : Service() {
         private var tried = false
         /** Đã bấm Dừng trong chuyến này: không tự bật lại nữa. */
         private var declined = false
+        /** Không nạp được dữ liệu đường: đừng tự bật rồi hỏng lặp lại theo từng chỉ dẫn của Google Maps. */
+        private var broken = false
         /** Quãng còn lại Google Maps báo lần gần nhất; [gone]: từ đó tới giờ thông báo dẫn đường đã mất. */
         private var leftM: Int? = null
         private var gone = false
@@ -488,6 +501,7 @@ class DriveService : Service() {
             prefs(c).edit().remove(ALIVE_AT).remove(ALIVE_AUTO).remove(ALIVE_TO).remove(ALIVE_TOLD).apply()
 
         private fun tellCut(c: Context, openApp: Boolean = false) {
+            c.getSystemService(NotificationManager::class.java).cancel(REMINDER_ID) // một việc thì một thông báo
             val to = prefs(c).getString(ALIVE_TO, null)
             notice(c, "Cảnh báo đã tắt giữa chuyến", "Máy đã đóng app. Chạm để bật lại." +
                 (if (to != null) " Chuyến dẫn đường tới $to cũng đã mất." else ""), if (openApp) openApp(c) else startAgain(c))
@@ -568,7 +582,7 @@ class DriveService : Service() {
 
         private fun startIfAllowed(c: Context) {
             // App đang dẫn bằng tuyến riêng thì dịch vụ đã chạy sẵn.
-            if (running || declined || Navigator.active) return
+            if (running || declined || Navigator.active || (broken && Roads.data == null)) return
             if (watcher != null && hasLocation(c)) return start(c, auto = true)
             if (tried) return
             tried = true
@@ -598,6 +612,7 @@ class DriveService : Service() {
                 leftM = null
                 tried = false
                 declined = false
+                broken = false
                 app.getSystemService(NotificationManager::class.java).cancel(REMINDER_ID)
                 // Đang đi tuyến riêng của app thì để tuyến đó dừng dịch vụ khi xong.
                 if (running && auto) if (Navigator.active) Navigator.ownService() else stop(app)

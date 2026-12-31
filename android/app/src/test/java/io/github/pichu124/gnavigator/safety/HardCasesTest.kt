@@ -68,6 +68,25 @@ class HardCasesTest {
         assertEquals(listOf("K"), alerts())
     }
 
+    /** GPS kém, máy chỉ còn vị trí theo Wi-Fi: đủ để biết sắp tới chỗ đo tốc độ, nhưng không có tốc độ. */
+    private fun wifiToCamera(standMs: Long) {
+        val e = engine(listOf(north), listOf(Triple(0.0, 1000.0, 1)))
+        e.drive(100.0, 500.0)
+        t += standMs
+        var p = 510.0
+        while (p < 900) { e.onFix(Fix(TestRoads.lat(p), TestRoads.lon(0.0), t, null, null, 20.0)); t += 1000; p += 10 }
+    }
+
+    @Test fun speedCameraStillBuzzesWithoutSpeed() {
+        wifiToCamera(0)
+        assertEquals(listOf("K"), alerts())
+    }
+
+    @Test fun parkedOnWifiDoesNotBuzz() {
+        wifiToCamera(10 * 60_000)
+        assertEquals(emptyList<String>(), alerts())
+    }
+
     @Test fun twoCamerasApartAreBothSpoken() {
         engine(listOf(north), listOf(Triple(0.0, 1000.0, 0), Triple(0.0, 1200.0, 0))).drive(100.0, 1300.0)
         assertEquals("$said", 2, said.size)

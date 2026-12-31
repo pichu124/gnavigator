@@ -294,6 +294,13 @@ class RelayTest {
         assertEquals(6_000, out.last { it["k"] == "s" }["w"])
     }
 
+    @Test fun lostGpsDoesNotMakeTheOldPositionNew() {
+        relay.offer(s(50) + ("kmh" to 60)); relay.onComplete(true)
+        clock = 12_000
+        relay.offer(s(50) + ("kmh" to -1)); finish()
+        assertEquals("vẫn là chỗ cũ, không thì xe trên đồng hồ giật lùi", 6_000, out.last { it["k"] == "s" }["w"])
+    }
+
     @Test fun lostStopPositionIsSentAgainWhileGuiding() {
         relay.offer(g(300)); relay.onComplete(true)
         relay.offer(s(50) + ("kmh" to 0)); relay.onComplete(false)
