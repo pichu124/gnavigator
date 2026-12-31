@@ -629,7 +629,8 @@ def ghi(kho, tam, maps):
             w.writerows(q)
     (tam / "xoa.txt").write_text("".join(f"{i}\n" for i in sorted(xoa)), encoding="utf-8")
     cu = {i for i, v in lai.items() if "cu" in v} - xoa
-    ghi_so(kho, {r["id"]: r["last_seen_at"][:10] for r in dong(tam / "thay.jsonl") if r["id"] in da_doc - cu})
+    xem_xong = da_doc - cu  # tính một lần: trong vòng lặp thì vài trăm nghìn vật mất hàng giờ
+    ghi_so(kho, {r["id"]: r["last_seen_at"][:10] for r in dong(tam / "thay.jsonl") if r["id"] in xem_xong})
     f = Path(kho) / "ban-do-giao-thong/da-quet/mat-bo.csv"
     bo = mat_bo(kho) | {(i, t) for i, t in ds if soat[i] != t} | {(i, lai[i]["cu"]) for i in xoa}
     with open(f, "w", newline="", encoding="utf-8") as t:
