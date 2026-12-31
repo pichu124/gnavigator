@@ -27,7 +27,7 @@ import threading
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ban-do-giao-thong/scripts"))
 import gop  # noqa: E402
 
 API = "https://graph.mapillary.com/"

@@ -48,6 +48,15 @@ class TimGo(unittest.TestCase):
         self.assertIsNone(T.nhin_ro(anh(15, 0), P, 0))      # nhìn lưng biển
         self.assertEqual(T.nhin_ro(anh(15, 90, pano=True), P, None)[4], -90)
 
+    def test_bien_con_trong_anh_moi(self):
+        thuong, tron = ("a", 0, "s", 15, 10, False), ("a", 0, "s", 15, 90, True)
+        bien = ("regulatory--stop--g1", (.6, .4, .65, .45))
+        self.assertTrue(T.con_do("cấm rẽ trái", thuong, [bien]))
+        self.assertFalse(T.con_do("cấm rẽ trái", thuong, [("object--cctv-camera", (.6, .4, .65, .45))]))
+        self.assertTrue(T.con_do("camera cầu", thuong, [("object--cctv-camera", (.6, .4, .65, .45))]))
+        self.assertFalse(T.con_do("cấm rẽ trái", tron, [bien]))  # toàn cảnh: biển phải ở quanh 0,75
+        self.assertTrue(T.con_do("cấm rẽ trái", tron, [("warning--curve", (.74, .4, .76, .45))]))
+
     def test_ghi_dung_neu_chua_nhin_het(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
@@ -60,7 +69,32 @@ class TimGo(unittest.TestCase):
             (d / "go.json").write_text('{"da_soat": 2, "go": "1"}')
             T.ghi(d, d, d)
             T.ghi(d, d, d)  # ghi lại không nhân đôi
-            self.assertEqual(list(csv.reader((d / "soat/da-go.csv").open()))[1:], [["21.0", "105.8", "camera cầu", "2026-05-01"]])
+            self.assertEqual(list(csv.reader((d / "soat/da-go.csv").read_text().splitlines()))[1:], [["21.0", "105.8", "camera cầu", "2026-05-01"]])
+            self.assertEqual(T.so_cho_cu(d), {"1": "2026-05-01", "2": "2026-05-01"})
+
+    def test_muc_hong_anh_khong_tinh_la_da_nhin(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "soat").mkdir()
+            (d / "go-ds.json").write_text(json.dumps([["1", "đi chậm", P, 0]]))
+            (d / "go.json").write_text('{"da_soat": 1, "go": ""}')
+            T.ghi(d, d, d)
+            self.assertEqual(T.so_cho_cu(d), {})
+
+    def test_cho_da_nhin_chi_xem_lai_khi_co_anh_moi_hon(self):
+        def a(thang, chuyen):
+            return [chuyen, datetime(2026, thang, 1, tzinfo=timezone.utc).timestamp() * 1000, chuyen, 15, 0, False]
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            for anh in ([a(4, "x"), a(5, "y")], [a(6, "z"), a(5, "y")]):
+                (d / "nghi.jsonl").write_text(json.dumps({"ma": "1", "loai": "đi chậm", "p": P, "cuoi": 1, "anh": anh}))
+                (d / "loc.jsonl").write_text(json.dumps({"ma": "1", "con": False, "anh": anh}))
+                self.assertEqual(len(T.can_nhin(d, d)), 1)
+                (d / "go-ds.json").write_text(json.dumps([["1", "đi chậm", P, max(x[1] for x in anh)]]))
+                (d / "go.json").write_text('{"da_soat": 1, "go": ""}')
+                (d / "soat").mkdir(exist_ok=True)
+                T.ghi(d, d, d)
+                self.assertEqual(T.can_nhin(d, d), [])
 
 
 if __name__ == "__main__":

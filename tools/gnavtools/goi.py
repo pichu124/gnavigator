@@ -56,7 +56,7 @@ GONE_M = 15.0
 
 
 def read_gone(path: Path) -> Gone:
-    """Biển, camera đã xem ảnh thấy bị tháo (soat/da-go.csv, do tim_go.py ghi): tên loại -> [(lat, lon, ngày ảnh cuối không còn thấy)]."""
+    """Biển, camera đã xem ảnh thấy bị tháo (soat/da-go.csv, do tim_go.py của skill cap-nhat-bien-camera ghi): tên loại -> [(lat, lon, ngày ảnh cuối không còn thấy)]."""
     out: Gone = {}
     if path.exists():
         with path.open(encoding="utf-8", newline="") as f:
