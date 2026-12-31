@@ -1,6 +1,6 @@
 ---
 name: ban-do-giao-thong
-description: Use when trộn hai kho dữ liệu biển báo, camera, đường (kho quét ảnh và kho bản đồ) thành một kho, dựng lại, sửa, thêm điểm quét mới hay gửi kho "Bản đồ giao thông miền Bắc", hoặc khi cần làm một kho trộn tương tự.
+description: Use when trộn hai kho dữ liệu biển báo, camera, đường (kho quét ảnh và kho bản đồ) thành một kho, dựng lại, sửa, thêm điểm quét mới hay gửi kho "Bản đồ giao thông miền Bắc", làm bản gọn bỏ link Mapillary, hoặc khi cần làm một kho trộn tương tự.
 ---
 
 # Bản đồ giao thông miền Bắc
@@ -12,7 +12,7 @@ Skill này giữ cách làm và mã trộn. **Repo riêng tư `pichu124/traffic-
 Giữ nguyên trong mọi bản, chỉ đổi khi người dùng nói:
 
 1. **Là một kho mới, không liên quan đến hai kho cũ.** Tên "Bản đồ giao thông miền Bắc", thư mục, tên file và số phiên bản riêng. Tên file không có chữ mapillary, osm. Hai kho cũ (kho quét ảnh Mapillary và kho A dựng từ OpenStreetMap, danh sách công an) không bị sửa.
-2. **Bỏ nguồn.** Không cột, không thẻ, không ghi chú nào nêu tên nguồn của điểm. Nút "Mở ảnh" và "Sửa bản đồ" vẫn giữ vì cần để xem lại điểm.
+2. **Bỏ nguồn.** Không cột, không thẻ, không ghi chú nào nêu tên nguồn của điểm. Nút "Mở ảnh" và "Sửa bản đồ" vẫn giữ trong bản đầy đủ vì cần để xem lại điểm; muốn không còn link Mapillary thì làm thêm bản gọn (mục "Bản gọn").
 3. **Giữ cột "độ chắc"** cho từng điểm: trong bảng tính, file dữ liệu và thẻ trên bản đồ, camera cũng có.
 4. **Dùng để thử nội bộ.** Trước khi đẩy, `gh api repos/pichu124/traffic-sign-detector --jq .private` phải là `true`. Sau này muốn đưa cho người khác thì phải ghi công lại: © những người đóng góp OpenStreetMap (ODbL), vn-road-data (ODbL), Mapillary (CC BY-SA 4.0).
 5. **Là bộ bản đồ hoàn chỉnh:** đường và giới hạn tốc độ, biển, camera, đèn, vạch, có trang bản đồ mở bằng trình duyệt.
@@ -50,6 +50,18 @@ Dựng thử trên máy mình (khoảng 30 giây, cần `pip install xlsxwriter`
     python scripts/xuat.py --kho kho.sqlite --duong roads.bin --thi-tran <repo này>/data/towns.csv --nguon <kho>/ban-do-giao-thong/nguon --ra <scratchpad>/ra
 
 `kho.sqlite` và `roads.bin` do `gnavtools` dựng, lệnh ở `.github/workflows/ban-do.yml` của repo riêng tư. `nguon` hoặc thư mục ra nằm trong repo này thì lệnh dừng.
+
+## Bản gọn, không link Mapillary
+
+Khi người dùng bảo "bỏ link Mapillary", "bản không có nguồn ảnh", "bản gọn": làm từ zip đã có ở Releases, không cần dựng lại, không sửa bản đầy đủ.
+
+    gh api -H "Accept: application/octet-stream" $(gh api repos/pichu124/traffic-sign-detector/releases/tags/<ban-do-…> --jq '.assets[0].url') > <scratchpad>/ban-do-giao-thong-<ngày>.<số>.zip
+    python scripts/bo_link.py <scratchpad>/ban-do-giao-thong-<ngày>.<số>.zip <scratchpad>/gon
+
+- Bỏ: cột "Ảnh", cột `xem_anh`, mã ảnh và nút "Mở ảnh", "Xem ảnh quanh đây". Giữ: mọi điểm, vị trí, độ chắc, nút "Sửa bản đồ". Lệnh tự so với bản gốc và dừng nếu khác hoặc còn sót.
+- Mở trang bản đồ, chạm một biển, một camera, rồi gửi người dùng file `-gon.zip`.
+- Nói rõ: bản gọn không kiểm tra lại được bằng ảnh, nên giữ cả bản đầy đủ. Bỏ link không đổi nguồn: bản này chỉ để dùng riêng, vẫn không vào app; đưa cho người khác thì phải ghi công như yêu cầu 4.
+- Sửa nút mở ảnh hay cột trong `trang.html`, `xuat.py` thì sửa `bo_link.py` theo.
 
 ## Trước khi báo xong
 
