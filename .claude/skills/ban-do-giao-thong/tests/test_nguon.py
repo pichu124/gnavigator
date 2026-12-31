@@ -35,6 +35,12 @@ class Them(unittest.TestCase):
         with gzip.open(self.kho, "rt", encoding="utf-8", newline="") as f:
             return [(r["ma"], r["loai"]) for r in csv.DictReader(f)]
 
+    def test_xoa_theo_ma(self):
+        self.them(DAU, "biển,cấm đỗ,22,106,3")
+        (self.t / "xoa.txt").write_text("3\n99\n")
+        self.assertEqual(them.xoa(self.t / "xoa.txt", self.t), 1)
+        self.assertEqual(them.xoa(self.t / "xoa.txt", self.t), 0)
+
     def test_giu_dong_cu_them_dong_moi_va_thay_dong_cung_ma(self):
         self.assertEqual(self.them(DAU, "biển,cấm dừng,21,106,2", "biển,cấm đỗ,22,106,3"), ("a.csv.gz", 1, 1, 3))
         self.assertEqual(self.doc(), [("1", "cấm đỗ"), ("2", "cấm dừng"), ("3", "cấm đỗ")])

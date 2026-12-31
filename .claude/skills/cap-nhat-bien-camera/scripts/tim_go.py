@@ -6,7 +6,7 @@
     python scripts/tim_go.py to <kho> <tạm>               xếp tờ: ảnh cũ thấy biển | 2 ảnh mới nhất nhìn về đúng chỗ đó
     python scripts/tim_go.py ghi <kho> <tạm> <maps>       thêm vào <maps>/soat/da-go.csv các số trong <tạm>/go.json, và ghi sổ các chỗ đã nhìn
 
-Sổ <kho>/ban-do-giao-thong/da-quet/cho-cu.csv.gz nhớ mỗi chỗ đã nhìn tới ảnh ngày nào: tháng sau chỉ nhìn lại chỗ có ảnh mới hơn.
+Sổ <kho>/ban-do-giao-thong/da-quet/cho-cu.csv.gz nhớ mỗi chỗ đã xét những chuyến chụp nào: lần sau chỉ xét chỗ có chuyến mới.
 
 go.json: {"da_soat": số mục, "go": "3 7-9"}. Chỉ ghi "go" khi ảnh mới nhìn rõ đúng chỗ đó và biển không còn; bị che, tối,
 nhìn không ra chỗ cũ thì để nguyên. Thử 32 chỗ đầu (31/12/2026): gần một nửa biển vẫn còn đó, nên đừng để máy tự bỏ.
@@ -15,6 +15,7 @@ import collections
 import concurrent.futures as cf
 import csv
 import gzip
+import hashlib
 import io
 import json
 import math
@@ -154,14 +155,19 @@ def nghi(kho, tam, maps):
                 nhac = time.time()
                 f.flush()
                 print(n, dict(dem), flush=True)
-    print("XONG, hỏng", hong, "| có ảnh rõ từ hai chuyến:", len(hai_chuyen(tam)))
+    print("XONG, hỏng", hong, "| có ảnh rõ từ hai chuyến:", len(hai_chuyen(kho, tam)))
     if hong:
         sys.exit("Còn chỗ chưa hỏi được: chạy lại lệnh này.")
 
 
-def hai_chuyen(tam):
-    """Có ảnh rõ từ ít nhất hai chuyến khác nhau."""
-    return [b for b in Q.dong(tam / "nghi.jsonl") if len({a[2] for a in b["anh"]}) >= 2]
+def hai_chuyen(kho, tam):
+    """Có ảnh rõ từ ít nhất hai chuyến, trong đó có chuyến chưa từng xét. Mới là mới với mình: chụp lâu rồi nay mới đăng cũng tính."""
+    so, ra = so_cho_cu(kho), []
+    for b in Q.dong(tam / "nghi.jsonl"):
+        c = {bam(a[2]) for a in b["anh"]}
+        if len(c) >= 2 and c - so.get(b["ma"], set()):
+            ra.append(b)
+    return ra
 
 
 def con_do(loai, anh, dau):
@@ -175,7 +181,7 @@ def loc(kho, tam):
     """Hỏi Mapillary đã thấy gì trong tối đa 5 ảnh mới nhất (mỗi chuyến một ảnh) của từng chỗ."""
     luu = tam / "loc.jsonl"
     da = {d["ma"] for d in Q.dong(luu)}
-    ds = [b for b in hai_chuyen(tam) if b["ma"] not in da]
+    ds = [b for b in hai_chuyen(kho, tam) if b["ma"] not in da]
     print("còn hỏi", len(ds), flush=True)
 
     def hoi(b):
@@ -216,22 +222,37 @@ def loc(kho, tam):
         sys.exit("Còn chỗ chưa hỏi được: chạy lại lệnh này.")
 
 
+def ngay_anh(ms):
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).date().isoformat()
+
+
+def bam(chuyen):
+    return hashlib.sha1(chuyen.encode()).hexdigest()[:8]
+
+
 def so_cho_cu(kho):
-    """{mã: ngày của ảnh mới nhất đã nhìn}"""
+    """{mã biển: tập các chuyến chụp đã xét}"""
     f = Path(kho) / SO_CHO_CU
-    return dict(csv.reader(gzip.open(f, "rt", encoding="utf-8"))) if f.exists() else {}
+    return {m: set(c.split()) for m, c in csv.reader(gzip.open(f, "rt", encoding="utf-8"))} if f.exists() else {}
 
 
-def ngay_anh(anh):
-    return datetime.fromtimestamp(max(a[1] for a in anh) / 1000, timezone.utc).date().isoformat()
+def ghi_so(kho, tam, da_nhin=()):
+    """Vào sổ mọi chuyến của những chỗ đã xét xong: còn thấy biển, chưa đủ hai chuyến, hoặc mắt đã nhìn. Chỗ dở dang để lần sau."""
+    dang = {b["ma"] for b in can_nhin(kho, tam)} | {b["ma"] for b in hai_chuyen(kho, tam)} - {d["ma"] for d in Q.dong(tam / "loc.jsonl")}
+    s = so_cho_cu(kho)
+    for b in Q.dong(tam / "nghi.jsonl"):
+        if b["ma"] in da_nhin or b["ma"] not in dang:
+            s[b["ma"]] = s.get(b["ma"], set()) | {bam(a[2]) for a in b["anh"]}
+    f, ra = Path(kho) / SO_CHO_CU, io.StringIO()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    csv.writer(ra, lineterminator="\n").writerows((m, " ".join(sorted(c))) for m, c in sorted(s.items()) if c)
+    f.write_bytes(gzip.compress(ra.getvalue().encode(), 9, mtime=0))
 
 
 def can_nhin(kho, tam):
-    """Ít nhất hai chuyến chụp rõ mà không ảnh nào có dấu biển ở đó; chỗ đã nhìn chỉ xem lại khi có ảnh mới hơn."""
-    da = so_cho_cu(kho)
+    """Ít nhất hai chuyến chụp rõ mà không ảnh nào có dấu biển ở đó."""
     kq = {d["ma"]: d for d in Q.dong(tam / "loc.jsonl")}
-    ds = [{**b, "anh": kq[b["ma"]]["anh"]} for b in hai_chuyen(tam) if b["ma"] in kq and not kq[b["ma"]]["con"] and len(kq[b["ma"]]["anh"]) >= 2
-          and ngay_anh(kq[b["ma"]]["anh"]) > da.get(b["ma"], "")]
+    ds = [{**b, "anh": kq[b["ma"]]["anh"]} for b in hai_chuyen(kho, tam) if b["ma"] in kq and not kq[b["ma"]]["con"] and len(kq[b["ma"]]["anh"]) >= 2]
     return sorted(ds, key=lambda b: (b["loai"], b["p"]))
 
 
@@ -308,16 +329,12 @@ def ghi(kho, tam, maps):
         sys.exit(f"Mới nhìn {g['da_soat']} trên {len(ds)} mục.")
     luu = Path(maps) / "soat/da-go.csv"
     cu = [r for r in csv.reader(luu.read_text(encoding="utf-8").splitlines())][1:] if luu.exists() else []
-    moi = [[repr(ds[n][2][0]), repr(ds[n][2][1]), ds[n][1], datetime.fromtimestamp(ds[n][3] / 1000, timezone.utc).date().isoformat()] for n in sorted(Q.so(g["go"]))]
+    moi = [[repr(ds[n][2][0]), repr(ds[n][2][1]), ds[n][1], ngay_anh(ds[n][3])] for n in sorted(Q.so(g["go"]))]
     with luu.open("w", encoding="utf-8", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
         w.writerow(["lat", "lon", "loai", "den_ngay"])
         w.writerows(sorted({tuple(r) for r in cu + moi}))
-    so = Path(kho) / SO_CHO_CU
-    so.parent.mkdir(parents=True, exist_ok=True)
-    ra = io.StringIO()
-    csv.writer(ra, lineterminator="\n").writerows(sorted({**so_cho_cu(kho), **{d[0]: ngay_anh([(0, d[3])]) for d in ds if d[3]}}.items()))
-    so.write_bytes(gzip.compress(ra.getvalue().encode(), 9, mtime=0))
+    ghi_so(kho, tam, {d[0] for d in ds if d[3]})
     print("đã gỡ thêm", len(moi), collections.Counter(r[2] for r in moi).most_common())
 
 

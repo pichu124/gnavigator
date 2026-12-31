@@ -7,6 +7,7 @@
 Thiếu bước nào thì in ra bước đó, không ghi gì. Đủ thì ghi <kho>/ban-do-giao-thong/goi-app/bien-bao.gnav
 và thêm một dòng vào <kho>/ban-do-giao-thong/da-quet/nhat-ky.csv.
 """
+import collections
 import csv
 import sqlite3
 import struct
@@ -49,12 +50,18 @@ def thieu_moi(kho, tam, maps):
     chua = len(Q.can_xem(kho, tam))
     if chua > HONG_MOI:
         loi.append(f"biển mới: còn {chua} vật chưa đọc hoặc chưa soát -> quet_moi.py doc, to, nhìn các tờ, ghi")
+    if Q.doc_moc(kho).get("mo_hinh") != Q.phien_ban(kho):
+        loi.append(f"ảnh cũ: bộ nhận dạng có bản mới {Q.phien_ban(kho)}, chưa đọc lại ảnh cũ -> quet_moi.py doc, to, nhìn các tờ, ghi")
     if not (tam / "bien.csv").exists() or not (tam / "tocdo.csv").exists():
         return loi + ["biển mới: chưa ghi kết quả soát -> quet_moi.py ghi"], 0
     moi = [r for f in ("bien.csv", "tocdo.csv") for r in csv.DictReader((tam / f).read_text(encoding="utf-8").splitlines())]
-    co = {r["ma"] for q in Q.doc_nguon(kho) for r in q}
+    dem = collections.Counter(r["ma"] for q in Q.doc_nguon(kho) for r in q)
+    co = set(dem)
     if sot := [r["ma"] for r in moi if r["ma"] not in co]:
         loi.append(f"biển mới: {len(sot)} điểm chưa vào kho -> them.py cho bien.csv và tocdo.csv")
+    xoa = (tam / "xoa.txt").read_text(encoding="utf-8").split() if (tam / "xoa.txt").exists() else []
+    if con := {i for i in xoa if dem[i] > (i in {r["ma"] for r in moi})}:  # đổi sang file kia thì còn đúng một dòng
+        loi.append(f"ảnh cũ: còn {len(con)} biển nhận nhầm chưa xoá khỏi kho -> them.py --xoa")
     lac = 0
     for r in moi:
         p = float(r["lat"]), float(r["lon"])
@@ -75,7 +82,7 @@ def thieu_cu(kho, tam, maps):
     so = {"cu_da_do": len(bien), "cu_dang_nghi": len(nghi), "khong_hoi_duoc": sot}
     if sot > HONG_CU * len(nghi):
         return [f"biển cũ: còn {sot} trên {len(nghi)} chỗ đáng nghi chưa hỏi ảnh mới -> tim_go.py nghi"], so
-    if chua := {b["ma"] for b in T.hai_chuyen(tam)} - {d["ma"] for d in Q.dong(tam / "loc.jsonl")}:
+    if chua := {b["ma"] for b in T.hai_chuyen(kho, tam)} - {d["ma"] for d in Q.dong(tam / "loc.jsonl")}:
         return [f"biển cũ: còn {len(chua)} chỗ chưa lọc -> tim_go.py loc"], so
     if n := len(T.can_nhin(kho, tam)):
         return [f"biển cũ: còn {n} chỗ chưa nhìn bằng mắt -> tim_go.py to, nhìn các tờ, ghi"], so
@@ -124,6 +131,8 @@ def chot(kho, tam, maps, duong):
         if dau:
             w.writeheader()
         w.writerow(dong)
+    T.ghi_so(kho, tam)
+    Q.ghi_moc(kho, ngay=dong["ngay"])
     print("ĐỦ. Đã ghi gói:", dong)
     return []
 

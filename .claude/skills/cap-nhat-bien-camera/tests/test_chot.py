@@ -52,7 +52,9 @@ class Chot(unittest.TestCase):
         self.ghi("nghi.jsonl", {"ma": "1", "loai": "cấm rẽ trái", "p": [21.0, 105.8], "cuoi": 1, "anh": self.anh})
         self.ghi("loc.jsonl", {"ma": "1", "con": False, "anh": self.anh})
         self.so = self.kho / C.T.SO_CHO_CU
-        self.so.write_bytes(gzip.compress(b"1,2026-05-01\n"))
+        C.T.ghi_so(self.kho, self.tam, {"1"})
+        self.may("m1")
+        C.Q.ghi_moc(self.kho, mo_hinh="m1")
         (self.maps / "soat/da-go.csv").write_text("lat,lon,loai,den_ngay\n")
         for ten, tra in (("can_xem", {}),):
             p = mock.patch.object(C.Q, ten, return_value=tra)
@@ -61,6 +63,9 @@ class Chot(unittest.TestCase):
         p = mock.patch.object(C, "dung_goi", return_value=(goi(5, 3), 0))
         self.goi = p.start()
         self.addCleanup(p.stop)
+
+    def may(self, ban):
+        (self.kho / "nhat-ky.json").write_text(json.dumps([{"phien_ban": ban}]))
 
     def csv(self, f, dong):
         mo = gzip.open if f.suffix == ".gz" else open
@@ -105,8 +110,20 @@ class Chot(unittest.TestCase):
         self.thieu("chưa hỏi ảnh mới")
 
     def test_chua_loc(self):
+        self.so.unlink()
         self.ghi("loc.jsonl")
         self.thieu("chưa lọc")
+
+    def test_bo_nhan_dang_moi_ma_chua_doc_lai_anh_cu(self):
+        self.may("m2")
+        self.thieu("chưa đọc lại ảnh cũ")
+
+    def test_bien_nhan_nham_chua_xoa(self):
+        (self.tam / "xoa.txt").write_text("1\n")
+        self.thieu("chưa xoá")
+        (self.tam / "xoa.txt").write_text("2\n")  # chuyển file: dòng mới đã vào, dòng cũ đã bỏ
+        self.assertEqual(C.chot(self.kho, self.tam, self.maps, Path("roads.bin")), [])
+        self.assertIn("ngay", C.Q.doc_moc(self.kho))
 
     def test_chua_nhin_bien_cu(self):
         self.so.unlink()

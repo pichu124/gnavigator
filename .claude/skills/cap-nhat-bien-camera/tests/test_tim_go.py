@@ -57,11 +57,21 @@ class TimGo(unittest.TestCase):
         self.assertFalse(T.con_do("cấm rẽ trái", tron, [bien]))  # toàn cảnh: biển phải ở quanh 0,75
         self.assertTrue(T.con_do("cấm rẽ trái", tron, [("warning--curve", (.74, .4, .76, .45))]))
 
+    def xet(self, d, ma, *chuyen, con=False, loc=True):
+        """Chỗ `ma` có ảnh rõ của các chuyến, đã lọc."""
+        anh = [[c, 1777593600000, c, 15, 0, False] for c in chuyen]
+        for ten, r in (("nghi", {"ma": ma, "loai": "đi chậm", "p": P, "cuoi": 1, "anh": anh}), ("loc", {"ma": ma, "con": con, "anh": anh})):
+            if ten == "nghi" or loc:
+                with open(d / f"{ten}.jsonl", "a") as f:
+                    f.write(json.dumps(r) + "\n")
+
     def test_ghi_dung_neu_chua_nhin_het(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
             (d / "soat").mkdir()
             luc = datetime(2026, 5, 1, tzinfo=timezone.utc).timestamp() * 1000
+            self.xet(d, "1", "x", "y")
+            self.xet(d, "2", "x", "y")
             (d / "go-ds.json").write_text(json.dumps([["1", "cấm rẽ trái", P, luc], ["2", "camera cầu", P, luc]]))
             (d / "go.json").write_text('{"da_soat": 1, "go": "1"}')
             with self.assertRaises(SystemExit):
@@ -70,31 +80,41 @@ class TimGo(unittest.TestCase):
             T.ghi(d, d, d)
             T.ghi(d, d, d)  # ghi lại không nhân đôi
             self.assertEqual(list(csv.reader((d / "soat/da-go.csv").read_text().splitlines()))[1:], [["21.0", "105.8", "camera cầu", "2026-05-01"]])
-            self.assertEqual(T.so_cho_cu(d), {"1": "2026-05-01", "2": "2026-05-01"})
+            self.assertEqual(T.so_cho_cu(d), {m: {T.bam("x"), T.bam("y")} for m in "12"})
 
     def test_muc_hong_anh_khong_tinh_la_da_nhin(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
             (d / "soat").mkdir()
+            self.xet(d, "1", "x", "y")
             (d / "go-ds.json").write_text(json.dumps([["1", "đi chậm", P, 0]]))
             (d / "go.json").write_text('{"da_soat": 1, "go": ""}')
             T.ghi(d, d, d)
             self.assertEqual(T.so_cho_cu(d), {})
 
-    def test_cho_da_nhin_chi_xem_lai_khi_co_anh_moi_hon(self):
-        def a(thang, chuyen):
-            return [chuyen, datetime(2026, thang, 1, tzinfo=timezone.utc).timestamp() * 1000, chuyen, 15, 0, False]
+    def test_lan_sau_chi_xet_cho_co_chuyen_moi(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            for anh in ([a(4, "x"), a(5, "y")], [a(6, "z"), a(5, "y")]):
-                (d / "nghi.jsonl").write_text(json.dumps({"ma": "1", "loai": "đi chậm", "p": P, "cuoi": 1, "anh": anh}))
-                (d / "loc.jsonl").write_text(json.dumps({"ma": "1", "con": False, "anh": anh}))
-                self.assertEqual(len(T.can_nhin(d, d)), 1)
-                (d / "go-ds.json").write_text(json.dumps([["1", "đi chậm", P, max(x[1] for x in anh)]]))
-                (d / "go.json").write_text('{"da_soat": 1, "go": ""}')
-                (d / "soat").mkdir(exist_ok=True)
-                T.ghi(d, d, d)
-                self.assertEqual(T.can_nhin(d, d), [])
+
+            def lam(*chuyen, **k):
+                for f in ("nghi.jsonl", "loc.jsonl"):
+                    (d / f).unlink(missing_ok=True)
+                self.xet(d, "1", *chuyen, **k)
+                return len(T.can_nhin(d, d))
+            self.assertEqual(lam("x"), 0)             # mới một chuyến: chưa đủ, vào sổ
+            T.ghi_so(d, d)
+            self.assertEqual(lam("x", "y"), 1)        # chuyến thứ hai: xem
+            T.ghi_so(d, d)                            # chưa nhìn thì không vào sổ
+            self.assertEqual(lam("x", "y"), 1)
+            T.ghi_so(d, d, {"1"})
+            self.assertEqual(lam("x", "y"), 0)
+            self.assertEqual(lam("x", "y", "z"), 1)   # z chụp từ lâu mà nay mới đăng cũng là mới
+            self.assertEqual(lam("x", "y", "z", con=True), 0)
+            T.ghi_so(d, d)
+            self.assertEqual(lam("x", "y", "z"), 0)
+            lam("x", "t", loc=False)                  # chưa lọc xong thì không vào sổ
+            T.ghi_so(d, d)
+            self.assertEqual(lam("x", "t"), 1)
 
 
 if __name__ == "__main__":

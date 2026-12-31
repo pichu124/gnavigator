@@ -5,10 +5,14 @@ description: Use when quét, cập nhật, làm mới biển báo hoặc camera 
 
 # Cập nhật biển báo, camera cho app
 
-**Quy định: mỗi lần cập nhật phải dò hết cả hai phần, trong cùng một lần quét.**
+**Quy định (người dùng chốt 31/12/2026).** Lần cập nhật gần nhất là mốc, ghi ở `da-quet/moc.json`. Mỗi lần làm đủ:
 
-- **Mới:** mọi ô có điểm đều hỏi lại Mapillary, thứ chưa từng xem thì đọc và soát.
-- **Cũ:** mọi biển, camera app đang báo đều xét lại xem còn đó không, không giới hạn theo ngày hay khu vực.
+1. **Ảnh mới so với mốc, cùng vị trí.** Ảnh mới có biển, camera mà mốc không có thì thêm; mốc có mà ảnh mới không còn thì bỏ.
+2. **Đọc lại ảnh cũ**, chỉ khi bộ nhận dạng có bản mới hơn mốc: mọi thứ từng bị loại (tìm biển sót) và biển app đang báo mà chưa ai nhìn bằng mắt (tìm biển nhận nhầm). `doc` tự biết khi nào phải làm.
+
+- "Mới" là **mình chưa từng xem**, không phải mới chụp: có ảnh chụp lâu rồi nay mới đăng, Mapillary không cho biết ngày đăng. Các lệnh tự nhớ bằng sổ trong `da-quet/`, đừng lọc theo ngày chụp.
+- **Ảnh chụp sau cùng quyết định.** Biển sót tìm thấy trong ảnh 2023 vẫn phải qua phần "Biển bị tháo", nên phần đó luôn làm **sau khi** đã thêm biển vào kho.
+- Hỏi Mapillary thì vẫn hỏi mọi ô, vì chỉ có cách đó mới biết chỗ nào có gì mới. Đọc và nhìn bằng mắt thì chỉ phần mới.
 
 `scripts/chot.py` là cửa duy nhất đưa gói lên: thiếu phần nào nó in ra bước cần làm và không ghi gói. Bị từ chối thì làm nốt bước đó. Không tự chép gói vào `goi-app/`, không sửa sổ hay nới ngưỡng trong lệnh để qua cửa. Không kịp làm hết thì giữ `<tạm>` để làm tiếp trong 7 ngày, để app dùng gói cũ, báo người dùng còn thiếu bước nào. "Phần cũ để tháng sau" cũng là chưa đủ.
 
@@ -22,18 +26,20 @@ description: Use when quét, cập nhật, làm mới biển báo hoặc camera 
 
 Lệnh nào bị ngắt hay báo còn chỗ hỏng thì chạy lại đúng lệnh đó, nó làm tiếp phần còn lại. Mapillary có thể trả lỗi mãi ở vài chục chỗ quá nhiều ảnh; `chot.py` cho phép tới 2%.
 
-## Phần mới
+## Biển mới, và đọc lại ảnh cũ
 
-4. `quet_moi.py quet <kho> <tạm> <maps>` (khoảng 20 phút, chạy nền), rồi `doc <kho> <tạm>`, `to <kho> <tạm>`.
-5. Nhìn từng tờ `<tạm>/to-*.png`: ô xanh là tên loại, các ô sau là biển máy cho là loại đó, số ở dưới ảnh. Sai hoặc không nhìn ra thì bỏ, sai tên thì đổi. Ghi `<tạm>/soat.json`: `{"da_soat": tổng số mục, "bo": "3 7-9", "doi": {"tên đúng": "12"}}`.
-   - Hay sai: "hết khu đông dân cư" (có gạch chéo đỏ) máy đọc thành "khu đông dân cư"; "hầm", "đi chậm" lẫn với giao đường sắt. Số trên biển tốc độ phải đọc rõ. Ảnh nhỏ thì mở `<tạm>/anh/<mã>.jpg`, mã ở `danh-sach.json`.
-6. `quet_moi.py ghi <kho> <tạm> <maps>`. Có biển mới thì:
-   - `python ../ban-do-giao-thong/scripts/them.py` cho `bien.csv`, `tocdo.csv`, commit, đẩy `<kho>`, đợi Release `ban-do-…` mới (skill `ban-do-giao-thong`, mục "Dựng bản mới").
+4. `quet_moi.py quet <kho> <tạm> <maps>` (khoảng 20 phút, chạy nền), rồi `doc <kho> <tạm> <maps>`, `to <kho> <tạm> <maps>`. Khi bộ nhận dạng có bản mới, `doc` đọc lại khoảng 470.000 vật, mất một hai giờ, chạy nền.
+5. Nhìn từng tờ. Số ở dưới ảnh, đếm từ 0. Ảnh nhỏ thì mở `<tạm>/anh/<mã>.jpg`.
+   - `<tạm>/to-*.png`, biển sẽ thêm: ô xanh là tên loại, các ô sau là biển máy cho là loại đó. Sai hoặc không nhìn ra thì bỏ, sai tên thì đổi. Ghi `<tạm>/soat.json`: `{"da_soat": tổng số mục, "bo": "3 7-9", "doi": {"tên đúng": "12"}}`.
+   - `<tạm>/nham-*.png`, biển đã có mà máy gọi tên khác: ô xanh là `tên đang ghi → máy gọi?`. Ghi `<tạm>/soat-nham.json` cùng kiểu: `bo` là chắc chắn không phải biển đang ghi mà cũng không biết là biển gì, `doi` là tên đúng. Không nhắc tới nghĩa là tên đang ghi đúng. Nhìn không ra thì để nguyên.
+   - Hay sai: "hết khu đông dân cư" (có gạch chéo đỏ) máy đọc thành "khu đông dân cư"; "hầm", "đi chậm" lẫn với giao đường sắt. Số trên biển tốc độ phải đọc rõ.
+6. `quet_moi.py ghi <kho> <tạm> <maps>`. Có gì thay đổi thì:
+   - `python ../ban-do-giao-thong/scripts/them.py --xoa <tạm>/xoa.txt <kho>/ban-do-giao-thong/nguon` **trước**, rồi `them.py` cho `bien.csv`, `tocdo.csv`. Commit, đẩy `<kho>`, đợi Release `ban-do-…` mới (skill `ban-do-giao-thong`, mục "Dựng bản mới").
    - Làm bản gọn từ Release đó (`bo_link.py`), giải nén vào thư mục có tên là ngày của bản, rồi trong `<maps>`: `python3 tools/build.py <thư mục>`, `python3 tools/check.py <thư mục>` phải đạt hết, sửa số liệu trong README.
 
-## Phần cũ
+## Biển bị tháo
 
-7. `tim_go.py nghi <kho> <tạm> <maps>` (vài phút tới nửa giờ, chạy nền): xét mọi biển, camera app báo, hỏi ảnh mới của những chỗ đáng nghi.
+7. `tim_go.py nghi <kho> <tạm> <maps>` (vài phút tới nửa giờ, chạy nền): so mọi biển, camera app báo với những thứ quanh nó được thấy sau này, hỏi ảnh của những chỗ đáng nghi. Chỉ chỗ có chuyến chụp chưa từng xét mới đi tiếp.
 8. `tim_go.py loc <kho> <tạm>`: bỏ các chỗ mà ảnh mới vẫn có dấu biển.
 9. `tim_go.py to <kho> <tạm>`, nhìn **từng** tờ `<tạm>/go-*.png`. Mỗi mục: ảnh cũ khoanh đỏ biển, bên cạnh là hai ảnh mới nhất nhìn về phía đó. Ghi `<tạm>/go.json`: `{"da_soat": tổng số mục, "go": "3 7-9"}` (tờ và mục đếm từ 0; không có gì thì `"go": ""`). Ô có chữ lỗi đỏ thì chạy lại `to` rồi mới nhìn. Chỉ ghi vào "go" khi đủ cả ba:
    - nhận ra đúng chỗ cũ nhờ nhà, tường, cột, cây;
@@ -43,13 +49,23 @@ Lệnh nào bị ngắt hay báo còn chỗ hỏng thì chạy lại đúng lệ
 
 Còn lại để nguyên, nhất là camera: camera treo cao, ảnh mới thường cắt mất phần trên hoặc chụp từ gầm cầu, trên cầu, nên hiếm khi chứng minh được. Lần đầu (31/12/2026) nhìn 292 mục chỉ có 5 biển chắc là đã tháo, không camera nào. "Không thấy trong ảnh" chưa phải là "đã tháo".
 
-Sổ `da-quet/cho-cu.csv.gz` nhớ từng chỗ đã nhìn tới ảnh ngày nào, tháng sau chỉ hiện lại chỗ có ảnh mới hơn. Biển ghi là đã tháo nằm ở `<maps>/soat/da-go.csv`: gói bỏ nó, kho đầy đủ vẫn giữ, sau đó thấy lại thì gói tự lấy lại.
+Biển ghi là đã tháo nằm ở `<maps>/soat/da-go.csv`: gói bỏ nó, kho đầy đủ vẫn giữ, sau đó thấy lại thì gói tự lấy lại.
 
 ## Chốt và đẩy
 
-11. `chot.py <kho> <tạm> <maps> <roads.bin>`: kiểm tra đủ hai phần, dựng gói, ghi `goi-app/bien-bao.gnav` và một dòng nhật ký `da-quet/nhat-ky.csv`. Tháng không có gì mới cũng chạy, để nhật ký ghi là đã dò.
+11. `chot.py <kho> <tạm> <maps> <roads.bin>`: kiểm tra đủ các phần, dựng gói, dời mốc, ghi `goi-app/bien-bao.gnav` và một dòng nhật ký `da-quet/nhat-ky.csv`. Tháng không có gì mới cũng chạy, để nhật ký ghi là đã dò.
 12. Commit, đẩy `<maps>` rồi `<kho>`. Máy của `<kho>` đưa `main` lên sau khi dựng xong; app chỉ đọc `main`, nên kiểm tra: `gh api repos/pichu124/traffic-sign-detector/contents/ban-do-giao-thong/goi-app/bien-bao.gnav --jq .size` khớp file vừa ghi. App (từ 0.8.7) tự tải trong vòng 12 giờ.
 13. Báo người dùng: đã dò bao nhiêu biển cũ, bao nhiêu chỗ đáng nghi, thêm gì, bỏ gì theo loại, chỗ nào không hỏi được. Có thay đổi thì gửi kèm file gói. Chỉ thấy được chỗ có người chụp ảnh mới, nói rõ điều đó.
+
+## Sổ trong `<kho>/ban-do-giao-thong/da-quet/`
+
+| File | Nhớ gì |
+|---|---|
+| `moc.json` | ngày cập nhật gần nhất, bản bộ nhận dạng đã đọc hết ảnh cũ |
+| `vat.csv.gz` | từng vật đã xem và ngày thấy lần cuối; vật bị loại mà có ngày mới hơn thì đọc lại |
+| `mat-bo.csv` | thứ mắt đã xem và bỏ: máy gọi lại đúng tên đó trên cùng ảnh thì không hiện lại |
+| `cho-cu.csv.gz` | từng biển đã xét những chuyến chụp nào |
+| `nhat-ky.csv` | mỗi lần chốt một dòng; `bien_moi` gồm cả biển đổi tên hoặc vừa được mắt xác nhận |
 
 ## Giới hạn tốc độ trong gói
 

@@ -1,13 +1,13 @@
 """Tìm biển, camera mới trên Mapillary kể từ lần quét trước, đọc bằng bộ nhận dạng, xếp tờ để soát bằng mắt.
 
     python quet_moi.py quet <kho> <tạm> <maps>     hỏi Mapillary từng ô có điểm (khoảng 20 phút; dừng giữa chừng thì chạy lại, nó đi tiếp)
-    python quet_moi.py doc  <kho> <tạm>            cắt ảnh, đọc tên những biển chưa từng xem
-    python quet_moi.py to   <kho> <tạm>            xếp tờ: <tạm>/to-*.png, danh sách <tạm>/danh-sach.json
-    python quet_moi.py ghi  <kho> <tạm> <maps>     sau khi soát: ra <tạm>/bien.csv, <tạm>/tocdo.csv và ghi sổ biển đã xem
+    python quet_moi.py doc  <kho> <tạm> <maps>     cắt ảnh, đọc tên những thứ mới; bộ nhận dạng có bản mới thì đọc lại cả ảnh cũ
+    python quet_moi.py to   <kho> <tạm> <maps>     xếp tờ: to-*.png (biển sẽ thêm), nham-*.png (biển đã có mà máy gọi tên khác)
+    python quet_moi.py ghi  <kho> <tạm> <maps>     sau khi soát: ra <tạm>/bien.csv, tocdo.csv, xoa.txt và ghi sổ những thứ đã xem
 
 <kho>: bản clone repo riêng tư traffic-sign-detector; <maps>: bản clone maps-collector; <tạm>: thư mục ngoài repo này.
 Kết quả soát ghi vào <tạm>/soat.json: {"da_soat": <số mục đã nhìn>, "bo": "3 7-9", "doi": {"tên đúng": "12 15"}}; số là số dưới ảnh,
-không nhắc tới là giữ tên máy đọc. da_soat phải bằng số mục, để không lỡ ghi thứ chưa ai nhìn.
+không nhắc tới là giữ tên máy đọc. Tờ nham-*.png ghi vào soat-nham.json cùng kiểu, không nhắc tới là tên cũ đúng. da_soat phải bằng số mục, để không lỡ ghi thứ chưa ai nhìn.
 Cần: opencv-python-headless, torch, pillow, requests. Khoá Mapillary do máy chủ trung gian gắn vào.
 """
 import base64
@@ -34,6 +34,7 @@ API = "https://graph.mapillary.com/"
 KHONG_TEN = ("object--traffic-sign--front", "general--traffic-sign--g1")
 GAN_M = 25
 NGUONG = .8
+CHAC = .9           # biển đang có trong kho mà máy gọi tên khác: chắc tới mức này mới đưa ra xem
 # Loại app không báo, có ở khắp nơi: nhận theo máy, không xếp vào tờ.
 KHOI_SOAT = ("biển chữ", "bảng mũi tên", "bảng phụ", "đi về bên", "cầu vượt hoặc hầm", "chỗ người đi bộ", "cấm đỗ", "cấm dừng", "đường một chiều",
              "cấm đi ngược", "giao với đường nhánh", "cấm người đi bộ", "chỗ quay đầu", "vòng xuyến", "tốc độ ghi chữ", "đường dây điện", "sắp có người",
@@ -94,11 +95,37 @@ def da_co(g, ten, lat, lon):
 
 
 def so_da_xem(kho):
-    s = set()
-    for f in (Path(kho) / "ban-do-giao-thong/da-quet").glob("*.txt.gz"):
+    """{mã: ngày Mapillary thấy lần cuối, lúc mình xem}. Ngày trống: xem từ trước khi sổ có ghi ngày."""
+    s, thu = {}, Path(kho) / "ban-do-giao-thong/da-quet"
+    for f in thu.glob("*.txt.gz"):
         with gzip.open(f, "rt") as t:
-            s.update(t.read().split())
+            s.update(dict.fromkeys(t.read().split(), ""))
+    if (thu / "vat.csv.gz").exists():
+        with gzip.open(thu / "vat.csv.gz", "rt") as t:
+            s.update(csv.reader(t))
     return s
+
+
+def mat_bo(kho):
+    """{(mã, tên)} mắt đã xem và bỏ: máy gọi lại đúng tên đó thì không bắt xem nữa."""
+    f = Path(kho) / "ban-do-giao-thong/da-quet/mat-bo.csv"
+    return {tuple(x) for x in csv.reader(f.read_text(encoding="utf-8").splitlines())} if f.exists() else set()
+
+
+def doc_moc(kho):
+    """Lần cập nhật gần nhất: {"ngay", "mo_hinh": phiên bản bộ nhận dạng đã đọc lại hết ảnh cũ}."""
+    f = Path(kho) / "ban-do-giao-thong/da-quet/moc.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+
+
+def ghi_moc(kho, **k):
+    f = Path(kho) / "ban-do-giao-thong/da-quet/moc.json"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps({**doc_moc(kho), **k}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def phien_ban(kho):
+    return json.loads((Path(kho) / "nhat-ky.json").read_text(encoding="utf-8"))[-1]["phien_ban"]
 
 
 def dong(p):
@@ -242,25 +269,61 @@ def khung(g):
     return [min(p[0] for p in xy) / rong, min(p[1] for p in xy) / rong, max(p[0] for p in xy) / rong, max(p[1] for p in xy) / rong]
 
 
-def can_xem(kho, tam):
-    """{id: vật + 'goc' (tên Mapillary gọi, None nếu không gọi)} của những thứ chưa từng xem."""
+def ten_goc(kho):
+    """Hàm: loại của Mapillary → (có đáng xem không, tên Việt hoặc None)."""
     sys.path.insert(0, str(Path(kho) / "ma-quet-cu"))
     import vi
-    bien, tocdo = doc_nguon(kho)
-    bo = so_da_xem(kho) | {r["ma"] for r in bien + tocdo}
-    ra = {}
-    for r in dong(tam / "thay.jsonl"):
-        v = r["object_value"]
-        if r["id"] in bo or r["id"] in ra:
-            continue
+
+    def ten(v):
+        if v in KHONG_TEN:
+            return True, None
         m = re.match(r"regulatory--maximum-speed-limit-(\d+)--", v)
-        ten = None if v in KHONG_TEN else f"tốc độ {m[1]}" if m else "camera" if "cctv" in v else (vi.name(v) or (0, None))[1]
-        if ten or v in KHONG_TEN:
-            ra[r["id"]] = {**r, "goc": ten}
+        t = f"tốc độ {m[1]}" if m else "camera" if "cctv" in v else (vi.name(v) or (0, None))[1]
+        return bool(t), t
+    return ten
+
+
+def can_xem(kho, tam):
+    """{id: vật + 'goc' (tên Mapillary gọi)} của những thứ mới: chưa từng xem, hoặc từng bị loại mà nay có ảnh mới."""
+    ten, (bien, tocdo), da, ra = ten_goc(kho), doc_nguon(kho), so_da_xem(kho), {}
+    co = {r["ma"] for r in bien + tocdo}
+    for r in dong(tam / "thay.jsonl"):
+        if r["id"] in co or r["id"] in ra or da.get(r["id"]) in ("", r["last_seen_at"][:10]):
+            continue
+        dang, t = ten(r["object_value"])
+        if dang:
+            ra[r["id"]] = {**r, "goc": t}
     return ra
 
 
-def doc(kho, tam):
+def ten_doc(r):
+    """Tên trong kho → tên bộ nhận dạng gọi."""
+    return f"tốc độ {r['gia_tri']}" if r["loai"] == "giới hạn tốc độ" else r["loai"]
+
+
+def can_lai(kho, tam, maps):
+    """Ảnh cũ phải đọc lại vì bộ nhận dạng đã có bản mới: mọi thứ từng bị loại, và biển app báo mà chưa ai nhìn bằng mắt ('cu': tên đang ghi)."""
+    if doc_moc(kho).get("mo_hinh") == phien_ban(kho):
+        return {}
+    import tim_go
+    ten, (bien, tocdo), da, ra = ten_goc(kho), doc_nguon(kho), so_da_xem(kho), {}
+    cua_app = tim_go.loai_app(maps)
+    co = {r["ma"]: r for r in bien + tocdo}
+    for r in dong(tam / "thay.jsonl"):
+        i = r["id"]
+        if i in ra:
+            continue
+        if q := co.get(i):
+            if cua_app(q["loai"]) and "mắt" not in q["tin"]:
+                ra[i] = {**r, "goc": ten(r["object_value"])[1], "cu": ten_doc(q)}
+        elif da.get(i) in ("", r["last_seen_at"][:10]):
+            dang, t = ten(r["object_value"])
+            if dang:
+                ra[i] = {**r, "goc": t}
+    return ra
+
+
+def doc(kho, tam, maps):
     import cv2
     import numpy as np
     import torch
@@ -270,11 +333,14 @@ def doc(kho, tam):
     torch.set_num_threads(os.cpu_count() or 1)
     anh = tam / "anh"
     anh.mkdir(exist_ok=True)
-    moi = can_xem(kho, tam)
+    moi, lai = can_xem(kho, tam), can_lai(kho, tam, maps)
+    print("mới", len(moi), "| đọc lại ảnh cũ", len(lai), flush=True)
+    moi |= lai
     xong = {r["id"] for r in dong(tam / "doc.jsonl")}
-    hoi = [i for i in moi if i not in xong]
-    print("chưa từng xem", len(moi), "cần đọc", len(hoi), flush=True)
-    khoa, dem, vi_tri = threading.Lock(), collections.Counter(), {}
+    vi_tri = {r["id"]: r["z"] for r in dong(tam / "khung.jsonl") if r["id"] in moi and r["id"] not in xong}
+    hoi = [i for i in moi if i not in xong and i not in vi_tri]
+    print("cần đọc", len(hoi) + len(vi_tri), "| còn hỏi khung", len(hoi), flush=True)
+    khoa, dem, so_khung = threading.Lock(), collections.Counter(), open(tam / "khung.jsonl", "a")
 
     def lo(q, k=0):
         try:
@@ -303,12 +369,17 @@ def doc(kho, tam):
                     z.append((max(b[2] - b[0], b[3] - b[1]), d["image"], b))
                 except Exception:  # noqa: BLE001 - khung lạ hoặc ảnh đã gỡ
                     continue
+            z = max(z, key=lambda a: a[0]) if z else None
             with khoa:
-                vi_tri[i] = max(z, key=lambda a: a[0]) if z else None
+                vi_tri[i] = z
+                so_khung.write(json.dumps({"id": i, "z": z}) + "\n")
         return None
 
     with cf.ThreadPoolExecutor(40) as ex:
-        list(ex.map(lo, [hoi[k:k + 40] for k in range(0, len(hoi), 40)]))
+        for n, _ in enumerate(ex.map(lo, [hoi[k:k + 40] for k in range(0, len(hoi), 40)])):
+            if n % 500 == 499:
+                print("đã hỏi khung", (n + 1) * 40, dict(dem), flush=True)
+    so_khung.flush()
     ra = open(tam / "doc.jsonl", "a", encoding="utf-8")
     theo_anh = collections.defaultdict(list)
     for i, z in vi_tri.items():
@@ -403,14 +474,15 @@ def de_xuat(vat, d):
     return (doc_ra if doc_ra and diem >= NGUONG else goc), True
 
 
-def chon(kho, tam):
+def chon(kho, tam, maps):
     """[(vật, đọc, tên, cần soát)], bỏ thứ kho đã có trong 25 m và trùng nhau; ảnh to trước."""
-    moi = can_xem(kho, tam)
+    moi = {i: v for i, v in (can_xem(kho, tam) | can_lai(kho, tam, maps)).items() if "cu" not in v}
+    bo, da = mat_bo(kho), so_da_xem(kho)
     g, ra = gan_tu_nguon(*doc_nguon(kho)), []
     for d in sorted(dong(tam / "doc.jsonl"), key=lambda d: (-max(d.get("w", 0), d.get("h", 0)), d["id"])):
         v = moi.get(d["id"])
         k = v and de_xuat(v, d)
-        if not k:
+        if not k or ((d["id"], k[0]) in bo and da.get(d["id"]) == v["last_seen_at"][:10]):  # cùng ảnh, cùng tên, mắt đã bỏ
             continue
         lon, lat = v["geometry"]["coordinates"]
         if da_co(g, k[0], lat, lon):
@@ -420,14 +492,22 @@ def chon(kho, tam):
     return ra
 
 
-def to(kho, tam, moi_to=200, o=100, cot=16):
+def chon_nham(kho, tam, maps):
+    """[(vật, đọc, tên máy gọi)]: biển đang có trong kho, chưa ai nhìn, mà bộ nhận dạng mới chắc chắn gọi tên khác."""
+    lai, ra = {i: v for i, v in can_lai(kho, tam, maps).items() if "cu" in v}, []
+    for d in dong(tam / "doc.jsonl"):
+        v, t = lai.get(d["id"]), d["ten"] or "khác"
+        if v and d.get("diem", 0) >= CHAC and t != v["cu"]:
+            ra.append((v, d, t))
+    return ra
+
+
+def xep_to(tam, dau, soat, moi_to=200, o=100, cot=16):
+    """soat: [(mã, tên nhóm)], cùng nhóm đứng liền nhau."""
     from PIL import Image, ImageDraw, ImageFont, ImageOps
-    c = chon(kho, tam)
-    soat = sorted((x for x in c if x[3]), key=lambda x: (x[2], -x[1]["diem"]))
-    (tam / "danh-sach.json").write_text(json.dumps([[v["id"], t] for v, _, t, _ in soat], ensure_ascii=False), encoding="utf-8")
     chu = ImageFont.truetype(str(Path(__file__).resolve().parents[4] / "android/app/src/main/res/font/sign.ttf"), 13)  # phông có dấu tiếng Việt
     hinh, truoc = [], None
-    for k, (v, d, t, _) in enumerate(soat):
+    for k, (ma, t) in enumerate(soat):
         if t != truoc:
             im = Image.new("RGB", (o, o + 14), (20, 60, 110))
             ve, w, y = ImageDraw.Draw(im), "", 2
@@ -440,19 +520,31 @@ def to(kho, tam, moi_to=200, o=100, cot=16):
             hinh.append(im)
             truoc = t
         im = Image.new("RGB", (o, o + 14), (25, 25, 25))
-        im.paste(ImageOps.contain(ImageOps.autocontrast(Image.open(tam / "anh" / f"{v['id']}.jpg").convert("RGB"), 1), (o - 2, o - 2)), (0, 0))
+        im.paste(ImageOps.contain(ImageOps.autocontrast(Image.open(tam / "anh" / f"{ma}.jpg").convert("RGB"), 1), (o - 2, o - 2)), (0, 0))
         ImageDraw.Draw(im).text((1, o - 1), str(k), font=chu, fill="yellow")
         hinh.append(im)
-    for f in tam.glob("to-*.png"):
+    for f in tam.glob(f"{dau}-[0-9]*.png"):
         f.unlink()
     for p in range(0, len(hinh), moi_to):
         q = hinh[p:p + moi_to]
         s = Image.new("RGB", (cot * o, -(-len(q) // cot) * (o + 14)))
         for i, im in enumerate(q):
             s.paste(im, (i % cot * o, i // cot * (o + 14)))
-        s.save(tam / f"to-{p // moi_to:02}.png")
-    print("cần soát", len(soat), "mục,", -(-len(hinh) // moi_to), "tờ; nhận theo máy", len(c) - len(soat))
+        s.save(tam / f"{dau}-{p // moi_to:02}.png")
+    return -(-len(hinh) // moi_to)
+
+
+def to(kho, tam, maps):
+    c = chon(kho, tam, maps)
+    soat = sorted((x for x in c if x[3]), key=lambda x: (x[2], -x[1]["diem"]))
+    ds = [[v["id"], t] for v, _, t, _ in soat]
+    (tam / "danh-sach.json").write_text(json.dumps(ds, ensure_ascii=False), encoding="utf-8")
+    print("cần soát", len(soat), "mục,", xep_to(tam, "to", ds), "tờ; nhận theo máy", len(c) - len(soat))
     print(collections.Counter(t for _, _, t, s in c if s).most_common())
+    nham = sorted(chon_nham(kho, tam, maps), key=lambda x: (x[0]["cu"], x[2], -x[1]["diem"]))
+    ds = [[v["id"], v["cu"], t] for v, _, t in nham]
+    (tam / "danh-sach-nham.json").write_text(json.dumps(ds, ensure_ascii=False), encoding="utf-8")
+    print("nghi nhận nhầm", len(ds), "mục,", xep_to(tam, "nham", [(i, f"{a} → {t}?") for i, a, t in ds]), "tờ")
 
 
 def ap_soat(ds, s):
@@ -498,11 +590,16 @@ def tra_duong(maps):
 
 def ghi(kho, tam, maps):
     bien, tocdo = doc_nguon(kho)
-    c = chon(kho, tam)
+    c = chon(kho, tam, maps)
+    da_doc = {d["id"] for d in dong(tam / "doc.jsonl")}
+    lai = can_lai(kho, tam, maps)
+    if len(sot := lai.keys() - da_doc) > max(20, len(lai) // 100):
+        sys.exit(f"Dừng: còn {len(sot)} vật cũ chưa đọc lại, chạy `doc`.")
     ds = json.loads((tam / "danh-sach.json").read_text(encoding="utf-8"))
     if {i for i, _ in ds} != {v["id"] for v, _, _, s in c if s}:
         sys.exit("Dừng: danh sách trong tờ không còn khớp với kết quả đọc, chạy lại `to` rồi soát lại.")
     soat = ap_soat(ds, json.loads((tam / "soat.json").read_text(encoding="utf-8")))
+    sua_bien, sua_tocdo, xoa = ghi_nham(tam, bien, tocdo, chon_nham(kho, tam, maps))
     nhom = {}
     for (loai, n), _ in sorted(collections.Counter((r["loai"], r["nhom"]) for r in bien).items(), key=lambda z: z[1]):
         nhom[loai] = n
@@ -525,31 +622,67 @@ def ghi(kho, tam, maps):
             a.append(dict(r, nhom=nhom[ten], loai=ten, tin="mắt" if can else tin(ten), ghi_chu="", bien_phu=""))
         else:
             sys.exit(f"Dừng: kho chưa có loại {ten!r}, xem lại tên trong soat.json.")
-    for f, q, cot in ((tam / "bien.csv", a, bien[0]), (tam / "tocdo.csv", b, tocdo[0])):
+    for f, q, cot in ((tam / "bien.csv", a + sua_bien, bien[0]), (tam / "tocdo.csv", b + sua_tocdo, tocdo[0])):
         with open(f, "w", newline="", encoding="utf-8") as t:
             w = csv.DictWriter(t, list(cot), lineterminator="\n")
             w.writeheader()
             w.writerows(q)
-    ghi_so(kho, {d["id"] for d in dong(tam / "doc.jsonl")})
-    print("biển", len(a), "tốc độ và camera", len(b), collections.Counter(r["loai"] for r in a + b).most_common())
+    (tam / "xoa.txt").write_text("".join(f"{i}\n" for i in sorted(xoa)), encoding="utf-8")
+    cu = {i for i, v in lai.items() if "cu" in v} - xoa
+    ghi_so(kho, {r["id"]: r["last_seen_at"][:10] for r in dong(tam / "thay.jsonl") if r["id"] in da_doc - cu})
+    f = Path(kho) / "ban-do-giao-thong/da-quet/mat-bo.csv"
+    bo = mat_bo(kho) | {(i, t) for i, t in ds if soat[i] != t} | {(i, lai[i]["cu"]) for i in xoa}
+    with open(f, "w", newline="", encoding="utf-8") as t:
+        csv.writer(t, lineterminator="\n").writerows(sorted(bo))
+    ghi_moc(kho, mo_hinh=phien_ban(kho))
+    print("nhìn lại biển đã có:", len(sua_bien) + len(sua_tocdo), "giữ hoặc đổi tên, xoá", len(xoa))
+    print("thêm: biển", len(a), "tốc độ và camera", len(b), collections.Counter(r["loai"] for r in a + b).most_common())
 
 
-def ghi_so(kho, ma):
-    """Ghi thêm vào sổ những mã đã xem, để lần sau khỏi tải lại; mỗi lần quét một file."""
-    moi = sorted(ma - so_da_xem(kho))
-    if moi:
-        f = Path(kho) / f"ban-do-giao-thong/da-quet/{datetime.date.today()}.txt.gz"
-        f.parent.mkdir(exist_ok=True)
-        if f.exists():
-            moi = sorted({*moi, *gzip.decompress(f.read_bytes()).decode().split()})
-        f.write_bytes(gzip.compress(("\n".join(moi) + "\n").encode(), 9, mtime=0))
-    return len(moi)
+def ghi_nham(tam, bien, tocdo, chon):
+    """Biển trong kho bị máy gọi tên khác, sau khi soát -> (dòng cho bien.csv, dòng cho tocdo.csv, các mã phải xoá).
+    soat-nham.json: {"da_soat", "bo": "số cần xoá", "doi": {"tên đúng": "số"}}; không nhắc tới là tên cũ đúng, giữ và ghi là mắt đã xem."""
+    ds = json.loads((tam / "danh-sach-nham.json").read_text(encoding="utf-8"))
+    if {i for i, _, _ in ds} != {v["id"] for v, _, _ in chon}:
+        sys.exit("Dừng: danh sách nhận nhầm không còn khớp, chạy lại `to` rồi soát lại.")
+    if not ds:
+        return [], [], set()
+    doi = ap_soat([(i, cu) for i, cu, _ in ds], json.loads((tam / "soat-nham.json").read_text(encoding="utf-8")))
+    nhom, a, b, xoa = {r["loai"]: r["nhom"] for r in bien}, [], [], set()
+    g = gan_tu_nguon([r for r in bien if r["ma"] not in doi], [r for r in tocdo if r["ma"] not in doi])
+    cot_bien, cot_tocdo = list(bien[0] if bien else {}), list(tocdo[0] if tocdo else {})
+    for r in bien + tocdo:
+        if r["ma"] not in doi:
+            continue
+        cu, t = ten_doc(r), doi[r["ma"]]
+        if not t or (t != cu and da_co(g, t, float(r["lat"]), float(r["lon"]))):  # tên đúng đã có biển khác ở đó
+            xoa.add(r["ma"])
+        elif t.startswith("tốc độ "):
+            b.append({**{c: r.get(c, "") for c in cot_tocdo}, "nhom": "biển", "loai": "giới hạn tốc độ", "gia_tri": t[7:], "tin": "đã soát bằng mắt"})
+        elif t in nhom:
+            a.append({**{c: r.get(c, "") for c in cot_bien}, "nhom": nhom[t], "loai": t, "tin": "mắt"})
+        else:
+            sys.exit(f"Dừng: kho chưa có loại {t!r}, xem lại soat-nham.json.")
+        if t != cu and cu.startswith("tốc độ ") != bool(t and t.startswith("tốc độ ")):
+            xoa.add(r["ma"])  # chuyển sang file kia: xoá chỗ cũ trước khi thêm
+    return a, b, xoa
+
+
+def ghi_so(kho, vat):
+    """vat: {mã: ngày thấy lần cuối}. Ghi sổ những thứ đã xem; lần sau chỉ xem lại khi có ảnh mới hơn hoặc bộ nhận dạng có bản mới."""
+    thu = Path(kho) / "ban-do-giao-thong/da-quet"
+    thu.mkdir(parents=True, exist_ok=True)
+    ra = io.StringIO()
+    csv.writer(ra, lineterminator="\n").writerows(sorted({**so_da_xem(kho), **vat}.items()))
+    (thu / "vat.csv.gz").write_bytes(gzip.compress(ra.getvalue().encode(), 9, mtime=0))
+    for f in thu.glob("*.txt.gz"):  # sổ kiểu cũ, đã gộp vào vat.csv.gz
+        f.unlink()
 
 
 if __name__ == "__main__":
     viec = {"quet": quet, "doc": doc, "to": to, "ghi": ghi}
-    if len(sys.argv) != (5 if sys.argv[1:2] in (["quet"], ["ghi"]) else 4) or sys.argv[1] not in viec:
+    if len(sys.argv) != 5 or sys.argv[1] not in viec:
         sys.exit(__doc__)
     tam = gop.ngoai_app(sys.argv[3])
     tam.mkdir(parents=True, exist_ok=True)
-    viec[sys.argv[1]](gop.ngoai_app(sys.argv[2]), tam, *sys.argv[4:])
+    viec[sys.argv[1]](gop.ngoai_app(sys.argv[2]), tam, sys.argv[4])
