@@ -42,4 +42,15 @@ class SpokenTest {
 
     @Test fun standingStillSaysNothing() =
         assertEquals(emptyList<String>(), drive(listOf(Triple(0.0, 300.0, 0)), kmh = 3, from = 100.0, to = 110.0))
+
+    /** Có thể đang ở đường 60 hoặc 80: chỉ báo khi quá 80, và đừng nói con số chưa chắc. */
+    @Test fun unsureLimitIsNotReadOut() {
+        val above = TestWay("Trên cao", 2, 80, 2, 0.0 to 0.0, 0.0 to 3000.0)
+        val below = TestWay("Bên dưới", 0, 60, 2, 4.0 to 0.0, 4.0 to 3000.0)
+        val e = SafetyEngine(TestRoads.data(listOf(above, below), listOf(Triple(2.0, 1000.0, 0))), Vehicle.CAR) {}
+        e.speak = { said.add(it.text) }
+        for (i in 0..20) e.onFix(Fix(TestRoads.lat(400.0 + i * 25), TestRoads.lon(2.0), i * 1000L, 25.0, 0.0, 5.0))
+        assertEquals(1, said.size)
+        assertEquals("Bạn đang chạy quá tốc độ.", said[0].substringAfter("phạt nguội. "))
+    }
 }

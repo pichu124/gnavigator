@@ -70,6 +70,28 @@ class RoadMatcher(private val data: RoadData, private val vehicle: Vehicle) {
         return Match(top.way, shown, data.name(top.way), top.forward, top.segment, top.t)
     }
 
+    /**
+     * Xe đứng yên hoặc bò từng chút, hướng GPS không tin được: vẫn trên con đường của [last], chỉ dịch theo vị trí mới.
+     * Bò sang khúc kế tiếp thì tìm theo hướng của con đường.
+     */
+    fun stay(last: Match, fix: Fix): Match? {
+        var best = RADIUS_M
+        var segment = -1
+        var at = 0.0
+        data.forEachSegmentNear(fix.lat, fix.lon, RADIUS_M) { i, dist, t, _ ->
+            if (data.pointWay[i] != last.way || dist >= best) return@forEachSegmentNear
+            best = dist
+            segment = i
+            at = t
+        }
+        // Hình chiếu ở đúng đầu đường nghĩa là có thể đã sang khúc sau.
+        val leaving = if (last.forward) segment + 1 == data.lastPoint(last.way) && at == 1.0 else segment == data.firstPoint(last.way) && at == 0.0
+        if (segment >= 0 && !leaving) return Match(last.way, last.limit, last.road, last.forward, segment, at)
+        val s = last.segment
+        val (x, y) = Geo.offset(data.latE6[s] / 1e6, data.lonE6[s] / 1e6, data.latE6[s + 1] / 1e6, data.lonE6[s + 1] / 1e6)
+        return match(fix, if (last.forward) Geo.bearing(x, y) else Geo.bearing(-x, -y))
+    }
+
     private companion object {
         const val RADIUS_M = 25.0
         const val MAX_TURN = 50.0

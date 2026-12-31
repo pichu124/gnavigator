@@ -42,6 +42,38 @@ class RealCamerasTest {
         }
     }
 
+    /** Quanh Đại lộ Thăng Long: máy đo tốc độ nằm trên đường cấm xe máy, cách đường gom xe máy đi 29 tới 37 m. */
+    @Test fun serviceRoadRidersAreNotWarnedForTheHighway() {
+        assumeTrue("không có ${file.path}", file.exists())
+        val data = RoadData.parse(file.readBytes())
+        val graph = RoadGraph(data)
+        val moto = Vehicle.MOTORCYCLE
+        val highway = data.cameras.filter { c ->
+            var banned = false
+            var open = false
+            data.forEachNear(c.lat, c.lon, 25.0) { w, d, _ -> if (data.allows(w, moto)) open = true else if (d < 10) banned = true }
+            c.isSpeed && banned && !open
+        }.toSet()
+        assertTrue("${highway.size}", highway.size >= 5)
+        val near = data.latE6.indices.filter { data.latE6[it] in 20_975_000..21_015_000 && data.lonE6[it] in 105_560_000..105_780_000 }
+        val r = Random(9)
+        val pairs = List(120) { near[r.nextInt(near.size)] to near[r.nextInt(near.size)] }
+        val passed = pairs.parallelStream().map { (a, b) ->
+            val route = Router(graph, moto).route(data.latE6[a] / 1e6, data.lonE6[a] / 1e6, null, data.latE6[b] / 1e6, data.lonE6[b] / 1e6, "x") ?: return@map 0 to 0
+            val fixes = NavSession.simulate(route, 0, 40.0)
+            val said = HashSet<Any>()
+            val e = SafetyEngine(data, moto) { }
+            e.speak = { said.add(it.camera) }
+            fixes.forEach(e::onFix)
+            highway.count { c -> fixes.any { distance(it.lat, it.lon, c.lat, c.lon) < 40 } } to highway.count { it in said }
+        }.toList()
+        val beside = passed.sumOf { it.first }
+        val wrong = passed.sumOf { it.second }
+        println("CAMERA đường gom: đi sát $beside lần, báo nhầm $wrong")
+        assertTrue("$beside", beside > 50)
+        assertTrue("$wrong / $beside", wrong <= beside * 0.05)
+    }
+
     private fun drive(data: RoadData, graph: RoadGraph, v: Vehicle, a: Int, b: Int, r: Random): Score? {
         val route = Router(graph, v).route(data.latE6[a] / 1e6, data.lonE6[a] / 1e6, null, data.latE6[b] / 1e6, data.lonE6[b] / 1e6, "x") ?: return null
         val fixes = NavSession.simulate(route, 0, 40.0)

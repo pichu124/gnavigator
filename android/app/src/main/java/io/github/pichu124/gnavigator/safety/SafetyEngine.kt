@@ -50,7 +50,12 @@ class SafetyEngine(
     private var lastKnownAt = 0L
     private var overSince = -1L
     private var lastOverAlert = NEVER
-    private val alertedCameras = HashMap<Int, Long>()
+    /** Đường nhận ra lần gần nhất lúc còn chạy, để đứng đèn đỏ vẫn biết đang ở đường nào. */
+    private var lastMatch: Match? = null
+    /** Đang không có vị trí dùng được, xem [lostFix]. */
+    private var lost = false
+    // Nhớ theo chỗ chứ không theo số thứ tự: gói biển thay giữa chuyến thì số thứ tự đổi nghĩa.
+    private val alertedCameras = HashMap<Camera, Long>()
     private val spokenCameras = HashMap<Camera, Long>()
     /** Nhận câu cần đọc khi sắp tới camera; khác với rung, câu này không đợi tới lúc chạy quá tốc độ. */
     var speak: ((CameraCall) -> Unit)? = null
@@ -63,6 +68,7 @@ class SafetyEngine(
 
     fun onFix(fix: Fix) {
         if (fix.accuracyM > MAX_ACCURACY_M) return
+        lost = false
         // Vị trí theo Wi-Fi (lúc GPS mất trong hầm) không kèm tốc độ: giữ tốc độ vừa biết một lúc, đừng hiện 0 km/h.
         if (fix.speedMps != null || fix.timeMs - speedAt > SPEED_HOLD_MS) {
             speed = fix.speedMps ?: 0.0
@@ -75,8 +81,11 @@ class SafetyEngine(
         val moving = heading != null && fix.speedMps != null && speed >= MIN_HEADING_MPS
         // Chưa chạy hẳn (mới bấm Bắt đầu, đang kẹt xe) mà có tuyến thì lấy hướng của tuyến, để đã thấy giới hạn tốc độ.
         val toward = if (moving) heading else if (fix.speedMps != null) planned?.bearing else null
-        val m = if (toward != null) matcher.match(fix, toward, planned?.waysNow ?: emptySet()) else null
-        if (toward != null) updateLimit(m, fix.timeMs)
+        val seen = if (toward != null) matcher.match(fix, toward, planned?.waysNow ?: emptySet()) else null
+        if (toward != null) updateLimit(seen, fix.timeMs)
+        // Đứng yên mà bỏ con đường đang đi thì camera, biển phía trước biến mất, camera phố khác lại hiện lên.
+        val m = if (toward == null && fix.speedMps != null) lastMatch?.let { matcher.stay(it, fix) } else seen
+        if (fix.speedMps != null) lastMatch = m
         updateOver(fix.timeMs)
         updateCamera(fix, m)
         updateSign(fix, onRoad = planned != null || m != null)
@@ -85,7 +94,23 @@ class SafetyEngine(
     }
 
     /** Quá lâu không có vị trí dùng được: xoá số cũ để không màn nào hiện tốc độ, camera như đang còn đúng. */
-    fun lostFix(nowMs: Long) {}
+    fun lostFix(nowMs: Long) {
+        lost = true
+        speed = 0.0
+        speedAt = NEVER
+        speedKmh = 0
+        over = false
+        overSince = -1
+        limit = Limit.UNKNOWN
+        candidate = Limit.UNKNOWN
+        candidateCount = 0
+        cameraM = -1
+        maybeCameraM = -1
+        isSpot = false
+        signs = emptyList()
+        lastMatch = null // có lại vị trí thì xe đã ở chỗ khác
+        sendState(shownAt, nowMs)
+    }
 
     private fun updateLimit(m: Match?, now: Long) {
         if (m != null) road = m.road
@@ -134,50 +159,52 @@ class SafetyEngine(
         val route = planned
         if (route != null) ahead.follow(route, fix.lat, fix.lon, within)
         else if (m != null) ahead.follow(m, fix.lat, fix.lon, within) else ahead.clear()
-        var sure: Camera? = null
-        var maybe: Camera? = null
-        var sureAt = Double.MAX_VALUE
-        var maybeAt = Double.MAX_VALUE
-        var radar: Camera? = null // chỗ đo tốc độ gần nhất, kể cả khi màn hình đang hiện một camera khác
-        var radarAt = Double.MAX_VALUE
+        val onRoad = route != null || m != null
+        val found = ArrayList<Pair<Camera, Double>>()
         for (c in data.cameras) {
+            if (abs(c.lat - fix.lat) * 111_320 > within + CAMERA_SIDE_M) continue // gần cả nước bị loại ngay ở đây
             val (x, y) = Geo.offset(fix.lat, fix.lon, c.lat, c.lon)
-            if (abs(x) > within + CAMERA_SIDE_M || abs(y) > within + CAMERA_SIDE_M) continue
-            val d = if (route != null || m != null) ahead.distanceTo(c.lat, c.lon, CAMERA_SIDE_M) else straight(x, y, h)
+            if (abs(x) > within + CAMERA_SIDE_M) continue
+            val d = if (onRoad) ahead.distanceTo(c.lat, c.lon, CAMERA_SIDE_M) else straight(x, y, h)
             if (d <= 0 || d > within) continue
             // Camera chỉ nhìn một chiều đường: đi chiều kia thì thôi.
-            if (c.heading != null && Geo.angle(if (route != null) ahead.headingAt(d) else h, c.heading) > CAMERA_TURN) continue
-            if (c.isSpeed && d < radarAt) {
-                radar = c
-                radarAt = d
-            }
-            if (c.sure && d < sureAt) {
-                sure = c
-                sureAt = d
-            } else if (!c.sure && d < maybeAt) {
-                maybe = c
-                maybeAt = d
-            }
+            if (c.heading != null && Geo.angle(if (onRoad) ahead.headingAt(d) else h, c.heading) > CAMERA_TURN) continue
+            if (onRoad && ofOtherRoad(c, ahead.sideM, ahead.headingAt(d))) continue
+            found.add(c to d)
         }
-        if (sure != null) cameraM = sureAt.roundToInt() else if (maybe != null) {
-            maybeCameraM = maybeAt.roundToInt()
-            isSpot = maybe.isSpot
+        found.sortBy { it.second }
+        val shown = found.firstOrNull { it.first.sure } ?: found.firstOrNull()
+        if (shown != null) {
+            if (shown.first.sure) cameraM = shown.second.roundToInt() else maybeCameraM = shown.second.roundToInt()
+            isSpot = !shown.first.sure && shown.first.isSpot
         }
+        // Chưa chạy thì chưa rung, chưa đọc: để dành tới lúc chạy, kẻo lần tới gần thật lại im.
+        if (speed < MIN_HEADING_MPS) return
         // Camera phạt nguội có ở hầu hết nút lớn: chỉ rung khi đang vượt tốc độ (docs/plan.md).
         // Camera chưa chắc chắn cũng rung như vậy (đợt 2 đã vận hành từ 7/2026), màn hình vẫn vẽ dấu hỏi.
         val near = max(CAMERA_ALERT_M, speed * CAMERA_ALERT_S)
-        val shown = sure ?: maybe
-        var due = shown != null && over && (if (sure != null) sureAt else maybeAt) <= near && firstTime(shown, fix.timeMs)
         // Chỗ hay phạt chỉ biết theo số km, có thể lệch vài trăm mét: báo ngay khi vừa thấy.
-        if (radar != null && radarAt <= (if (radar.isSpot) within else near) && firstTime(radar, fix.timeMs)) due = true
+        val close = found.filter { (c, d) -> d <= if (c.isSpot) within else near }
+        var due = false
+        for (f in close) if ((f.first.isSpeed || (over && f === shown)) && firstTime(alertedCameras, f.first, fix.timeMs)) due = true
         if (due) alert("K")
-        val call = when {
-            radar != null && radarAt <= (if (radar.isSpot) within else near) -> radar to radarAt
-            sure != null && sureAt <= near -> sure to sureAt
-            sure == null && maybe != null && maybeAt <= near -> maybe to maybeAt
-            else -> null
+        // Mỗi lần một câu, gần trước; cái đã đọc hoặc đang tắt đọc thì nhường cái sau.
+        close.any { (c, d) -> speakOnce(c, d.roundToInt(), fix.timeMs) }
+    }
+
+    /**
+     * Camera cách đường mình khá xa mà gần hẳn một đường khác chạy song song cùng chiều (cao tốc cạnh đường gom) là của
+     * đường đó. Trong [CAMERA_OURS_M] mét thì luôn coi là của mình, vì toạ độ camera và đường đều lệch. Đường trên cao,
+     * hầm không giành: camera ở nút dưới đất hay nằm ngay dưới cầu vượt.
+     */
+    private fun ofOtherRoad(c: Camera, sideM: Double, heading: Double): Boolean {
+        if (sideM <= CAMERA_OURS_M) return false
+        var other = false
+        data.forEachNear(c.lat, c.lon, sideM - CAMERA_NEARER_M) { way, _, b ->
+            val turn = Geo.angle(b, heading).let { if (data.isOneway(way)) it else minOf(it, 180 - it) }
+            if (turn <= CAMERA_PARALLEL && data.layer(way) == 0 && !data.isMinor(way) && !data.isAlley(way)) other = true
         }
-        if (call != null) speakOnce(call.first, call.second.roundToInt(), fix.timeMs)
+        return other
     }
 
     /** Gọi sau [updateCamera], vì dùng chung con đường phía trước. Không rõ đang ở đường nào thì không báo. */
@@ -227,20 +254,24 @@ class SafetyEngine(
         return bans.isNotEmpty() && ahead.turn((d - TURN_BEFORE_M).coerceAtLeast(0.0), d + TURN_AFTER_M).none { it in bans }
     }
 
-    /** Mỗi chỗ đọc một lần: một nút thường có vài camera sát nhau. */
-    private fun speakOnce(c: Camera, m: Int, now: Long) {
-        val out = speak ?: return
-        if (speed < MIN_HEADING_MPS || (!c.sure && !c.isSpot && !speaksMaybe)) return
-        spokenCameras.values.removeAll { now - it > CAMERA_REPEAT_MS }
-        if (spokenCameras.keys.any { it === c || Geo.offset(it.lat, it.lon, c.lat, c.lon).let { (x, y) -> Geo.hypot(x, y) } < SAME_CAMERA_M }) return
-        spokenCameras[c] = now
-        out(CameraCall(c, m, if (over) limit.kmh else 0))
+    private fun speakOnce(c: Camera, m: Int, now: Long): Boolean {
+        val out = speak ?: return false
+        if ((!c.sure && !c.isSpot && !speaksMaybe) || !firstTime(spokenCameras, c, now)) return false
+        out(CameraCall(c, m, over, if (limit.kmh == limit.warnAbove) limit.kmh else 0))
+        return true
     }
 
-    private fun firstTime(c: Camera, now: Long): Boolean {
-        if (now - (alertedCameras[c.id] ?: NEVER) <= CAMERA_REPEAT_MS) return false
-        alertedCameras[c.id] = now
-        return true
+    /**
+     * Mỗi chỗ báo một lần: một nút thường có vài camera sát nhau. Riêng máy đo tốc độ đứng cạnh camera phạt nguội đã báo
+     * thì vẫn báo, vì là chuyện khác.
+     */
+    private fun firstTime(told: HashMap<Camera, Long>, c: Camera, now: Long): Boolean {
+        told.values.removeAll { now - it > CAMERA_REPEAT_MS }
+        val known = told.keys.any {
+            (it.isSpeed || !c.isSpeed) && Geo.offset(it.lat, it.lon, c.lat, c.lon).let { (x, y) -> Geo.hypot(x, y) } < SAME_CAMERA_M
+        }
+        if (!known) told[c] = now
+        return !known
     }
 
     /** Không rõ đang ở đường nào: coi như đường thẳng theo hướng đi. */
@@ -251,22 +282,26 @@ class SafetyEngine(
     }
 
     private fun sendState(fix: Fix) {
-        val now = fix.timeMs
         // Đứng yên thì GPS vẫn xê dịch vài mét: giữ chỗ cũ để khỏi gửi đi gửi lại.
         val at = shownAt?.takeIf { distance(it, fix) < STILL_M } ?: fix
         shownAt = at
+        sendState(at, fix.timeMs)
+    }
+
+    /** [at] null: từ đầu chuyến chưa có vị trí nào. */
+    private fun sendState(at: Fix?, now: Long) {
         val cam = rounded(cameraM)
         val maybe = rounded(maybeCameraM)
         val msg = mapOf<String, Any>(
             "v" to Protocol.VERSION, "k" to "s", "lim" to limit.kmh, "c" to limit.confidence,
-            "o" to over, "cam" to cam, "cu" to maybe, "kmh" to speedKmh, "rn" to road,
-            "y" to (at.lat * 1e5).roundToInt(), "x" to (at.lon * 1e5).roundToInt(), "h" to (heading?.roundToInt() ?: -1),
-        ) + (if (isSpot) mapOf("cs" to true) else emptyMap())
+            "o" to over, "cam" to cam, "cu" to maybe, "kmh" to (if (lost) -1 else speedKmh), "rn" to road,
+            "h" to (heading?.let { it.roundToInt() % 360 } ?: -1),
+        ) + (if (at != null) mapOf("y" to (at.lat * 1e5).roundToInt(), "x" to (at.lon * 1e5).roundToInt()) else emptyMap()) + (if (isSpot) mapOf("cs" to true) else emptyMap())
         val last = lastState
         if (msg == last) return
         val urgent = last == null || URGENT.any { last[it] != msg[it] } || (last["cam"] == -1) != (cam == -1) ||
             (last["cu"] == -1) != (maybe == -1)
-        if (!urgent && now - lastStateAt < STATE_EVERY_MS) return
+        if (!urgent && !lost && now - lastStateAt < STATE_EVERY_MS) return
         lastState = msg
         lastStateAt = now
         emit(msg)
@@ -315,6 +350,10 @@ class SafetyEngine(
         const val CAMERA_AHEAD_M = 500.0
         const val CAMERA_SIDE_M = 40.0
         const val CAMERA_AHEAD_S = 20.0
+        // Chọn theo số đo trên roads.bin, lấy tên đường ghi trong tên camera làm chuẩn: bỏ nhầm 8 trong 1.815 cặp camera và đường.
+        const val CAMERA_OURS_M = 25.0
+        const val CAMERA_NEARER_M = 20.0
+        const val CAMERA_PARALLEL = 25.0
         const val CAMERA_TURN = 60.0
         const val CAMERA_ALERT_M = 300.0
         const val CAMERA_ALERT_S = 15.0
