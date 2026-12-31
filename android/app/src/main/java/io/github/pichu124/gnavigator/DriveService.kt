@@ -42,6 +42,7 @@ class DriveService : Service() {
     private var active = false
     private var demo: Iterator<Fix>? = null
     private var nearby: NearbyMap? = null
+    private var voice: Voice? = null
     private val mapThread by lazy { Executors.newSingleThreadExecutor() }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -73,6 +74,7 @@ class DriveService : Service() {
         fixes = 0
         state = "đang nạp dữ liệu đường"
         WatchLink.start(this)
+        voice = Voice(this)
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gnav:drive").apply { acquire(WAKE_LOCK_MAX_MS) }
         Roads.load(this) { data ->
@@ -87,7 +89,9 @@ class DriveService : Service() {
     /** Phần cảnh báo cho loại xe đang chọn. */
     private fun prepare(data: RoadData) {
         val vehicle = Roads.vehicle(this)
-        engine = SafetyEngine(data, vehicle, WatchLink::offer)
+        engine = SafetyEngine(data, vehicle, WatchLink::offer).apply {
+            speak = { if (Voice.isOn(this@DriveService)) voice?.say(it.text) }
+        }
         line?.clear(counted = false)
         line = null
         Navigator.graph(this) { g ->
@@ -188,6 +192,7 @@ class DriveService : Service() {
         if (Navigator.active) line?.forget() else line?.onFix(fix)
         watcher?.invoke(fix) // sau khi đã biết xe ở đâu trên tuyến
         engine?.planned = Navigator.planned ?: line?.planned
+        engine?.speaksMaybe = Voice.readsMaybe(this)
         engine?.onFix(fix)
         sendMap(fix)
     }
@@ -216,6 +221,8 @@ class DriveService : Service() {
             demo = null
             engine = null
             nearby = null
+            voice?.close()
+            voice = null
             mapThread.shutdown()
             line?.clear(counted = false)
             line = null

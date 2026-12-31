@@ -51,6 +51,11 @@ class SafetyEngine(
     private var overSince = -1L
     private var lastOverAlert = NEVER
     private val alertedCameras = HashMap<Int, Long>()
+    private val spokenCameras = HashMap<Camera, Long>()
+    /** Nhận câu cần đọc khi sắp tới camera; khác với rung, câu này không đợi tới lúc chạy quá tốc độ. */
+    var speak: ((CameraCall) -> Unit)? = null
+    /** Đọc cả camera chưa chắc chắn. */
+    var speaksMaybe = true
     private var lastState: Map<String, Any>? = null
     private var lastStateAt = NEVER
     private var pointsAt: Fix? = null
@@ -163,6 +168,13 @@ class SafetyEngine(
         // Chỗ hay phạt chỉ biết theo số km, có thể lệch vài trăm mét: báo ngay khi vừa thấy.
         if (radar != null && radarAt <= (if (radar.isSpot) within else near) && firstTime(radar, fix.timeMs)) due = true
         if (due) alert("K")
+        val call = when {
+            radar != null && radarAt <= (if (radar.isSpot) within else near) -> radar to radarAt
+            sure != null && sureAt <= near -> sure to sureAt
+            sure == null && maybe != null && maybeAt <= near -> maybe to maybeAt
+            else -> null
+        }
+        if (call != null) speakOnce(call.first, call.second.roundToInt(), fix.timeMs)
     }
 
     /** Gọi sau [updateCamera], vì dùng chung con đường phía trước. Không rõ đang ở đường nào thì không báo. */
@@ -210,6 +222,16 @@ class SafetyEngine(
     private fun notOurTurn(s: RoadSign, d: Double): Boolean {
         val bans = s.kind.bans
         return bans.isNotEmpty() && ahead.turn((d - TURN_BEFORE_M).coerceAtLeast(0.0), d + TURN_AFTER_M).none { it in bans }
+    }
+
+    /** Mỗi chỗ đọc một lần: một nút thường có vài camera sát nhau. */
+    private fun speakOnce(c: Camera, m: Int, now: Long) {
+        val out = speak ?: return
+        if (speed < MIN_HEADING_MPS || (!c.sure && !c.isSpot && !speaksMaybe)) return
+        spokenCameras.values.removeAll { now - it > CAMERA_REPEAT_MS }
+        if (spokenCameras.keys.any { it === c || Geo.offset(it.lat, it.lon, c.lat, c.lon).let { (x, y) -> Geo.hypot(x, y) } < SAME_CAMERA_M }) return
+        spokenCameras[c] = now
+        out(CameraCall(c, m, if (over) limit.kmh else 0))
     }
 
     private fun firstTime(c: Camera, now: Long): Boolean {
@@ -303,6 +325,7 @@ class SafetyEngine(
         const val OTHER_ROAD_M = 8.0
         const val TURN_BEFORE_M = 10.0
         const val TURN_AFTER_M = 60.0
+        const val SAME_CAMERA_M = 80.0
         const val CAMERA_REPEAT_MS = 300_000L
         const val STATE_EVERY_MS = 900L // GPS cho một vị trí mỗi giây, có khi sớm hơn vài chục ms
         const val STILL_M = 4.0

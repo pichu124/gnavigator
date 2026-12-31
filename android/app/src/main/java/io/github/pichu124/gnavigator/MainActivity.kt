@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -81,6 +82,9 @@ class MainActivity : Activity() {
     private lateinit var syncRow: View
     private lateinit var reportText: TextView
     private lateinit var reportRow: View
+    private lateinit var voiceText: TextView
+    private lateinit var voiceFix: View
+    private var voice: Voice? = null
     private var installAfterGrant = false
     private var askedAt = 0L
     private val handler = Handler(Looper.getMainLooper())
@@ -120,17 +124,24 @@ class MainActivity : Activity() {
         add(updateNotes, 4)
         updateButton = LinearLayout(this)
         add(updateButton, 10)
-        @Suppress("UseSwitchCompatOrMaterialCode") // app không dùng AppCompat
-        val auto = Switch(this).apply {
-            text = "Tự cập nhật khi có Wi-Fi"
-            textSize = 17f
-            typeface = Kit.regular(this@MainActivity)
-            setTextColor(kit.ink)
-            minHeight = kit.px(52)
-            isChecked = Updater.auto(this@MainActivity)
-            setOnCheckedChangeListener { _, on -> Updater.setAuto(this@MainActivity, on) }
+        add(switch("Tự cập nhật khi có Wi-Fi", Updater.auto(this)) { Updater.setAuto(this, it) }, 6)
+
+        heading("Giọng đọc camera")
+        add(switch("Đọc khi sắp tới camera", Voice.isOn(this)) { Voice.setOn(this, it) }, 6)
+        add(switch("Đọc cả camera chưa chắc chắn", Voice.readsMaybe(this)) { Voice.setReadsMaybe(this, it) })
+        voiceText = kit.text("", 16f, kit.muted)
+        add(voiceText, 4)
+        add(kit.button("Nghe thử", R.drawable.ic_volume_up) {
+            (voice ?: Voice(this).also { voice = it }).say("Phía trước 300 mét có camera phạt nguội.")
+            refresh()
+        }, 10)
+        voiceFix = kit.button("Cài giọng tiếng Việt", null, Kit.SIGN, Color.WHITE) {
+            voice?.close()
+            voice = null // cài xong bấm Nghe thử thì mở lại từ đầu
+            runCatching { startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)) }
+                .onFailure { runCatching { startActivity(Intent("com.android.settings.TTS_SETTINGS")) } }
         }
-        add(auto, 6)
+        add(voiceFix, 8)
 
         heading("Thử tại nhà")
         add(kit.button("Gửi thử sang đồng hồ", R.drawable.ic_watch) {
@@ -261,6 +272,17 @@ class MainActivity : Activity() {
     private fun bars(i: WindowInsets): Pair<Int, Int> =
         if (Build.VERSION.SDK_INT >= 30) i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()).let { it.top to it.bottom }
         else i.systemWindowInsetTop to i.systemWindowInsetBottom
+
+    @Suppress("UseSwitchCompatOrMaterialCode") // app không dùng AppCompat
+    private fun switch(label: String, on: Boolean, onChange: (Boolean) -> Unit) = Switch(this).apply {
+        text = label
+        textSize = 17f
+        typeface = Kit.regular(this@MainActivity)
+        setTextColor(kit.ink)
+        minHeight = kit.px(52)
+        isChecked = on
+        setOnCheckedChangeListener { _, v -> onChange(v) }
+    }
 
     // --- chuẩn bị ---
 
@@ -401,6 +423,11 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    override fun onDestroy() {
+        voice?.close()
+        super.onDestroy()
+    }
+
     // --- gói biển báo ---
 
     @Deprecated("Activity thường, không dùng AndroidX")
@@ -471,6 +498,10 @@ class MainActivity : Activity() {
         items.forEach { it.update() }
         refreshUpdate()
         refreshPack()
+        val missing = voice?.state == Voice.State.NO_VIETNAMESE || voice?.state == Voice.State.NO_ENGINE
+        voiceText.text = if (missing) "Máy chưa có giọng tiếng Việt nên app chỉ kêu bíp. Cài giọng tiếng Việt rồi bấm Nghe thử lại."
+        else "Ví dụ: “Phía trước 300 mét có camera phạt nguội.” Âm lượng theo nút chỉnh nhạc. Đang gọi điện thì app không đọc."
+        voiceFix.visibility = if (missing) View.VISIBLE else View.GONE
         val reports = ReportLog.lines(this).size
         val s = if (reports == 0) "Đang lái mà thấy app báo sai hoặc thiếu, bấm nút lá cờ trên bản đồ. App ghi lại chỗ đó để lần quét sau xem trước."
         else "Đã ghi $reports chỗ. Tệp gửi đi có vị trí từng chỗ, chỉ gửi cho người bạn tin."

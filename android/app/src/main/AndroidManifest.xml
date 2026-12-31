@@ -22,6 +22,8 @@
     <!-- Connect IQ SDK làm việc qua app Garmin Connect; Android 11+ phải khai báo mới thấy được app này. -->
     <queries>
         <package android:name="com.garmin.android.apps.connectmobile" />
+        <!-- Bộ đọc chữ của máy, để đọc cảnh báo camera. -->
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
 
     <application

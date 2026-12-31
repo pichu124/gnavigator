@@ -25,6 +25,7 @@ import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
@@ -70,6 +71,7 @@ class HomeActivity : Activity() {
     private lateinit var sheet: LinearLayout
     private lateinit var recenter: View
     private lateinit var report: View
+    private lateinit var sound: ImageView
     private var sheetTitle: TextView? = null
     private var sheetSub: TextView? = null
     private var watchText: TextView? = null
@@ -237,6 +239,15 @@ class HomeActivity : Activity() {
             visibility = View.GONE
         }
         root.addView(report, FrameLayout.LayoutParams(px(56), px(56), Gravity.BOTTOM or Gravity.START))
+        sound = kit.iconButton(R.drawable.ic_volume_up, "Tắt giọng đọc", kit.surface, kit.link, 56) {
+            Voice.setOn(this, !Voice.isOn(this))
+            Toast.makeText(this, if (Voice.isOn(this)) "Đã bật giọng đọc camera" else "Đã tắt giọng đọc camera", Toast.LENGTH_SHORT).show()
+            refresh()
+        }.apply {
+            elevation = px(4).toFloat()
+            visibility = View.GONE
+        }
+        root.addView(sound, FrameLayout.LayoutParams(px(56), px(56), Gravity.BOTTOM or Gravity.START))
         sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             elevation = px(8).toFloat()
@@ -248,9 +259,9 @@ class HomeActivity : Activity() {
     }
 
     private fun placeRecenter() {
-        for (v in listOf(recenter, report)) {
+        for (v in listOf(recenter, report, sound)) {
             val lp = v.layoutParams as FrameLayout.LayoutParams
-            val bottom = sheet.height + px(12)
+            val bottom = sheet.height + px(12) + if (v === sound && !DriveService.isDemo) px(68) else 0 // nằm trên nút lá cờ
             if (lp.bottomMargin == bottom) continue
             lp.setMargins(px(12), 0, px(12), bottom)
             v.post { v.layoutParams = lp }
@@ -292,7 +303,12 @@ class HomeActivity : Activity() {
         if (!busy) hud.big = false
         searchBar.visibility = if (nav || h.guiding || hud.big) View.GONE else View.VISIBLE
         recenter.visibility = if (map.auto || hud.big) View.GONE else View.VISIBLE
-        report.visibility = if (DriveService.running && !DriveService.isDemo && !hud.big) View.VISIBLE else View.GONE
+        val driving = DriveService.running && !hud.big
+        sound.visibility = if (driving) View.VISIBLE else View.GONE
+        val on = Voice.isOn(this)
+        sound.setImageResource(if (on) R.drawable.ic_volume_up else R.drawable.ic_volume_off)
+        sound.contentDescription = if (on) "Tắt giọng đọc" else "Bật giọng đọc"
+        report.visibility = if (driving && !DriveService.isDemo) View.VISIBLE else View.GONE
         map.visibility = if (hud.big) View.INVISIBLE else View.VISIBLE
         if (nav) map.setRoute(Navigator.route) else if (chosen == null) map.setRoute(DriveService.line?.route)
         val kind = when {
