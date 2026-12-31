@@ -146,8 +146,9 @@ class MainActivity : Activity() {
         heading("Thử tại nhà")
         add(kit.button("Gửi thử sang đồng hồ", R.drawable.ic_watch) {
             WatchLink.start(this)
-            WatchLink.sendSample()
-            Toast.makeText(this, "Đồng hồ sẽ rung và hiện mũi tên rẽ phải trong 10 giây.", Toast.LENGTH_LONG).show()
+            val arrow = WatchLink.sendSample()
+            Toast.makeText(this, if (arrow) "Đồng hồ sẽ rung và hiện mũi tên rẽ phải trong 10 giây."
+                else "Đang dẫn đường nên chỉ thử rung, chỉ dẫn trên đồng hồ vẫn giữ nguyên.", Toast.LENGTH_LONG).show()
         }, 12)
         add(kit.button("Chạy thử qua một camera", R.drawable.ic_speed) {
             if (!DriveService.hasLocation(this)) askLocation()
@@ -263,7 +264,9 @@ class MainActivity : Activity() {
             }
         })
         WatchLink.start(this)
-        Roads.load(this)
+        Roads.load(this, onFail = {
+            if (!isDestroyed) Toast.makeText(this, "Chưa mở được dữ liệu đường. Đóng hẳn app rồi mở lại; vẫn vậy thì cài lại bản mới nhất.", Toast.LENGTH_LONG).show()
+        })
         installAfterGrant = savedInstanceState == null && intent.getBooleanExtra(INSTALL, false)
         if (installAfterGrant && !Updater.mayInstall(this)) explainInstall()
     }
@@ -444,10 +447,12 @@ class MainActivity : Activity() {
 
     private fun refreshPack() {
         val p = Roads.pack
-        val s = if (p == null) "Chưa nạp. Có gói thì app báo biển sắp tới khi đang chạy, hiện biển tốc độ trên bản đồ và thêm camera thấy trong ảnh."
+        val s = if (p == null && Roads.packBroken) "Tệp gói trong máy bị hỏng nên chưa dùng được. " +
+            (if (PackSync.isOn(this)) "Bấm Kiểm tra gói mới để tải lại." else "Hãy chọn lại tệp gói.")
+        else if (p == null) "Chưa nạp. Có gói thì app báo biển sắp tới khi đang chạy, hiện biển tốc độ trên bản đồ và thêm camera thấy trong ảnh."
         else "Đang dùng ${p.signs.size} biển, ${p.cameras.size} camera. Có thể sai hoặc đã cũ, hãy nhìn biển thật. " + (Roads.data?.signLimitCount ?: 0).let { n -> if (n > 0) "$n đoạn đường lấy giới hạn tốc độ theo biển." else "Gói này chưa có giới hạn tốc độ." } + "\n${p.note}"
         if (packText.text.toString() != s) packText.text = s
-        packRemove.visibility = if (p == null) View.GONE else View.VISIBLE
+        packRemove.visibility = if (p == null && !Roads.packBroken) View.GONE else View.VISIBLE
         val on = PackSync.isOn(this)
         val at = PackSync.checkedAt(this)
         val sync = when {

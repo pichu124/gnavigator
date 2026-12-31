@@ -15,6 +15,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import io.github.pichu124.gnavigator.DriveService
 import io.github.pichu124.gnavigator.HomeActivity
 import io.github.pichu124.gnavigator.ListenerJob
@@ -53,6 +54,11 @@ object Updater {
 
     /** Màn hình đang mở của app; bản mới không tự cài lúc đang dùng. */
     var screen: Context? = null
+        set(c) {
+            field = c
+            // App nằm sẵn nhiều ngày thì chỉ hiện lại chứ không mở lại từ đầu.
+            if (c != null) PackSync.onAppOpened(c)
+        }
 
     fun currentCode(c: Context) = c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode.toInt()
     fun currentName(c: Context) = c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: ""
@@ -224,26 +230,33 @@ object Updater {
 
     // --- chạy ngầm ---
 
+    /** Lịch chung cho app và gói biển báo: còn một thứ đang tự cập nhật thì còn chạy. */
     fun schedule(c: Context) {
         val js = c.getSystemService(JobScheduler::class.java)
-        if (!auto(c)) return js.cancel(JOB_ID)
-        if (js.getPendingJob(JOB_ID) != null) return
+        if (!auto(c) && !PackSync.isOn(c)) return js.cancel(JOB_ID)
+        // Lịch của bản trước chờ máy nghỉ hẳn, có máy nhiều ngày không tới lượt: đặt lại.
+        if (js.getPendingJob(JOB_ID)?.isRequireDeviceIdle == false) return
         js.schedule(JobInfo.Builder(JOB_ID, ComponentName(c, UpdateJob::class.java))
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
-            .setRequiresDeviceIdle(true)
             .setPeriodic(24 * 60 * 60 * 1000L)
             .setPersisted(true)
             .build())
     }
 
-    /** Lúc máy nghỉ và có Wi-Fi: tải, rồi cài nếu đã được phép và không ai đang dùng app. */
+    /** Mỗi ngày, khi có Wi-Fi: tải, rồi cài nếu đã được phép, máy đang tắt màn hình và không ai đang dùng app. */
     internal fun inBackground(c: Context, onDone: () -> Unit) {
         val app = c.applicationContext
+        // Gói trước: cài app xong thì app bị khởi động lại, việc sau đó sẽ dở dang.
+        PackSync.check(app) { if (auto(app)) appInBackground(app, onDone) else onDone() }
+    }
+
+    private fun appInBackground(app: Context, onDone: () -> Unit) {
         check(app) {
             if (step == Step.READY && screen == null && !driving) {
-                if (mayInstall(app) && Build.VERSION.SDK_INT >= 31) install(app) else notifyReady(app)
+                val asleep = !app.getSystemService(PowerManager::class.java).isInteractive
+                if (asleep && mayInstall(app) && Build.VERSION.SDK_INT >= 31) install(app) else notifyReady(app)
             }
-            PackSync.check(app) { onDone() }
+            onDone()
         }
     }
 

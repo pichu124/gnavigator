@@ -6,7 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 
-/** Mỗi ngày một lần, lúc máy nghỉ và có Wi-Fi. */
+/** Mỗi ngày một lần, khi có Wi-Fi. */
 class UpdateJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Updater.inBackground(this) { jobFinished(params, false) }

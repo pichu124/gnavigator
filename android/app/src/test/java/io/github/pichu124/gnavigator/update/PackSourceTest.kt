@@ -4,6 +4,7 @@ import java.io.IOException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,5 +41,38 @@ class PackSourceTest {
         assertTrue(PackSource.shrunk(26_000, 15_000))
         assertFalse(PackSource.shrunk(26_000, 25_000))
         assertFalse(PackSource.shrunk(0, 10))
+    }
+
+    @Test fun `bị từ chối vì thiếu quyền thì phải đổi mã, vì hỏi nhiều quá thì không`() {
+        fun failed(busy: Boolean) = PackSource { _, _ -> PackSource.Answer(403, null, busy) { byteArrayOf().inputStream() } }.fetch("ma", null) as PackSource.Result.Failed
+        assertTrue(failed(busy = false).tokenBad)
+        assertFalse(failed(busy = true).tokenBad)
+    }
+
+    @Test fun `mã chỉ gửi tới máy chủ của GitHub`() {
+        val u = java.net.URL(PackSource.FILE)
+        assertEquals("https" to "api.github.com", u.protocol to u.host)
+    }
+
+    @Test fun `mất mạng không tính là đã kiểm tra, nhưng không gọi dồn`() {
+        val min = 60_000L
+        val now = 1_000_000 * min
+        fun due(answeredAgo: Long, triedAgo: Long) = PackSource.due(now, now - answeredAgo * min, now - triedAgo * min)
+        assertTrue("chưa hỏi lần nào", PackSource.due(now, 0, 0))
+        assertFalse("vừa hỏi xong", due(60, 60))
+        assertTrue("đã nửa ngày", due(12 * 60 + 1, 12 * 60 + 1))
+        assertFalse("vừa hỏng", due(24 * 60, 5))
+        assertTrue("hỏng một lúc rồi", due(24 * 60, 16))
+        assertTrue("đồng hồ máy bị vặn lùi", due(-60, -60))
+    }
+
+    @Test fun `dấu của gói chỉ dùng khi máy đang giữ đúng gói đó`() {
+        val pack = byteArrayOf(1, 2, 3)
+        val sha = PackSource.sha(pack)
+        assertEquals("dau", PackSource.seen("dau", sha, pack) { true })
+        assertNull("đã nạp tay gói khác", PackSource.seen("dau", sha, byteArrayOf(9)) { true })
+        assertNull("tệp không còn", PackSource.seen("dau", sha, null) { true })
+        assertNull("tệp đúng nhưng bản app này không đọc được", PackSource.seen("dau", sha, pack) { false })
+        assertNull("bản cũ chưa ghi lại gói nào", PackSource.seen("dau", null, pack) { true })
     }
 }
