@@ -46,6 +46,29 @@ module TextFit {
         return lines;
     }
 
+    // Tách "Phố A, rồi rẽ trái" (điện thoại thêm khi hai chỗ rẽ sát nhau) thành ["Phố A", "rồi rẽ trái"]; không có đuôi thì phần sau rỗng.
+    function splitNext(text as String) as Array<String> {
+        var at = text.find(", rồi ");
+        if (at == null) {
+            return [text, ""] as Array<String>;
+        }
+        return [text.substring(0, at) as String, text.substring(at + 2, text.length()) as String] as Array<String>;
+    }
+
+    // Vẽ một dòng ở giữa (x, y) bằng cỡ chữ lớn nhất trong fonts (xếp từ lớn tới nhỏ) còn vừa maxW; vẫn không vừa thì cắt.
+    function drawLine(dc as Graphics.Dc, text as String, x as Number, y as Number,
+            fonts as Array<Graphics.FontDefinition>, maxW as Number) as Void {
+        var font = fonts[fonts.size() - 1];
+        for (var i = 0; i < fonts.size(); i++) {
+            if (dc.getTextWidthInPixels(text, fonts[i]) <= maxW) {
+                font = fonts[i];
+                break;
+            }
+        }
+        dc.drawText(x, y, font, wrapWords(dc, text, font, maxW, 1)[0],
+            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
     // Bỏ dấu "/" treo ở đầu hoặc cuối dòng (tên đường kiểu "Vành đai 2 / Đường Láng" ngắt đúng chỗ "/").
     function trimSlash(line as String) as String {
         var s = line;

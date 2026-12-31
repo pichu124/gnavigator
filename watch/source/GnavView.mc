@@ -141,7 +141,9 @@ class GnavView extends WatchUi.View {
         // Khoảng cách tới lượt rẽ: số lớn + đơn vị nhỏ
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         var distY = (h * 0.50).toNumber();
-        if (_session.state.stepM < 0) {
+        if (_session.state.noStep()) {
+            // Đang tìm lại đường: không có khoảng cách nào để hiện, tên đường bên dưới nói rõ.
+        } else if (_session.state.stepM < 0) {
             dc.drawText(cx, distY, Graphics.FONT_LARGE, "Đang tới",
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         } else {
@@ -158,11 +160,20 @@ class GnavView extends WatchUi.View {
                 Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
-        // Tên đường, tối đa hai dòng
+        // Tên đường, tối đa hai dòng. Có việc phải làm ngay sau chỗ rẽ thì dòng hai dành cho nó, tên dài không được đẩy mất.
         var font = Graphics.FONT_MEDIUM;
         var lineH = dc.getFontHeight(font);
-        var lines = TextFit.wrapWords(dc, _session.state.road, font, (w * 0.70).toNumber(), 2);
+        var roomW = (w * 0.70).toNumber();
         var y = (h * 0.61).toNumber() + lineH / 2;
+        var parts = TextFit.splitNext(_session.state.road);
+        var lines = [] as Array<String>;
+        if (parts[1].length() > 0) {
+            var fonts = [font, Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontDefinition>;
+            TextFit.drawLine(dc, parts[0], cx, y, fonts, roomW);
+            TextFit.drawLine(dc, parts[1], cx, y + lineH, fonts, roomW);
+        } else {
+            lines = TextFit.wrapWords(dc, _session.state.road, font, roomW, 2);
+        }
         for (var i = 0; i < lines.size(); i++) {
             dc.drawText(cx, y + i * lineH, font, lines[i],
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -180,6 +191,13 @@ class GnavView extends WatchUi.View {
     function drawSigns(dc as Graphics.Dc, w as Number, h as Number) as Void {
         Signs.speed(dc, _session.state, (w * 0.11).toNumber(), (h * 0.50).toNumber(), (30 * w / 454.0).toNumber());
         Signs.camera(dc, _session.state, (w * 0.89).toNumber(), (h * 0.48).toNumber(), w / 454.0);
+        // Mất GPS thì tốc độ và camera không còn đúng: nói ra, vì chỉ dẫn rẽ vẫn hiện như thường.
+        if (_session.guiding && _session.gpsLost()) {
+            dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(w / 2, (h * 0.94).toNumber(), Graphics.FONT_XTINY, "Mất GPS",
+                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            return;
+        }
         // Cài đặt chung của đồng hồ tắt rung thì mọi cảnh báo đều im: phải nói ra.
         if (_session.live && !System.getDeviceSettings().vibrateOn) {
             dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
@@ -204,8 +222,9 @@ class GnavView extends WatchUi.View {
         dc.setPenWidth(1);
 
         var silent = _session.silentSeconds() > 0;
-        dc.setColor(silent ? Graphics.COLOR_RED : Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.20).toNumber(), Graphics.FONT_TINY, silent ? "Mất tín hiệu" : "km/h", center);
+        var lost = _session.gpsLost();
+        dc.setColor(silent ? Graphics.COLOR_RED : (lost ? Graphics.COLOR_YELLOW : Graphics.COLOR_LT_GRAY), Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.20).toNumber(), Graphics.FONT_TINY, silent ? "Mất tín hiệu" : (lost ? "Mất GPS" : "km/h"), center);
         dc.setColor(state.over ? Graphics.COLOR_RED : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, (h * 0.40).toNumber(), Graphics.FONT_NUMBER_HOT,
             (state.speedKmh < 0 || silent) ? "--" : state.speedKmh.toString(), center);

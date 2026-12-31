@@ -27,9 +27,15 @@ module MapFrame {
             dc.setColor(state.over ? Graphics.COLOR_RED : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
             if (session.driving && state.speedKmh >= 0) {
                 dc.drawText(cx, topY, Graphics.FONT_MEDIUM, state.speedKmh + " km/h", center);
+            } else if (session.gpsLost()) {
+                dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(cx, topY, Graphics.FONT_TINY, "Mất GPS", center);
             } else {
                 dc.drawText(cx, topY, Graphics.FONT_TINY, "Hết dẫn đường", center);
             }
+        } else if (state.noStep()) {
+            // Đang tìm lại đường: không phải "Đang tới"; lời giải thích nằm ở dải dưới.
+            Arrows.draw(dc, state.maneuver, cx, topY, 0.6 * w / 454.0);
         } else {
             var text = "Đang tới";
             var size = Graphics.FONT_TINY; // chữ dài, cỡ lớn thì bị mép tròn cắt
@@ -46,11 +52,20 @@ module MapFrame {
 
         var warn = note.length() > 0;
         var bottom = warn ? note : (session.guiding ? state.road : state.hereRoad);
-        var room = (w * 0.62).toNumber(); // mặt tròn, chữ dài hơn thì bị mép cắt
-        var font = (dc.getTextWidthInPixels(bottom, Graphics.FONT_TINY) <= room) ? Graphics.FONT_TINY : Graphics.FONT_XTINY;
-        var lines = TextFit.wrapWords(dc, bottom, font, room, 1);
+        var small = [Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontDefinition>;
+        var parts = (warn || !session.guiding) ? [bottom, ""] as Array<String> : TextFit.splitNext(bottom);
+        var then = parts[1];
+        var nameY = 0.87;
+        if (then.length() > 0) {
+            // Có việc phải làm ngay sau chỗ rẽ: thêm một dòng riêng, vì tên đường dài sẽ đẩy nó ra khỏi màn.
+            nameY = 0.81;
+            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+            dc.fillRectangle(0, (h * 0.77).toNumber(), w, (h * 0.06).toNumber());
+            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            TextFit.drawLine(dc, then, cx, (h * 0.89).toNumber(), small, (w * 0.60).toNumber());
+        }
         dc.setColor(warn ? Graphics.COLOR_YELLOW : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.87).toNumber(), font, lines[0], center);
+        TextFit.drawLine(dc, parts[0], cx, (h * nameY).toNumber(), small, (w * 0.62).toNumber()); // mặt tròn, chữ dài hơn thì bị mép cắt
         Signs.speed(dc, state, (w * 0.12).toNumber(), (h * 0.50).toNumber(), (34 * w / 454.0).toNumber());
         if (state.cameraM >= 0 || state.maybeCameraM >= 0) {
             // Nền đen để chữ đọc được trên bản đồ.

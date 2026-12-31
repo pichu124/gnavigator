@@ -120,6 +120,9 @@ class LiveMap extends WatchUi.View {
             if (piece == null || (_zoom == 3 && _session.pieces[2] == null)) {
                 note = "Đang nhận bản đồ";
             }
+            if (_session.guiding && _session.gpsLost() && _session.silentSeconds() == 0) {
+                note = "Mất GPS"; // không dẫn đường thì dải trên đã nói
+            }
         }
         MapFrame.draw(dc, _session, note);
         _drawMs = System.getTimer() - start;
@@ -149,7 +152,7 @@ class LiveMap extends WatchUi.View {
         if (ahead > MAX_AHEAD_MS) {
             ahead = MAX_AHEAD_MS;
         }
-        var run = (_session.headingKnown && _session.state.speedKmh > 0) ? _session.state.speedKmh * ahead / 3600.0 : 0.0;
+        var run = (_session.headingKnown && _session.runKmh > 0) ? _session.runKmh * ahead / 3600.0 : 0.0;
         var course = Math.toRadians(_session.heading);
         var east = (run * Math.sin(course)).toFloat();
         var north = (run * Math.cos(course)).toFloat();
@@ -168,6 +171,9 @@ class LiveMap extends WatchUi.View {
     private function facing() as Number {
         var now = System.getTimer();
         var kmh = _session.state.speedKmh;
+        if (_session.gpsLost() && _session.headingKnown) {
+            return _session.heading; // trong hầm dài vẫn đang chạy xe: đừng quay theo cổ tay
+        }
         if (kmh >= RIDE_KMH) {
             _rodeMs = now;
         }

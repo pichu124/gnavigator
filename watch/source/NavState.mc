@@ -72,6 +72,26 @@ class NavState {
         }
     }
 
+    // Giờ đến và quãng còn lại có thể thiếu trong thông điệp thật: thiếu thì là không biết, không phải số của lần trước.
+    function forgetRemaining() as Void {
+        etaMin = -1;
+        remainM = -1;
+    }
+
+    // Hết dẫn đường: chuyến sau không được thấy lại gì của chuyến này.
+    function clearGuidance() as Void {
+        maneuver = "?";
+        stepM = -1;
+        stepTotalM = 0;
+        road = "";
+        forgetRemaining();
+    }
+
+    // Chưa có bước nào để chỉ: đang tìm lại đường, hoặc không đọc được. Khác với "đang tới" (stepM cũng là -1).
+    function noStep() as Boolean {
+        return stepM < 0 && maneuver.equals("?");
+    }
+
     function clearSpeed() as Void {
         limit = 0;
         limitConfirmed = false;
@@ -84,6 +104,9 @@ class NavState {
 
     // 0..1: đã đi được bao nhiêu phần của bước hiện tại.
     function progress() as Float {
+        if (noStep()) {
+            return 0.0;
+        }
         if (stepTotalM <= 0 || stepM < 0) {
             return (stepM < 0) ? 1.0 : 0.0;
         }

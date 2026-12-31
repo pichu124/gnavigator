@@ -91,6 +91,7 @@ class Session {
     var lon as Number = 0;
     var heading as Number = 0;          // độ, 0 = bắc, theo chiều kim đồng hồ
     var headingKnown as Boolean = false; // chưa rõ hướng thì đừng đẩy xe tới
+    var runKmh as Number = 0;           // tốc độ biết gần nhất; mất GPS thì xe đứng ở chỗ đã đẩy tới, không giật lùi
     var positionMs as Number = 0;       // xe ở chỗ đó lúc nào, theo đồng hồ này
     var pieces as Array<RoadPiece?> = [null, null, null] as Array<RoadPiece?>; // 0: gần, mọi đường; 1: rộng; 2: xa, chỉ trục chính
     private var _pieceBoxes as Array<ChunkBox> = [new ChunkBox(), new ChunkBox(), new ChunkBox()] as Array<ChunkBox>;
@@ -136,17 +137,20 @@ class Session {
             var x = data.get("x");
             if (x instanceof String && x.equals("end")) {
                 guiding = false;
+                state.clearGuidance();
                 _routeBox.forget();
                 route = [] as Array<Number>;
             } else if (x instanceof String && x.equals("stop")) {
                 driving = false;
                 hasPosition = false;
                 headingKnown = false;
+                runKmh = 0;
                 pieces = [null, null, null] as Array<RoadPiece?>;
                 state.clearSpeed();
             }
         } else if (k.equals("g")) {
             guiding = true;
+            state.forgetRemaining();
             state.apply(data);
             if (data.get("kmh") != null) { // điện thoại gộp luôn tốc độ và vị trí vào đây
                 driving = true;
@@ -159,7 +163,7 @@ class Session {
         } else if (k.equals("a")) {
             var p = data.get("p");
             if (p instanceof String) {
-                Alerts.play(p);
+                Alerts.enqueue(p);
             }
         } else if (k.equals("p")) {
             var q = data.get("q");
@@ -180,6 +184,9 @@ class Session {
     }
 
     private function onPosition(data as Dictionary) as Void {
+        if (state.speedKmh >= 0) {
+            runKmh = state.speedKmh;
+        }
         var y = data.get("y");
         var x = data.get("x");
         var h = data.get("h");
@@ -209,6 +216,11 @@ class Session {
             var u = data.get("u");
             pieces[l] = new RoadPiece(y, x, points, (u instanceof Number) ? u : 1);
         }
+    }
+
+    // Điện thoại vẫn gửi nhưng không có vị trí dùng được (hầm, tắt Vị trí): nó báo bằng kmh = -1.
+    function gpsLost() as Boolean {
+        return live && driving && state.speedKmh < 0;
     }
 
     // Số giây im lặng nếu đã coi là mất tín hiệu; 0 nếu vẫn ổn hoặc đang chạy dữ liệu mẫu.
