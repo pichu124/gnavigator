@@ -715,8 +715,9 @@ class HomeActivity : Activity() {
         fun keep(kind: ReportLog.Kind) {
             if (done) return
             done = true
-            ReportLog.add(this, ReportLog.line(now, kind, at.lat, at.lon, e?.heading ?: at.bearing, e?.speedKmh ?: 0, e?.limit?.kmh ?: 0, e?.road.orEmpty()))
-            Toast.makeText(this, "Đã ghi. Xem và gửi trong Cài đặt.", Toast.LENGTH_SHORT).show()
+            ReportLog.add(this, ReportLog.line(now, kind, at.lat, at.lon, e?.heading ?: at.bearing, e?.speedKmh ?: 0, e?.limit?.kmh ?: 0, e?.road.orEmpty())) { error ->
+                Toast.makeText(applicationContext, error ?: "Đã ghi. Xem và gửi trong Cài đặt.", Toast.LENGTH_SHORT).show()
+            }
         }
         val dialog = AlertDialog.Builder(this).setTitle("Chỗ này sai gì?")
             .setItems(ReportLog.Kind.entries.map { it.label }.toTypedArray()) { _, i -> keep(ReportLog.Kind.entries[i]) }
@@ -836,7 +837,7 @@ class HomeActivity : Activity() {
     }
 
     /** Vì sao lần tính vừa rồi không ra tuyến: tên trong Navigator.PlanFailure. */
-    private fun planFailure(): String? = null // GHÉP: Navigator.lastPlanFailure?.name
+    private fun planFailure(): String? = Navigator.lastPlanFailure?.name
 
     private fun showWholeRoute() = sheet.post { if (preview != null && !Navigator.active) map.showRoute(insetTop + px(86), (if (side) barBottom else sheetBox.height) + px(24)) }
 

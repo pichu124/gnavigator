@@ -16,7 +16,7 @@ chậm vẫn đủ lượt cho cả chỉ đường lẫn vị trí.
 | `d` | số | mét tới bước kế tiếp; `-1` khi đang tới |
 | `n` | chữ | tên hiện trên đồng hồ: tên đường, hoặc đường đang hướng tới, hoặc điểm đến; khi app tự dẫn mà sau chỗ rẽ này 80 m đã có việc tiếp thì thêm ", rồi rẽ trái" (rẽ phải, quay đầu, vào vòng xuyến, tới nơi) |
 | `e` | số | giờ đến, tính bằng phút trong ngày (0–1439); có thể thiếu, khi đó đồng hồ không hiện (không giữ số cũ) |
-| `rm` | số | quãng còn lại (m); có thể thiếu, như `e` |
+| `rm` | số | quãng còn lại (m); có thể thiếu, như `e`. Đang lệch tuyến thì cả hai là -1: không hiện |
 | `rs` | số | thời gian còn lại (giây); có thể thiếu |
 
 Ví dụ: `{"v":1,"k":"g","m":"R","d":250,"n":"Nguyễn Thị Minh Khai","e":458,"rm":4000,"rs":660}`
