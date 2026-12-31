@@ -9,7 +9,8 @@ import java.util.Locale
  * - Bỏ thông điệp giống hệt cái cùng loại vừa gửi, trừ khi đã quá [keepAliveMs].
  * - Mỗi lúc chỉ một thông điệp đang gửi; trong lúc chờ, mỗi loại chỉ giữ cái mới nhất.
  * - Dẫn đường và tốc độ cùng chờ thì gộp thành một thông điệp `g`, để đường truyền chậm vẫn đủ lượt cho cả hai.
- * - Thứ tự ưu tiên: rung, lệnh, dẫn đường, tốc độ và vị trí, camera quanh đây, hình tuyến, bản đồ quanh xe. Rung chờ quá lâu thì bỏ.
+ * - Rung chia ba nhóm (rẽ, camera, tốc độ), mỗi nhóm một chỗ chờ để cái nọ không đè mất cái kia.
+ * - Thứ tự ưu tiên: rung rẽ, rung camera, rung tốc độ, lệnh, dẫn đường, tốc độ và vị trí, camera quanh đây, hình tuyến, bản đồ quanh xe. Rung chờ quá lâu thì bỏ.
  *
  * Không phụ thuộc Android để kiểm thử được bằng JUnit.
  */
@@ -18,7 +19,7 @@ class Relay(
     private val now: () -> Long,
     private val keepAliveMs: Long = 10_000,
 ) {
-    private data class Item(val msg: Map<String, Any>, val at: Long)
+    private data class Item(val msg: Map<String, Any>, val at: Long, val again: Boolean = false)
 
     private val current = HashMap<String, Map<String, Any>>() // trạng thái muốn đồng hồ có
     private val delivered = HashMap<String, Item>()
@@ -33,6 +34,13 @@ class Relay(
     private var lastSendAt = Long.MIN_VALUE / 2
     private var lastStateAt = Long.MIN_VALUE / 2 // lần gửi g hoặc s gần nhất
     private val retries = HashMap<String, Int>()
+    private var sending: Item? = null
+    /** Từ lần chỉ dẫn gửi hỏng gần nhất đã có gì sang được chưa. Chưa thì đồng hồ mất kết nối, thử dồn dập không ích gì. */
+    private var alive = false
+    // Trả lời của thư viện không nói là cho tin nào. Bỏ một tin vì quá hạn thì trả lời muộn của nó có thể tới lúc đang gửi tin sau.
+    private var owed = 0 // số tin đã bỏ mà trả lời có thể còn tới
+    private var doubtAt: Long? = null // đang gửi dở mà đã có một trả lời, không rõ của tin nào
+    private var doubtOk = false
 
     var offered = 0; private set
     var sent = 0; private set
@@ -48,6 +56,7 @@ class Relay(
             "c" -> "c:${msg["x"]}"
             "r" -> "r:${msg["i"]}"
             "b" -> mapKind(msg["l"]) + msg["i"]
+            "a" -> when (msg["p"]) { "K" -> CAMERA; "V" -> SPEED; else -> TURN }
             else -> type
         }
         offered++
@@ -64,7 +73,7 @@ class Relay(
                 forget("p")
                 forgetAll("b")
             }
-        } else if (kind != "a") {
+        } else if (type != "a") {
             // Tuyến mới, mảnh bản đồ mới có thể ít khối hơn cái cũ.
             if (type == "r" && msg["i"] == 0) forgetAll("r:")
             if (type == "b" && msg["i"] == 0) forgetAll(mapKind(msg["l"]))
@@ -79,7 +88,7 @@ class Relay(
             if (current.put(kind, msg) != msg) retries.remove(kind)
         }
         val last = delivered[kind]
-        if (kind != "a" && type != "c" && last != null && last.msg == msg && now() - last.at < keepAliveMs) {
+        if (type != "a" && type != "c" && last != null && last.msg == msg && now() - last.at < keepAliveMs) {
             skipped++
             pending.remove(kind)
             return
@@ -88,11 +97,29 @@ class Relay(
         dispatchNext()
     }
 
-    /** Gọi khi lần gửi trước xong (thành công hay lỗi). */
+    /** Gọi khi có trả lời cho lần gửi trước (thành công hay lỗi). */
     @Synchronized
     fun onComplete(ok: Boolean) {
+        if (inFlight != null && owed > 0) {
+            // Của tin đã bỏ hay của tin này? Đợi thêm một chút: có trả lời thứ hai thì nó mới là của tin này.
+            owed--
+            doubtAt = now()
+            doubtOk = ok
+            dispatchNext()
+            return
+        }
+        if (inFlight == null) {
+            owed = (owed - 1).coerceAtLeast(0) // tin đã bỏ, giờ mới trả lời
+            return
+        }
+        finish(ok)
+        dispatchNext()
+    }
+
+    private fun finish(ok: Boolean) {
         val kind = inFlight ?: return
         inFlight = null
+        doubtAt = null
         if (ok) {
             val ms = now() - lastSendAt
             linkMs = (linkMs * 3 + ms) / 4
@@ -100,14 +127,33 @@ class Relay(
             t.n++
             t.sum += ms
             t.max = maxOf(t.max, ms)
-            retries.clear() // đường truyền còn sống: những cái đã bỏ cuộc được thử lại
-        }
-        if (!ok) {
+            linkWorks()
+        } else {
             failed++
-            delivered.remove(kind) // lần sau gửi lại dù nội dung giống
-            if (merged) delivered.remove("s")
+            lost(kind)
+            // Báo rẽ chỉ phát một lần, mất là lỡ chỗ rẽ: gửi lại một lần. Giữ giờ cũ nên quá hạn thì vẫn bỏ.
+            if (kind == TURN && TURN !in pending) sending?.takeIf { !it.again }?.let { pending[TURN] = it.copy(again = true) }
         }
-        dispatchNext()
+    }
+
+    /** Hết giờ đợi mà chỉ có một trả lời không rõ của tin nào: coi như tin này chưa chắc đã tới, để keepAlive gửi lại. Riêng rung thì thôi, kẻo rung hai lần. */
+    private fun giveUpDoubt() {
+        val kind = inFlight ?: return
+        inFlight = null
+        doubtAt = null
+        lost(kind)
+        if (doubtOk) linkWorks()
+    }
+
+    private fun lost(kind: String) {
+        delivered.remove(kind) // lần sau gửi lại dù nội dung giống
+        if (merged) delivered.remove("s")
+        if (kind == "g") alive = false
+    }
+
+    private fun linkWorks() {
+        alive = true
+        retries.clear() // đường truyền còn sống: những cái đã bỏ cuộc được thử lại
     }
 
     /** Thông điệp này có đang là trạng thái được nhắc lại không. */
@@ -122,7 +168,8 @@ class Relay(
     @Synchronized
     fun keepAlive() {
         for ((kind, msg) in current) {
-            if (kind == "g") continue // đã có nhịp nhắc lại ở dưới
+            // Nhịp nhắc lại ở dưới tính cả s, mà s đi mỗi giây: g hỏng thì phải tự gửi lại, miễn là đường truyền còn chạy.
+            if (kind == "g" && !alive) continue
             val n = retries[kind] ?: 0
             if (kind in delivered || kind in pending || n >= MAX_RETRIES) continue
             retries[kind] = n + 1
@@ -136,8 +183,10 @@ class Relay(
     /** Đồng hồ vừa kết nối lại: gửi lại toàn bộ trạng thái. */
     @Synchronized
     fun reset() {
+        if (inFlight != null) owed++
         inFlight = null
-        pending.clear()
+        doubtAt = null
+        pending.keys.retainAll { it in ALERTS } // rung không phải trạng thái, bỏ là mất; quá hạn thì tự bị loại
         resend()
     }
 
@@ -190,14 +239,22 @@ class Relay(
 
     private fun dispatchNext() {
         if (inFlight != null) {
-            // Có máy không gọi lại sau khi gửi; quá hạn thì coi như mất, để không kẹt mãi.
-            if (now() - lastSendAt > STUCK_MS) onComplete(false)
-            return
+            val doubt = doubtAt
+            when {
+                // Có rung đang chờ thì không đợi nữa; trả lời kia vẫn có thể còn tới.
+                doubt != null && hasAlert() -> { giveUpDoubt(); owed++ }
+                doubt != null && now() - doubt >= (2 * linkMs).coerceIn(1_000, 3_000) -> { giveUpDoubt(); owed = 0 }
+                // Có máy không gọi lại sau khi gửi; quá hạn thì coi như mất, để không kẹt mãi.
+                now() - lastSendAt > STUCK_MS -> { owed++; finish(false) }
+                else -> return
+            }
         }
-        pending["a"]?.let { if (now() - it.at > ALERT_TTL_MS) pending.remove("a") }
+        dropOldAlerts()
         val kind = next() ?: return
-        var msg = pending.remove(kind)!!.msg
+        val item = pending.remove(kind)!!
+        var msg = item.msg
         inFlight = kind
+        sending = item
         lastSendAt = now()
         val speed = if (kind == "g") pending.remove("s") else null
         merged = speed != null
@@ -211,6 +268,13 @@ class Relay(
         if ("kmh" in msg) msg = msg + ("w" to (lastSendAt - positionAt + linkMs).coerceAtMost(MAX_AGE_MS).toInt())
         sent++
         send(msg)
+    }
+
+    private fun dropOldAlerts() = pending.entries.removeAll { it.key in ALERTS && now() - it.value.at > ALERT_TTL_MS }
+
+    private fun hasAlert(): Boolean {
+        dropOldAlerts()
+        return ALERTS.any { it in pending }
     }
 
     /**
@@ -234,7 +298,11 @@ class Relay(
     }
 
     private companion object {
-        val ORDER = listOf("a", "c:end", "c:stop", "g", "s")
+        const val TURN = "a:turn"
+        const val CAMERA = "a:camera"
+        const val SPEED = "a:speed"
+        val ALERTS = listOf(TURN, CAMERA, SPEED)
+        val ORDER = ALERTS + listOf("c:end", "c:stop", "g", "s")
         val LOW = listOf("p", "r:", "b")
         const val FAR = "b2:"
         const val FAR_WAIT_MS = 120_000L

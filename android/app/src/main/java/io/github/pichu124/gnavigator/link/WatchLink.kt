@@ -8,6 +8,7 @@ import android.os.SystemClock
 import com.garmin.android.connectiq.ConnectIQ
 import com.garmin.android.connectiq.IQApp
 import com.garmin.android.connectiq.IQDevice
+import io.github.pichu124.gnavigator.Navigator
 import io.github.pichu124.gnavigator.Protocol
 
 /**
@@ -228,16 +229,23 @@ object WatchLink {
 
     /**
      * Gửi thử một bước rẽ và một lần rung, rồi tự kết thúc sau vài giây: nếu không, bước thử sẽ được
-     * nhắc lại mãi và che màn tốc độ trên đồng hồ. Dẫn đường thật đã tới thì để yên.
+     * nhắc lại mãi và che màn tốc độ trên đồng hồ. Đang dẫn đường thật thì chỉ thử rung, vì bước thử sẽ xoá chỉ dẫn.
+     * Trả về: có gửi bước rẽ thử không.
      */
-    fun sendSample() {
-        val msg = sample() + ("t" to System.currentTimeMillis().toInt())
+    fun sendSample(): Boolean {
+        val guidingForReal = Navigator.active || (hud.guiding && lastSample?.let(relay::isCurrent) != true)
         offer(mapOf("v" to Protocol.VERSION, "k" to "a", "p" to "R"))
+        if (guidingForReal) return false
+        val msg = sample() + ("t" to System.currentTimeMillis().toInt())
+        lastSample = msg
         offer(msg)
         handler.postDelayed({
             if (relay.isCurrent(msg)) offer(mapOf("v" to Protocol.VERSION, "k" to "c", "x" to "end"))
         }, SAMPLE_MS)
+        return true
     }
+
+    private var lastSample: Map<String, Any>? = null
 
     private const val RETRY_MS = 15_000L
     private const val SILENT_MS = 4_000L

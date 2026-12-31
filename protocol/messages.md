@@ -15,11 +15,13 @@ chậm vẫn đủ lượt cho cả chỉ đường lẫn vị trí.
 | `m` | chữ 1 ký tự | kiểu bước: `S` đi thẳng, `L` rẽ trái, `R` rẽ phải, `U` quay đầu, `O` vòng xuyến, `M` nhập vào đường chính, `C` hai nhánh nhập làm một, `D` điểm đến, `?` không rõ |
 | `d` | số | mét tới bước kế tiếp; `-1` khi đang tới |
 | `n` | chữ | tên hiện trên đồng hồ: tên đường, hoặc đường đang hướng tới, hoặc điểm đến; khi app tự dẫn mà sau chỗ rẽ này 80 m đã có việc tiếp thì thêm ", rồi rẽ trái" (rẽ phải, quay đầu, vào vòng xuyến, tới nơi) |
-| `e` | số | giờ đến, tính bằng phút trong ngày (0–1439); có thể thiếu |
-| `rm` | số | quãng còn lại (m); có thể thiếu |
+| `e` | số | giờ đến, tính bằng phút trong ngày (0–1439); có thể thiếu, khi đó đồng hồ không hiện (không giữ số cũ) |
+| `rm` | số | quãng còn lại (m); có thể thiếu, như `e` |
 | `rs` | số | thời gian còn lại (giây); có thể thiếu |
 
 Ví dụ: `{"v":1,"k":"g","m":"R","d":250,"n":"Nguyễn Thị Minh Khai","e":458,"rm":4000,"rs":660}`
+
+Khi đi lệch và đang tìm tuyến mới: `"m":"?","d":-1,"n":"Đang tìm lại đường"`; đồng hồ hiện dấu `?` và dòng chữ đó, không hiện "Đang tới".
 
 Phía điện thoại: `GuidanceMessage.build` (android/app, gói `gmaps`). Phía đồng hồ: `NavState.apply` (watch/source).
 
@@ -36,7 +38,7 @@ khoảng 1 giây một lần khi xe chạy (đứng yên thì thưa hơn). Phía
 | `cam` | số | mét tới camera phía trước; `-1` = không có |
 | `cu` | số | như `cam`, cho camera chưa chắc chắn (dự kiến lắp, hoặc vị trí ước); chỉ khác `-1` khi `cam` là `-1`. Vẽ kiểu khác, rung theo cùng luật với camera chắc chắn. Bản đồng hồ 0.3.0 trở về trước bỏ qua khoá này |
 | `cs` | bool | chỉ có mặt khi thứ ở `cu` là chỗ hay phạt tốc độ (theo thông báo của công an), không phải camera. Bản đồng hồ chưa biết khoá này thì vẽ như `cu` |
-| `kmh` | số | tốc độ hiện tại theo GPS điện thoại |
+| `kmh` | số | tốc độ hiện tại theo GPS điện thoại; `-1` = không có vị trí dùng được (hầm, tắt Vị trí), khi đó `cam` = `cu` = `-1`, `o` sai, và đồng hồ hiện "Mất GPS" |
 | `rn` | chữ | tên đường đang đi; rỗng nếu không rõ |
 | `y`, `x` | số | vị trí xe: vĩ độ, kinh độ, đơn vị 1/100000 độ (từ 0.5.6) |
 | `h` | số | hướng đang đi, độ, `0` = bắc, theo chiều kim đồng hồ; `-1` = chưa rõ |
@@ -50,6 +52,8 @@ khoảng 1 giây một lần khi xe chạy (đứng yên thì thưa hơn). Phía
 
 Rẽ báo hai lần: còn 300 m và còn 50 m, chạy nhanh thì sớm hơn (20 giây và 4,5 giây trước chỗ rẽ); điểm đến chỉ báo lúc tới (`TurnAlerts`). `V` khi vượt từ 5 km/h trong 2 giây,
 nhắc lại sau 15 giây. `K` khi còn 300 m, chỉ với camera đo tốc độ hoặc khi đang vượt; chỗ hay phạt tốc độ thì ngay khi vừa thấy (500 m) vì vị trí chỉ gần đúng.
+
+Hai rung tới sát nhau thì đồng hồ rung xong kiểu trước, nghỉ một chút, rồi mới tới kiểu sau (báo rẽ trước); lần gọi rung sau vốn cắt ngang lần trước.
 
 ## `p` camera quanh đây (điện thoại → đồng hồ)
 
@@ -113,9 +117,12 @@ trạng thái, vì những gì gửi lúc app đồng hồ chưa mở có thể 
 
 Phía điện thoại (`link/Relay.kt`): bỏ thông điệp giống hệt cái vừa gửi trong 8 giây (quá 8 giây gửi lại để
 đồng hồ biết điện thoại còn sống); mỗi lúc chỉ một thông điệp đang gửi, trong lúc chờ chỉ giữ cái mới nhất
-của mỗi loại, gửi theo thứ tự `a`, `c`, `g`, `s`, `p`, `r`, `b` (mỗi khối `r`, `b` giữ riêng; sau mỗi lần `g`/`s` thì nhường một lượt cho `p`, `r` hoặc `b`); cảnh báo chờ quá 4 giây thì bỏ.
+của mỗi loại (riêng `a` thì của mỗi nhóm: rẽ, camera `K`, tốc độ `V`, gửi theo thứ tự đó), gửi theo thứ tự `a`, `c`, `g`, `s`, `p`, `r`, `b` (mỗi khối `r`, `b` giữ riêng; sau mỗi lần `g`/`s` thì nhường một lượt cho `p`, `r` hoặc `b`); cảnh báo chờ quá 4 giây thì bỏ.
 Khi Google Maps im lặng (đứng yên), điện thoại nhắc lại thông điệp `g` (hoặc `s`) cuối sau mỗi 8 giây.
-Mọi loại trừ `a`: lần gửi hỏng được gửi lại sau khoảng 2 giây, tối đa 5 lần. Lệnh `c` cũng vậy, tới khi có `g` (với `end`) hoặc `s` (với `stop`) mới.
+Mọi loại trừ `a`: lần gửi hỏng được gửi lại sau khoảng 2 giây, tối đa 5 lần. Riêng `g` hỏng thì đợi tới khi có thông điệp khác sang được (đường truyền còn chạy), hoặc tới nhịp 8 giây.
+Báo rẽ gửi hỏng được gửi lại đúng một lần, nếu chưa quá 4 giây từ lúc phát; rung camera và tốc độ thì không. Quá 4 giây thì không rung nào được gửi hay nhắc lại.
+Quá 10 giây không có trả lời thì bỏ thông điệp đó và gửi cái kế tiếp. Thư viện không nói trả lời là cho thông điệp nào, nên trả lời đầu tiên sau đó chưa được tính là
+đã giao: điện thoại đợi thêm 1–3 giây, có trả lời thứ hai thì theo nó, không có thì gửi lại thông điệp ấy. Lệnh `c` cũng vậy, tới khi có `g` (với `end`) hoặc `s` (với `stop`) mới.
 Khi điện thoại nhắc lại vị trí cũ (mất GPS, đứng yên) thì `w` là tuổi thật của vị trí đó, tối đa 6 giây.
 Phía đồng hồ: thông điệp đầu tiên chuyển màn từ dữ liệu mẫu sang dữ liệu thật; quá 15 giây không nhận gì thì dòng
 trên cùng hiện "Mất tín hiệu".

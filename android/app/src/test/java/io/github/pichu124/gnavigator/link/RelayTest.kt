@@ -383,4 +383,95 @@ class RelayTest {
         relay.offer(b(0, 1, 0)) // lần gửi đầu kẹt quá lâu nên được bỏ, tới lượt bản đồ
         assertEquals(2, out.last()["l"])
     }
+
+    private fun a(p: String) = mapOf<String, Any>("k" to "a", "p" to p)
+    private fun alerts() = out.filter { it["k"] == "a" }.map { it["p"] }
+
+    @Test fun eachKindOfAlertWaitsInItsOwnPlace() {
+        relay.offer(g(300))
+        relay.offer(a("V")); relay.offer(a("K")); relay.offer(a("L")); relay.offer(a("R"))
+        repeat(4) { clock += 500; relay.onComplete(true) }
+        assertEquals("rẽ trước, rồi camera, rồi tốc độ; báo rẽ mới thay báo rẽ cũ", listOf("R", "K", "V"), alerts())
+    }
+
+    @Test fun lostTurnAlertIsSentOnceMoreWhileStillFresh() {
+        relay.offer(a("L")); clock = 1_000; relay.onComplete(false); clock = 2_000; relay.onComplete(false)
+        relay.keepAlive(); finish()
+        assertEquals(listOf("L", "L"), alerts())
+    }
+
+    @Test fun lostTurnAlertIsNotRepeatedTooLate() {
+        relay.offer(a("L")); clock = 4_500; relay.onComplete(false); finish()
+        assertEquals(listOf("L"), alerts())
+        relay.offer(a("K")); relay.onComplete(false); finish()
+        relay.offer(a("V")); relay.onComplete(false); finish()
+        assertEquals("camera và tốc độ thì không gửi lại", listOf("L", "K", "V"), alerts())
+    }
+
+    @Test fun reconnectKeepsAFreshAlert() {
+        relay.offer(g(300)); relay.offer(a("L"))
+        relay.reset(); finish()
+        assertEquals(listOf("L"), alerts())
+    }
+
+    @Test fun lostGuidanceIsSentAgainWhilePositionKeepsFlowing() {
+        relay.offer(g(300)); relay.onComplete(false)
+        for (t in 1..6) { clock = t * 1_000L; relay.offer(s(t)); relay.onComplete(true); if (t % 2 == 0) { relay.keepAlive(); relay.onComplete(true) } }
+        assertEquals("hỏng một lần thì gửi lại đúng một lần", 2, out.count { it["k"] == "g" })
+    }
+
+    /** Bỏ một tin vì quá hạn, tin kế tiếp là [next], rồi trả lời muộn của tin cũ mới tới. */
+    private fun lateReply(next: Map<String, Any>) {
+        relay.offer(g(300))
+        relay.offer(next)
+        clock = 11_000; relay.keepAlive()
+        assertEquals(next, out.last())
+        clock = 11_200; relay.onComplete(true)
+    }
+
+    @Test fun lateReplyDoesNotCountForTheNextMessage() {
+        for (next in listOf(cmd("stop"), r(1, 0), b(0, 1, 0))) {
+            out.clear(); clock = 0
+            val relay = Relay(send = { out.add(it) }, now = { clock }, keepAliveMs = 10_000)
+            relay.offer(g(300))
+            relay.offer(next)
+            clock = 11_000; relay.keepAlive()
+            assertEquals(next, out.last())
+            clock = 11_200; relay.onComplete(true)  // của tin đầu
+            clock = 11_700; relay.onComplete(false) // của tin này: hỏng
+            repeat(3) { clock += 2_000; relay.keepAlive(); relay.onComplete(true) }
+            assertEquals("$next phải được gửi lại", 2, out.count { it == next })
+        }
+    }
+
+    @Test fun afterALostReplyTheNextMessageIsRepeatedOnlyOnce() {
+        lateReply(r(1, 0)) // chỉ có một trả lời, không rõ của tin nào
+        var answered = out.size
+        for (t in 12..40) {
+            clock = t * 1_000L
+            relay.offer(s(t)); if (t % 2 == 0) relay.keepAlive()
+            if (out.size > answered) { answered++; relay.onComplete(true) }
+        }
+        assertEquals(2, out.count { it == r(1, 0) })
+    }
+
+    @Test fun bothRepliesArrivingClearsTheDoubt() {
+        lateReply(r(1, 0))
+        clock = 11_700; relay.onComplete(true)
+        repeat(5) { clock += 2_000; relay.keepAlive(); relay.onComplete(true) }
+        assertEquals(1, out.count { it == r(1, 0) })
+    }
+
+    @Test fun alertDoesNotWaitForTheDoubtToClear() {
+        lateReply(r(1, 0))
+        relay.offer(a("L"))
+        assertEquals(a("L"), out.last())
+    }
+
+    @Test fun onlyLatestGuidanceAfterALongOutage() {
+        relay.offer(g(300)); relay.onComplete(false)
+        for (d in 290 downTo 100 step 10) { clock += 1000; relay.offer(g(d)); relay.onComplete(false) }
+        relay.reset(); relay.onComplete(true)
+        assertEquals(g(100), out.last())
+    }
 }

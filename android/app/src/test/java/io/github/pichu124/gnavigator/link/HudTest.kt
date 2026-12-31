@@ -45,4 +45,12 @@ class HudTest {
         hud.apply(mapOf("k" to "s", "lim" to 50, "c" to 2, "o" to false, "cam" to -1, "cu" to 300, "kmh" to 40, "rn" to "x"))
         assertFalse(hud.isSpot)
     }
+
+    @Test fun survivesMissingOrWrongFields() {
+        hud.apply(emptyMap()); hud.apply(mapOf("k" to "zz")); hud.apply(mapOf("k" to "g", "m" to 5, "d" to "x"))
+        assertEquals(-1, hud.stepM)
+        assertEquals("?", hud.maneuver)
+        hud.apply(mapOf("k" to "s", "cam" to "x"))
+        assertEquals(-1, hud.cameraM)
+    }
 }
