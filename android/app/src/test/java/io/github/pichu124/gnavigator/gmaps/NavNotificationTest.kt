@@ -74,6 +74,31 @@ class NavNotificationTest {
         assertEquals(4600, u.remainingM)
     }
 
+    @Test fun vietnameseNumbersAndTimes() {
+        val u = NavNotification.parse(nav("1,2${nb}km", "Đường Thử hướng về Phố Thử", "1 giờ 5 phút · 25,4${nb}km · 16:52"))!!
+        assertEquals(listOf(1200, 25400, 3900, 16 * 60 + 52), listOf(u.stepDistanceM, u.remainingM, u.remainingS, u.etaMinuteOfDay))
+        assertEquals("Đường Thử" to "Phố Thử", u.road to u.toward)
+    }
+
+    @Test fun thousandsOfKilometresAndDays() {
+        val u = NavNotification.parse(nav("1.2 km", "QL1A", "1 day 2 hr · 1,600 km · 4:52 PM ETA"))!!
+        assertEquals(1_600_000, u.remainingM)
+        assertEquals(26 * 3600, u.remainingS)
+        assertEquals(1_600_000, NavNotification.distanceM("1.600 km"))
+        assertEquals(1_600_500, NavNotification.distanceM("1,600.5 km"))
+        assertEquals("số không đứng đầu thì là phần lẻ", 500, NavNotification.distanceM("0.500 km"))
+        assertEquals((2 * 24 + 3) * 3600, NavNotification.durationS("2 ngày 3 giờ"))
+        assertEquals(2 * 86400, NavNotification.parse(nav("1.2 km", "QL1A", "2 days · 1,600 km · 4:52 PM ETA"))!!.remainingS)
+    }
+
+    @Test fun nonsenseDoesNotCrash() {
+        for (s in listOf("", "·", " · ", "99:99 · 1 km", "99999999999999999999 min · 1 km · 25:00", "99999999 giờ · 1 km · 5:00", "1..2 km · x", "-5 m · 4:5", "∞ km · 4:52 PM", "🚗 · 🚗 · 🚗"))
+            for (t in listOf(null, "", "99999999999999 km", "abc")) {
+                val u = NavNotification.parse(nav(t, "x", s))
+                assertEquals("$t / $s", true, u == null || (u.remainingS ?: 0) >= 0 && (u.stepDistanceM ?: 0) in 0..100_000_000)
+            }
+    }
+
     @Test fun rerouting() {
         val n = nav("", "Rerouting...", "")
         assertNull(NavNotification.parse(n))
