@@ -68,8 +68,10 @@ class SafetyEngine(
         if (speed >= MIN_HEADING_MPS && fix.bearing != null) heading = fix.bearing
         // Vị trí không kèm tốc độ lệch cả chục mét: đủ để đo tới camera, không đủ để đổi sang đường khác.
         val moving = heading != null && fix.speedMps != null && speed >= MIN_HEADING_MPS
-        val m = if (moving) matcher.match(fix, heading, planned?.waysNow ?: emptySet()) else null
-        if (moving) updateLimit(m, fix.timeMs)
+        // Chưa chạy hẳn (mới bấm Bắt đầu, đang kẹt xe) mà có tuyến thì lấy hướng của tuyến, để đã thấy giới hạn tốc độ.
+        val toward = if (moving) heading else if (fix.speedMps != null) planned?.bearing else null
+        val m = if (toward != null) matcher.match(fix, toward, planned?.waysNow ?: emptySet()) else null
+        if (toward != null) updateLimit(m, fix.timeMs)
         updateOver(fix.timeMs)
         updateCamera(fix, m)
         updateSign(fix, onRoad = planned != null || m != null)

@@ -37,6 +37,22 @@ class SafetyTest {
         assertFalse(e.over)
     }
 
+    /** Mới bấm Bắt đầu, xe chưa chạy hẳn: hướng GPS chưa tin được, nhưng tuyến cho biết đang ở đường nào. */
+    @Test fun followingARouteShowsTheLimitBeforeTheCarGetsGoing() {
+        val cross = TestWay("Đường Ngang", 0, 30, 2, -500.0 to 100.0, 500.0 to 100.0)
+        fun crawl(kmh: Double, vararg p: Pair<Double, Double>, way: Int): SafetyEngine {
+            val e = SafetyEngine(data(listOf(north, cross)), Vehicle.CAR, out::add)
+            if (p.isNotEmpty()) e.planned = Planned(p.map { lat(it.second) }.toDoubleArray(), p.map { lon(it.first) }.toDoubleArray(),
+                intArrayOf(way), doubleArrayOf(0.0, 1000.0), 100.0, true)
+            repeat(3) { e.onFix(Fix(lat(100.0), lon(4.0), it * 1000L, kmh / 3.6, 200.0 + it * 50, 5.0)) }
+            return e
+        }
+        assertEquals(Limit(50, 2), crawl(4.0, 0.0 to 0.0, 0.0 to 1000.0, way = 0).limit)
+        assertEquals(Limit(50, 2), crawl(0.0, 0.0 to 0.0, 0.0 to 1000.0, way = 0).limit)
+        assertEquals(Limit(30, 2), crawl(4.0, -100.0 to 100.0, 500.0 to 100.0, way = 1).limit)
+        assertEquals("không có tuyến thì chưa đoán", Limit.UNKNOWN, crawl(4.0, way = 0).limit)
+    }
+
     @Test fun crossingRoadIsIgnored() {
         val cross = TestWay("Đường Ngang", 0, 30, 2, -500.0 to 200.0, 500.0 to 200.0)
         val e = SafetyEngine(data(listOf(north, cross)), Vehicle.CAR, out::add)

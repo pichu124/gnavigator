@@ -13,6 +13,9 @@ class Planned(
     /** Đoạn (từ điểm i tới i + 1) đang đi. */
     val at: Int = metersAt.binarySearch(progressM).let { if (it < 0) -it - 2 else it }.coerceIn(0, way.size - 1)
 
+    /** Hướng của đoạn đang đi. */
+    val bearing: Double get() = Geo.offset(lat[at], lon[at], lat[at + 1], lon[at + 1]).let { (x, y) -> Geo.bearing(x, y) }
+
     /** Các đường xe đang hoặc sắp đi: ngay sau lưng một chút, vì GPS chậm hơn xe. */
     val waysNow: Set<Int> = HashSet<Int>().also { s ->
         for (i in way.indices) if (metersAt[i + 1] >= progressM - 30 && metersAt[i] <= progressM + 30) s.add(way[i])
