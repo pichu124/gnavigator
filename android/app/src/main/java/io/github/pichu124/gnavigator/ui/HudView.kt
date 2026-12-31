@@ -15,7 +15,6 @@ import io.github.pichu124.gnavigator.link.Hud
 import io.github.pichu124.gnavigator.safety.RoadSign
 import io.github.pichu124.gnavigator.safety.SignAhead
 import io.github.pichu124.gnavigator.safety.SignKind
-import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -31,9 +30,18 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
         }
     /** Các biển báo sắp tới, gần trước, từ gói nạp thêm; chỉ có trên điện thoại, đồng hồ không hiện. */
     var signs: List<SignAhead> = emptyList()
-    /** Phần bị thanh trạng thái và thanh điều hướng che. */
+    /** Phần bị thanh trạng thái, thanh điều hướng, tai thỏ và bảng dưới che. */
     var insetTop = 0
     var insetBottom = 0
+    var insetLeft = 0
+    var insetRight = 0
+    /** Đang đi lệch, chưa có tuyến mới: mũi tên và số mét cũ không còn đúng. */
+    var offRoute = false
+    /** Đang chạy mà không có vị trí: tốc độ, camera cũ không còn đúng. */
+    var gpsLost = false
+    /** Các nút nổi đang hiện, để thẻ tránh ra: số nút góc trái, và nút về vị trí. */
+    var leftButtons = 0
+    var recenter = false
 
     private val density = resources.displayMetrics.density
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -62,41 +70,47 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
         val w = width.toFloat()
         if (hud.guiding) {
             // Tấm biển chỉ đường: nền xanh, viền trắng lùi vào trong.
-            val plate = RectF(dp(8f), insetTop + dp(6f), w - dp(8f), insetTop + stripHeight() - dp(4f))
+            val plate = RectF(insetLeft + dp(8f), insetTop + dp(6f), w - insetRight - dp(8f), insetTop + stripHeight() - dp(4f))
             card(c, plate, Kit.SIGN)
             stroke.color = Color.WHITE
             stroke.strokeWidth = dp(2f)
             plate.inset(dp(5f), dp(5f))
             c.drawRoundRect(plate, dp(11.5f), dp(11.5f), stroke)
             val cy = plate.centerY()
-            arrow(c, hud.maneuver, dp(62f), cy, dp(0.72f))
-            val left = dp(114f)
-            val room = plate.right - dp(12f) - left
-            if (hud.stepM < 0) label(c, "Đang tới", left, cy - dp(17f), 34f, Color.WHITE, Paint.Align.LEFT, room)
-            else label(c, Format.distanceText(hud.stepM), left, cy - dp(17f), 40f, Color.WHITE, Paint.Align.LEFT, room)
-            label(c, hud.road, left, cy + dp(21f), 22f, Color.WHITE, Paint.Align.LEFT, room)
+            arrow(c, if (offRoute) "?" else hud.maneuver, insetLeft + dp(62f), cy, dp(0.72f))
+            val left = insetLeft + dp(114f)
+            val room = roadRoom()
+            val lines = roadLines()
+            // Hai dòng chữ thì tấm biển cao thêm đúng một dòng, số mét vẫn cách mép trên như cũ.
+            val top = plate.top + dp(41f)
+            if (hud.stepM < 0 || offRoute) label(c, if (offRoute) "Đi lệch tuyến" else "Đang tới", left, top, 34f, Color.WHITE, Paint.Align.LEFT, room, shrink = true)
+            else label(c, Format.distanceText(hud.stepM), left, top, 40f, Color.WHITE, Paint.Align.LEFT, room)
+            lines.forEachIndexed { i, s -> label(c, s, left, top + dp(38f + i * LINE_DP), ROAD_DP, Color.WHITE, Paint.Align.LEFT, room, shrink = i > 0) }
         }
-        if (hud.driving && (hud.limit > 0 || hud.speedKmh >= 0)) {
+        val places = places()
+        places.speedBox?.let { b ->
             // Biển giới hạn và tốc độ đang chạy chung một thẻ để so được bằng một cái liếc.
-            val box = speedBox()
+            val box = b.rect()
+            val signX = if (places.wide) box.left + dp(40f) else box.centerX()
+            val numberX = if (places.wide) box.right - dp(40f) else box.centerX()
             card(c, box, if (hud.over) RED else CARD)
             if (hud.limit > 0) {
                 if (hud.over) { // viền trắng để biển không chìm vào thẻ đỏ
                     fill.color = Color.WHITE
-                    c.drawCircle(box.centerX(), box.top + dp(40f), dp(35f), fill)
+                    c.drawCircle(signX, box.top + dp(40f), dp(35f), fill)
                 }
-                sign(c, box.centerX(), box.top + dp(40f), dp(if (hud.over) 32.5f else 33f), invert = false)
+                sign(c, signX, box.top + dp(40f), dp(if (hud.over) 32.5f else 33f), invert = false)
             }
-            if (hud.speedKmh >= 0) {
-                val y = box.bottom - dp(31f)
-                label(c, "${hud.speedKmh}", box.centerX(), y - dp(6f), 30f, Color.WHITE, Paint.Align.CENTER, dp(70f))
-                label(c, "km/h", box.centerX(), y + dp(17f), 12f, if (hud.over) Color.WHITE else LIGHT, Paint.Align.CENTER, dp(66f))
+            if (showsSpeed()) {
+                val y = if (places.wide) box.centerY() - dp(3f) else box.bottom - dp(31f)
+                label(c, speedText(), numberX, y - dp(6f), 30f, Color.WHITE, Paint.Align.CENTER, dp(70f))
+                label(c, if (gpsLost) "Mất GPS" else "km/h", numberX, y + dp(17f), 12f, if (hud.over) Color.WHITE else LIGHT, Paint.Align.CENTER, dp(74f))
             }
         }
-        if (hasCamera()) {
+        places.cameraBox?.let { b ->
             val kind = cameraKind()
             val m = cameraM()
-            val box = cameraBox()
+            val box = b.rect()
             card(c, box, CARD)
             mark.body(c, box.left + dp(33f), box.centerY() - dp(3f), dp(22f), dp(1f), kind)
             val left = box.left + dp(66f)
@@ -110,9 +124,10 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
             bar.right = bar.left + bar.width() * approach.left(m)
             fill.color = if (kind == CameraMark.Kind.MAYBE) LIGHT else CameraMark.YELLOW
             c.drawRoundRect(bar, dp(2f), dp(2f), fill)
-        } else approach.left(-1)
-        signs.forEachIndexed { i, (s, m) ->
-            val box = signBox(i)
+        } ?: approach.left(-1)
+        places.signBoxes.forEachIndexed { i, b ->
+            val (s, m) = signs[i]
+            val box = b.rect()
             card(c, box, CARD)
             signMark.draw(c, box.left + dp(29f), box.centerY(), dp(18f), s)
             val left = box.left + dp(56f)
@@ -128,7 +143,9 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
         c.drawRoundRect(box, dp(16f), dp(16f), plate)
     }
 
-    private fun hasCamera() = hud.cameraM >= 0 || hud.maybeCameraM >= 0
+    private fun showsSpeed() = hud.driving && (gpsLost || hud.speedKmh >= 0)
+    private fun speedText() = if (gpsLost || hud.speedKmh < 0) "--" else "${hud.speedKmh}"
+    private fun hasCamera() = !gpsLost && (hud.cameraM >= 0 || hud.maybeCameraM >= 0)
     private fun cameraKind() = if (hud.cameraM >= 0) CameraMark.Kind.SURE else if (hud.isSpot) CameraMark.Kind.SPOT else CameraMark.Kind.MAYBE
     private fun cameraM() = if (hud.cameraM >= 0) hud.cameraM else hud.maybeCameraM
     private fun cameraName(k: CameraMark.Kind) = when (k) {
@@ -139,38 +156,48 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
 
     private fun signName(s: RoadSign) = (if (s.kind == SignKind.SPEED) "Biển ${s.kmh} km/h" else s.kind.label) + if (s.conditional) " (có biển phụ)" else ""
 
-    fun stripHeight() = dp(126f)
+    /** Chiều cao tấm biển chỉ đường, kể cả khoảng hở trên dưới; tên đường xuống hai dòng thì cao thêm. */
+    fun stripHeight() = dp(126f + if (width > 0 && roadLines().size > 1) LINE_DP else 0f)
 
-    private fun panelTop() = insetTop + (if (hud.guiding) stripHeight() else dp(76f)) + dp(8f)
-    private fun speedBox() = RectF(dp(12f), panelTop(), dp(92f),
-        panelTop() + (if (hud.limit > 0) dp(76f) else dp(4f)) + (if (hud.speedKmh >= 0) dp(58f) else dp(4f)))
-    private fun cameraBox() = cardBox(cameraName(cameraKind()), dp(80f), panelTop(), dp(78f), dp(156f))
+    private fun roadRoom() = width - insetLeft - insetRight - dp(25f + 114f)
 
-    /** Dưới thẻ camera, sát mép phải, biển sau ở dưới biển trước. */
-    private fun signBox(i: Int) = cardBox(signName(signs[i].sign), dp(68f),
-        (if (hasCamera()) cameraBox().bottom + dp(8f) else panelTop()) + i * dp(64f), dp(56f), dp(130f))
-
-    /** Thẻ sát mép phải, rộng theo tên nhưng không lấn sang thẻ tốc độ. */
-    private fun cardBox(name: String, extra: Float, top: Float, tall: Float, least: Float): RectF {
-        text.textSize = dp(15f)
+    private fun roadLines(): List<String> {
+        if (offRoute) return listOf("Đang tìm lại đường…")
+        text.textSize = dp(ROAD_DP)
         text.typeface = face
-        val wide = (extra + text.measureText(name)).coerceIn(least, max(least, width - dp(112f)))
-        return RectF(width - dp(12f) - wide, top, width - dp(12f), top + tall)
+        return RoadLine.lines(hud.road, roadRoom(), text::measureText, ::cut)
     }
 
+    private fun cut(s: String, room: Float) = TextUtils.ellipsize(s, text, room, TextUtils.TruncateAt.END).toString()
+
+    /** Chỗ của các thẻ và các nút nổi lúc này. */
+    fun places(): HudLayout {
+        val top = insetTop + (if (hud.guiding) stripHeight() else dp(76f)) + dp(8f)
+        val room = Box(insetLeft.toFloat(), top, (width - insetRight).toFloat(), (height - insetBottom).toFloat())
+        return HudLayout(room, density, hud.driving && hud.limit > 0, showsSpeed(),
+            if (hasCamera()) cardWidth(cameraName(cameraKind()), dp(80f)) else null,
+            if (gpsLost) emptyList() else signs.map { cardWidth(signName(it.sign), dp(68f)) }, leftButtons, recenter)
+    }
+
+    /** Thẻ rộng theo tên. */
+    private fun cardWidth(name: String, extra: Float): Float {
+        text.textSize = dp(15f)
+        text.typeface = face
+        return extra + text.measureText(name)
+    }
+
+    private fun Box.rect() = RectF(left, top, right, bottom)
+
     /** Các ô đang đè lên bản đồ, để tên đường tránh ra. */
-    fun panels(): List<RectF> = listOfNotNull(
-        if (hud.driving && (hud.limit > 0 || hud.speedKmh >= 0)) speedBox() else null,
-        if (hasCamera()) cameraBox() else null,
-    ) + signs.indices.map(::signBox)
+    fun panels(): List<RectF> = places().let { listOfNotNull(it.speedBox, it.cameraBox) + it.signBoxes }.map { it.rect() }
 
     private fun summary() = Format.clock(hud.etaMin) + if (hud.remainM >= 0) ", còn ${Format.distanceText(hud.remainM)}" else ""
 
     /** Khung vuông giữa màn hình, tỉ lệ các phần lấy từ GnavView.mc. */
     private fun drawBig(c: Canvas) {
         c.drawColor(Color.BLACK)
-        val side = min(width.toFloat(), (height - insetTop - insetBottom).toFloat())
-        val cx = width / 2f
+        val side = min((width - insetLeft - insetRight).toFloat(), (height - insetTop - insetBottom).toFloat())
+        val cx = (insetLeft + width - insetRight) / 2f
         val y0 = insetTop + (height - insetTop - insetBottom - side) * 0.35f
         val u = side / 454f
         fun y(part: Float) = y0 + side * part
@@ -181,17 +208,17 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
         when {
             hud.guiding -> {
                 label(c, summary(), cx, y(0.115f), 27 * sp, LIGHT, Paint.Align.CENTER, side * 0.6f)
-                arrow(c, hud.maneuver, cx, y(0.28f), u)
-                if (hud.stepM < 0) label(c, "Đang tới", cx, y(0.50f), 52 * sp, Color.WHITE, Paint.Align.CENTER, side * 0.6f)
+                arrow(c, if (offRoute) "?" else hud.maneuver, cx, y(0.28f), u)
+                if (hud.stepM < 0 || offRoute) label(c, if (offRoute) "Lệch tuyến" else "Đang tới", cx, y(0.50f), 52 * sp, Color.WHITE, Paint.Align.CENTER, side * 0.6f)
                 else label(c, Format.distanceText(hud.stepM), cx, y(0.50f), 70 * sp, Color.WHITE, Paint.Align.CENTER, side * 0.58f)
-                val lines = wrap(hud.road, 36 * sp, side * 0.70f)
-                lines.forEachIndexed { i, s -> label(c, s, cx, y(0.66f) + i * 44 * u, 36 * sp, Color.WHITE, Paint.Align.CENTER, side * 0.70f) }
-                if (hud.driving && hud.speedKmh >= 0)
-                    label(c, "${hud.speedKmh} km/h", cx, y(0.90f), 27 * sp, if (hud.over) RED else LIGHT, Paint.Align.CENTER, side * 0.4f)
+                val lines = wrap(if (offRoute) "Đang tìm lại đường…" else hud.road, 36 * sp, side * 0.70f)
+                lines.forEachIndexed { i, s -> label(c, s, cx, y(0.66f) + i * 44 * u, 36 * sp, Color.WHITE, Paint.Align.CENTER, side * 0.70f, shrink = i > 0) }
+                if (showsSpeed())
+                    label(c, if (gpsLost) "Mất GPS" else "${hud.speedKmh} km/h", cx, y(0.90f), 27 * sp, if (hud.over) RED else LIGHT, Paint.Align.CENTER, side * 0.4f)
             }
             hud.driving -> {
-                label(c, "${hud.speedKmh.coerceAtLeast(0)}", cx, y(0.40f), 120 * sp, if (hud.over) RED else Color.WHITE, Paint.Align.CENTER, side * 0.6f)
-                label(c, "km/h", cx, y(0.57f), 30 * sp, LIGHT, Paint.Align.CENTER, side * 0.5f)
+                label(c, speedText(), cx, y(0.40f), 120 * sp, if (hud.over) RED else Color.WHITE, Paint.Align.CENTER, side * 0.6f)
+                label(c, if (gpsLost) "Mất GPS" else "km/h", cx, y(0.57f), 30 * sp, LIGHT, Paint.Align.CENTER, side * 0.5f)
                 label(c, hud.hereRoad, cx, y(0.72f), 32 * sp, Color.WHITE, Paint.Align.CENTER, side * 0.68f)
             }
             else -> label(c, "Chưa dẫn đường", cx, y(0.5f), 36 * sp, Color.WHITE, Paint.Align.CENTER, side * 0.7f)
@@ -203,15 +230,19 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
     private fun wrap(s: String, size: Float, maxW: Float): List<String> {
         text.textSize = size * density
         text.typeface = face
+        if (RoadLine.hasThen(s)) return RoadLine.lines(s, maxW, text::measureText, ::cut)
         val n = text.breakText(s, true, maxW, null)
         if (n >= s.length) return listOf(s)
         val cut = s.lastIndexOf(' ', n).let { if (it <= 0) n else it }
         return listOf(s.substring(0, cut), s.substring(cut).trim())
     }
 
-    private fun label(c: Canvas, s: String, x: Float, cy: Float, sizeDp: Float, color: Int, align: Paint.Align, maxW: Float) {
+    private fun label(c: Canvas, s: String, x: Float, cy: Float, sizeDp: Float, color: Int, align: Paint.Align, maxW: Float,
+                      /** Chữ không được cắt: hơi thừa thì viết nhỏ lại. */
+                      shrink: Boolean = false) {
         text.textSize = sizeDp * density
         text.typeface = face
+        if (shrink) text.measureText(s).let { if (it > maxW) text.textSize *= (maxW / it).coerceAtLeast(0.6f) * 0.99f }
         text.color = color
         text.textAlign = align
         val fit = TextUtils.ellipsize(s, text, maxW, TextUtils.TruncateAt.END).toString()
@@ -308,6 +339,8 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
         val DIM = Color.rgb(0x6E, 0x6E, 0x6E)
         val CARD = Color.rgb(0x14, 0x19, 0x22)
         val TRACK = Color.rgb(0x3A, 0x42, 0x50)
+        const val ROAD_DP = 22f
+        const val LINE_DP = 27f
         const val SHADOW = 0x59000000
         val RING = Color.rgb(0x26, 0x26, 0x26)
     }
