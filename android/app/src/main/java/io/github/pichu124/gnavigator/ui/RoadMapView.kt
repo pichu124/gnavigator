@@ -56,13 +56,25 @@ class RoadMapView(context: Context) : View(context) {
     private var carHeading = 0.0
     private var animator: ValueAnimator? = null
 
-    private var route: Route? = null
-    /** Tuyến dài có hàng chục nghìn điểm: cắt khúc để mỗi khung hình chỉ vẽ khúc đang thấy. */
     private class Part(val path: Path, val x0: Float, val y0: Float, val x1: Float, val y1: Float)
-    private var routeParts = emptyList<Part>()
-    private var routeWide = Path() // cả tuyến đã rút gọn, để nhìn rộng
-    private var routeX = 0.0
-    private var routeY = 0.0
+
+    /** Hình một tuyến, mét tính từ đầu tuyến. Tuyến dài có hàng chục nghìn điểm: cắt khúc để mỗi khung hình chỉ vẽ khúc đang thấy. */
+    private inner class Line(val route: Route) {
+        val x = Flat.x(route.lon[0])
+        val y = Flat.y(route.lat[0])
+        val parts = (0 until route.size - 1 step PART).map { a -> part((a..minOf(a + PART, route.size - 1)).toList()) }
+        val wide = part(route.simplify(WIDE_MPP * 2)).path // cả tuyến đã rút gọn, để nhìn rộng
+
+        private fun part(points: List<Int>): Part {
+            val path = Path()
+            val xs = points.map { (Flat.x(route.lon[it]) - x).toFloat() }
+            val ys = points.map { (Flat.y(route.lat[it]) - y).toFloat() }
+            for (i in points.indices) if (i == 0) path.moveTo(xs[0], ys[0]) else path.lineTo(xs[i], ys[i])
+            return Part(path, xs.min(), ys.min(), xs.max(), ys.max())
+        }
+    }
+    private var route: Line? = null
+    private var others = emptyList<Line>()
     private var target: Pair<Double, Double>? = null
 
     private val image = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -82,25 +94,19 @@ class RoadMapView(context: Context) : View(context) {
     }
 
     fun setRoute(r: Route?) {
-        if (r === route) return
-        route = r
-        routeParts = emptyList()
-        if (r != null) {
-            routeX = Flat.x(r.lon[0])
-            routeY = Flat.y(r.lat[0])
-            routeParts = (0 until r.size - 1 step PART).map { a -> part(r, (a..minOf(a + PART, r.size - 1)).toList()) }
-            routeWide = part(r, r.simplify(WIDE_MPP * 2)).path
-        }
+        if (r === route?.route) return
+        route = r?.let(::reuse)
         invalidate()
     }
 
-    private fun part(r: Route, points: List<Int>): Part {
-        val path = Path()
-        val xs = points.map { (Flat.x(r.lon[it]) - routeX).toFloat() }
-        val ys = points.map { (Flat.y(r.lat[it]) - routeY).toFloat() }
-        for (i in points.indices) if (i == 0) path.moveTo(xs[0], ys[0]) else path.lineTo(xs[i], ys[i])
-        return Part(path, xs.min(), ys.min(), xs.max(), ys.max())
+    /** Các tuyến khác có thể chọn, vẽ mờ bên dưới. */
+    fun setOthers(list: List<Route>) {
+        if (list == others.map { it.route }) return
+        others = list.map(::reuse)
+        invalidate()
     }
+
+    private fun reuse(r: Route) = (others + listOfNotNull(route)).firstOrNull { it.route === r } ?: Line(r)
 
     fun setTarget(lat: Double, lon: Double) {
         target = Flat.x(lon) to Flat.y(lat)
@@ -162,8 +168,9 @@ class RoadMapView(context: Context) : View(context) {
         if (width == 0) return
         unfollow()
         turn = 0.0
-        val xs = r.lon.map(Flat::x)
-        val ys = r.lat.map(Flat::y)
+        val all = others + r
+        val xs = all.flatMap { it.route.lon.map(Flat::x) }
+        val ys = all.flatMap { it.route.lat.map(Flat::y) }
         val margin = 40 * dp
         mpp = max((xs.max() - xs.min()) / (width - 2 * margin), (ys.max() - ys.min()) / (height - top - bottom - 2 * margin))
             .coerceIn(MIN_MPP, MAX_MPP)
@@ -208,7 +215,8 @@ class RoadMapView(context: Context) : View(context) {
             matrix.postTranslate(ax, ay)
             c.drawBitmap(f.bitmap, matrix, image)
         }
-        drawRoute(c, ax, ay)
+        for (o in others) drawRoute(c, ax, ay, o, OTHER, OTHER_EDGE)
+        route?.let { drawRoute(c, ax, ay, it, ROUTE, ROUTE_EDGE) }
         frame?.let { drawLabels(c, it) }
         data?.let { d ->
             // Dấu chắc chắn vẽ sau để không bị dấu chưa chắc che.
@@ -219,22 +227,21 @@ class RoadMapView(context: Context) : View(context) {
         if (hasPosition) car(c)
     }
 
-    private fun drawRoute(c: Canvas, ax: Float, ay: Float) {
-        if (route == null) return
+    private fun drawRoute(c: Canvas, ax: Float, ay: Float, r: Line, color: Int, edge: Int) {
         c.save()
         c.translate(ax, ay)
         c.rotate(-turn.toFloat())
         c.scale((1 / mpp).toFloat(), (1 / mpp).toFloat())
-        c.translate((routeX - cx).toFloat(), (routeY - cy).toFloat())
+        c.translate((r.x - cx).toFloat(), (r.y - cy).toFloat())
         val reach = (hypot(width.toDouble(), height.toDouble()) + 12 * dp) * mpp
-        val x = cx - routeX
-        val y = cy - routeY
-        val paths = if (mpp >= WIDE_MPP) listOf(routeWide)
-            else routeParts.filter { it.x1 >= x - reach && it.x0 <= x + reach && it.y1 >= y - reach && it.y0 <= y + reach }.map { it.path }
-        line.color = ROUTE_EDGE
+        val x = cx - r.x
+        val y = cy - r.y
+        val paths = if (mpp >= WIDE_MPP) listOf(r.wide)
+            else r.parts.filter { it.x1 >= x - reach && it.x0 <= x + reach && it.y1 >= y - reach && it.y0 <= y + reach }.map { it.path }
+        line.color = edge
         line.strokeWidth = (11 * dp * mpp).toFloat()
         for (p in paths) c.drawPath(p, line)
-        line.color = ROUTE
+        line.color = color
         line.strokeWidth = (7.5 * dp * mpp).toFloat()
         for (p in paths) c.drawPath(p, line)
         c.restore()
@@ -401,6 +408,8 @@ class RoadMapView(context: Context) : View(context) {
         const val SHRINK = 0.7 // ảnh nền nhỏ hơn màn hình một chút cho đỡ tốn bộ nhớ
         val ROUTE = Color.rgb(0x1A, 0x73, 0xE8)
         val ROUTE_EDGE = Color.rgb(0x0B, 0x47, 0xA1)
+        val OTHER = Color.rgb(0x9A, 0xA7, 0xB8)
+        val OTHER_EDGE = Color.rgb(0x5F, 0x6B, 0x7A)
         val PIN = Color.rgb(0xD9, 0x30, 0x25)
     }
 }

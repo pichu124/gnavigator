@@ -14,7 +14,7 @@ chậm vẫn đủ lượt cho cả chỉ đường lẫn vị trí.
 |---|---|---|
 | `m` | chữ 1 ký tự | kiểu bước: `S` đi thẳng, `L` rẽ trái, `R` rẽ phải, `U` quay đầu, `O` vòng xuyến, `M` nhập vào đường chính, `C` hai nhánh nhập làm một, `D` điểm đến, `?` không rõ |
 | `d` | số | mét tới bước kế tiếp; `-1` khi đang tới |
-| `n` | chữ | tên hiện trên đồng hồ: tên đường, hoặc đường đang hướng tới, hoặc điểm đến |
+| `n` | chữ | tên hiện trên đồng hồ: tên đường, hoặc đường đang hướng tới, hoặc điểm đến; khi app tự dẫn mà sau chỗ rẽ này 80 m đã có việc tiếp thì thêm ", rồi rẽ trái" (rẽ phải, quay đầu, vào vòng xuyến, tới nơi) |
 | `e` | số | giờ đến, tính bằng phút trong ngày (0–1439); có thể thiếu |
 | `rm` | số | quãng còn lại (m); có thể thiếu |
 | `rs` | số | thời gian còn lại (giây); có thể thiếu |
@@ -48,7 +48,7 @@ khoảng 1 giây một lần khi xe chạy (đứng yên thì thưa hơn). Phía
 |---|---|---|
 | `p` | chữ 1 ký tự | kiểu rung: `L` `R` `U` `O` `D` `?` như trường `m` của `g`; `K` camera phía trước; `V` đang vượt tốc độ |
 
-Rẽ báo hai lần: còn 300 m và còn 50 m; điểm đến chỉ báo lúc tới (`TurnAlerts`). `V` khi vượt từ 5 km/h trong 2 giây,
+Rẽ báo hai lần: còn 300 m và còn 50 m, chạy nhanh thì sớm hơn (20 giây và 4,5 giây trước chỗ rẽ); điểm đến chỉ báo lúc tới (`TurnAlerts`). `V` khi vượt từ 5 km/h trong 2 giây,
 nhắc lại sau 15 giây. `K` khi còn 300 m, chỉ với camera đo tốc độ hoặc khi đang vượt; chỗ hay phạt tốc độ thì ngay khi vừa thấy (500 m) vì vị trí chỉ gần đúng.
 
 ## `p` camera quanh đây (điện thoại → đồng hồ)

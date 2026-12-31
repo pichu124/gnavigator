@@ -72,6 +72,8 @@ class HomeActivity : Activity() {
     private var here: Fix? = null
     private var chosen: Place? = null
     private var preview: Route? = null
+    /** Các tuyến để chọn, có cả [preview]; rỗng trong lúc còn đang tìm tuyến khác. */
+    private var choices: List<Navigator.Choice> = emptyList()
     private var slot: Slot? = null
     private var planning = false
     private var message: String? = null
@@ -282,8 +284,9 @@ class HomeActivity : Activity() {
             DriveService.running || h.guiding -> Sheet.DRIVING
             else -> Sheet.IDLE
         }
+        map.setOthers(if (kind == Sheet.PREVIEW) choices.map { it.route }.filter { it !== preview } else emptyList())
         val update = if (kind == Sheet.IDLE) updateLine() else null
-        val key = "$kind|${hud.big}|${Roads.vehicle(this)}|${chosen?.name}|$slot|$update|${DriveService.running}|${if (kind == Sheet.IDLE) message else null}|${DriveService.hasLocation(this)}|${Roads.places(this).write().hashCode()}"
+        val key = "$kind|${choices.size}|${choices.indexOfFirst { it.route === preview }}|${hud.big}|${Roads.vehicle(this)}|${chosen?.name}|$slot|$update|${DriveService.running}|${if (kind == Sheet.IDLE) message else null}|${DriveService.hasLocation(this)}|${Roads.places(this).write().hashCode()}"
         if (key != shownSheet) {
             shownSheet = key
             fillSheet(kind, update)
@@ -392,6 +395,8 @@ class HomeActivity : Activity() {
             else -> {
                 gap(vehicleChoice(k))
                 if (kind == Sheet.PREVIEW) {
+                    if (choices.size > 1) gap(k.cards(choices.mapIndexed { i, c -> Format.shortDuration(c.route.seconds) to choiceLabel(i, c) },
+                        choices.indexOfFirst { it.route === preview }) { pickRoute(choices[it].route) })
                     val go = k.row()
                     go.addView(k.button("Bắt đầu", R.drawable.ic_navigation, Kit.SIGN, Color.WHITE) { begin(demo = false) },
                         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.6f))
@@ -454,7 +459,10 @@ class HomeActivity : Activity() {
             Sheet.PREVIEW -> {
                 title = p!!.name
                 val short = p.distanceTo(r!!.lat.last(), r.lon.last()).toInt()
+                val c = choices.firstOrNull { it.route === r }
                 sub = "${Format.distanceText(r.lengthM.toInt())}, khoảng ${Format.duration(r.seconds)} nếu không kẹt xe" +
+                    (if (c == null) "" else listOfNotNull(c.road.ifEmpty { null }?.let { "qua $it" }, if (c.cameras > 0) "${c.cameras} camera" else "không có camera")
+                        .joinToString(", ").replaceFirstChar(Char::uppercase).let { "\n$it" }) +
                     if (short > GAP_M) "\nTuyến dừng cách nơi đến ${Format.distanceText(short)}, app không có đường nhỏ ở đó" else ""
             }
             Sheet.SAVE -> { title = p!!.name; sub = "Xem ghim đỏ đã đúng chỗ chưa" }
@@ -511,11 +519,33 @@ class HomeActivity : Activity() {
             planning = false
             if (chosen !== to || Roads.vehicle(this) != vehicle) return@plan planIfReady()
             preview = r
+            choices = emptyList()
             if (r == null) message = "Không tìm được tuyến. App chỉ có đường ở miền Bắc."
             map.setRoute(r)
             refresh()
-            sheet.post { map.showRoute(insetTop + px(86), sheet.height + px(24)) }
+            showWholeRoute()
+            if (r != null) Navigator.choices(this, from, to, r) { list ->
+                if (preview !== r || Navigator.active) return@choices // đã đổi nơi đến, đổi loại xe hoặc đã đi
+                choices = list
+                refresh()
+                if (list.size > 1) showWholeRoute()
+            }
         }
+    }
+
+    private fun showWholeRoute() = sheet.post { if (preview != null && !Navigator.active) map.showRoute(insetTop + px(86), sheet.height + px(24)) }
+
+    private fun pickRoute(r: Route) {
+        preview = r
+        map.setRoute(r)
+        refresh()
+    }
+
+    private fun choiceLabel(i: Int, c: Navigator.Choice) = when {
+        i == 0 -> "Nên đi"
+        c.route.wish.noMotorway -> "Không đi cao tốc"
+        c.road.isEmpty() -> "Đường khác"
+        else -> "Qua ${c.road}"
     }
 
     private fun begin(demo: Boolean) {

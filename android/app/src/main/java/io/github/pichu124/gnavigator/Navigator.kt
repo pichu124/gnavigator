@@ -10,10 +10,13 @@ import io.github.pichu124.gnavigator.route.Place
 import io.github.pichu124.gnavigator.route.PlaceSearch
 import io.github.pichu124.gnavigator.route.RoadGraph
 import io.github.pichu124.gnavigator.route.Route
+import io.github.pichu124.gnavigator.route.RouteChoices
 import io.github.pichu124.gnavigator.route.Router
 import io.github.pichu124.gnavigator.route.SharedPlace
+import io.github.pichu124.gnavigator.route.Wish
 import io.github.pichu124.gnavigator.safety.Fix
 import io.github.pichu124.gnavigator.safety.Geo
+import io.github.pichu124.gnavigator.safety.Planned
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Calendar
@@ -35,6 +38,8 @@ object Navigator {
     val active get() = session?.finished == false
     val rerouting get() = session?.rerouting == true
     val route: Route? get() = if (active) session?.guide?.route else null
+    /** Tuyến phía trước xe, cho phần cảnh báo; null khi đang đi lệch. */
+    val planned: Planned? get() = if (active) session?.guide?.planned() else null
     val destinationName get() = destination?.name ?: ""
 
     private fun graphInBackground(context: Context, done: (RoadGraph?) -> Unit) = Roads.load(context) { data ->
@@ -47,14 +52,32 @@ object Navigator {
     /** Mạng đường (dựng một lần); trả lời ở luồng chính. */
     fun graph(context: Context, done: (RoadGraph?) -> Unit) = graphInBackground(context) { g -> main.post { done(g) } }
 
-    fun plan(context: Context, from: Fix, to: Place, onDone: (Route?) -> Unit) {
+    fun plan(context: Context, from: Fix, to: Place, wish: Wish = Wish(), onDone: (Route?) -> Unit) {
         val vehicle = Roads.vehicle(context)
-        val heading = from.bearing.takeIf { (from.speedMps ?: 0.0) >= 2 }
         graphInBackground(context) { g ->
-            val r = g?.let { runCatching { Router(it, vehicle).route(from.lat, from.lon, heading, to.lat, to.lon, to.name) }.getOrNull() }
+            val r = g?.let { runCatching { Router(it, vehicle).route(from.lat, from.lon, headingOf(from), to.lat, to.lon, to.name, wish) }.getOrNull() }
             main.post { onDone(r) }
         }
     }
+
+    /** Một tuyến để chọn, kèm những gì cần hiện. */
+    class Choice(val route: Route, val road: String, val cameras: Int)
+
+    /** Tuyến đã có [best] và tối đa hai tuyến khác. Lâu gấp mấy lần tìm một tuyến, nên gọi sau khi đã hiện [best]. */
+    fun choices(context: Context, from: Fix, to: Place, best: Route, onDone: (List<Choice>) -> Unit) {
+        val vehicle = Roads.vehicle(context)
+        graphInBackground(context) { g ->
+            val all = listOf(best) + (g?.let {
+                runCatching { Router(it, vehicle).others(best, from.lat, from.lon, headingOf(from), to.lat, to.lon, to.name) }.getOrNull()
+            } ?: emptyList())
+            val data = g?.data
+            val roads = if (data == null) all.map { "" } else RouteChoices.names(all, data)
+            val list = all.mapIndexed { i, r -> Choice(r, roads[i], if (data == null) 0 else RouteChoices.cameras(r, data)) }
+            main.post { onDone(list) }
+        }
+    }
+
+    private fun headingOf(f: Fix) = f.bearing.takeIf { (f.speedMps ?: 0.0) >= 2 }
 
     fun find(context: Context, query: String, lat: Double, lon: Double, onDone: (List<Place>) -> Unit) = Roads.load(context) { data ->
         worker.execute {
@@ -80,7 +103,8 @@ object Navigator {
     private fun reroute(app: Context, fix: Fix) {
         val s = session ?: return
         val to = destination ?: return
-        plan(app, fix, to) { if (session === s) s.setRoute(it) }
+        val wish = s.guide?.route?.sameAgain() ?: Wish()
+        plan(app, fix, to, wish) { if (session === s) s.setRoute(it) }
     }
 
     fun onFix(context: Context, fix: Fix) {

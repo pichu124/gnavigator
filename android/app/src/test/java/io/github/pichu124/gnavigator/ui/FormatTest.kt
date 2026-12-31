@@ -19,4 +19,10 @@ class FormatTest {
         assertEquals("1 phút", Format.duration(5.0))
         assertEquals("1 giờ 5 phút", Format.duration(3_900.0))
     }
+
+    @Test fun shortDurationFitsACard() {
+        assertEquals("34 phút", Format.shortDuration(34 * 60.0))
+        assertEquals("1 giờ 05", Format.shortDuration(65 * 60.0))
+        assertEquals("2 giờ", Format.shortDuration(120 * 60.0))
+    }
 }

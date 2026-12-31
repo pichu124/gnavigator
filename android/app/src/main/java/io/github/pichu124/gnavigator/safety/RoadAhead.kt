@@ -4,6 +4,22 @@ import kotlin.math.PI
 import kotlin.math.cos
 
 /**
+ * Tuyến xe đang theo: đường gấp khúc, và đang ở mét thứ mấy. [toEnd]: tuyến kết thúc ở nơi đến;
+ * false: chỉ biết một khúc ngắn, hết khúc thì xe còn đi tiếp theo đường đó.
+ */
+class Planned(
+    val lat: DoubleArray, val lon: DoubleArray, val way: IntArray, val metersAt: DoubleArray, val progressM: Double, val toEnd: Boolean,
+) {
+    /** Đoạn (từ điểm i tới i + 1) đang đi. */
+    val at: Int = metersAt.binarySearch(progressM).let { if (it < 0) -it - 2 else it }.coerceIn(0, way.size - 1)
+
+    /** Các đường xe đang hoặc sắp đi: ngay sau lưng một chút, vì GPS chậm hơn xe. */
+    val waysNow: Set<Int> = HashSet<Int>().also { s ->
+        for (i in way.indices) if (metersAt[i + 1] >= progressM - 30 && metersAt[i] <= progressM + 30) s.add(way[i])
+    }
+}
+
+/**
  * Con đường phía trước xe: đi dọc đường đang chạy, tới ngã thì theo nhánh thẳng nhất (ưu tiên cùng tên).
  * Dùng để biết camera có nằm trên đường mình sắp đi không, kể cả khi đường cong, và không nhầm với đường bên cạnh.
  */
@@ -19,16 +35,51 @@ class RoadAhead(private val data: RoadData, private val vehicle: Vehicle) {
 
     fun clear() { size = 0 }
 
+    /** Chưa biết xe đi đâu: đoán theo đường đang chạy. */
     fun follow(m: Match, lat: Double, lon: Double, maxM: Double) {
+        begin(lat, lon)
+        val s = m.segment
+        add(px(s) + (px(s + 1) - px(s)) * m.t, py(s) + (py(s + 1) - py(s)) * m.t)
+        guess(m.way, if (m.forward) s + 1 else s, if (m.forward) 1 else -1, maxM)
+    }
+
+    /** Biết tuyến: theo đúng tuyến, qua cả các chỗ rẽ. */
+    fun follow(r: Planned, lat: Double, lon: Double, maxM: Double) {
+        begin(lat, lon)
+        val i = r.at
+        val t = ((r.progressM - r.metersAt[i]) / (r.metersAt[i + 1] - r.metersAt[i]).coerceAtLeast(0.01)).coerceIn(0.0, 1.0)
+        fun x(k: Int) = (r.lon[k] - lon0) * kx
+        fun y(k: Int) = (r.lat[k] - lat0) * 111_320
+        add(x(i) + (x(i + 1) - x(i)) * t, y(i) + (y(i + 1) - y(i)) * t)
+        for (k in i + 1 until r.lat.size) {
+            add(x(k), y(k))
+            if (size == MAX_POINTS || at[size - 1] >= maxM) return
+        }
+        if (r.toEnd) return
+        val last = r.lat.size - 1
+        val way = r.way[last - 1]
+        val going = Geo.bearing(x(last) - x(last - 1), y(last) - y(last - 1))
+        var next = -1
+        var step = 0
+        data.forEachSegmentNear(r.lat[last], r.lon[last], 2.0) { s, _, _, b ->
+            if (data.pointWay[s] != way) return@forEachSegmentNear
+            step = if (Geo.angle(going, b) <= 90) 1 else -1
+            next = if (step > 0) s + 1 else s
+        }
+        if (next >= 0) guess(way, next, step, maxM)
+    }
+
+    private fun begin(lat: Double, lon: Double) {
         size = 0
         lat0 = lat
         lon0 = lon
         kx = 111_320 * cos(lat * PI / 180)
-        val s = m.segment
-        add(px(s) + (px(s + 1) - px(s)) * m.t, py(s) + (py(s + 1) - py(s)) * m.t)
-        var way = m.way
-        var step = if (m.forward) 1 else -1
-        var p = if (m.forward) s + 1 else s
+    }
+
+    private fun guess(startWay: Int, startPoint: Int, startStep: Int, maxM: Double) {
+        var way = startWay
+        var step = startStep
+        var p = startPoint
         while (true) {
             add(px(p), py(p))
             if (size == MAX_POINTS || at[size - 1] >= maxM) return
@@ -62,6 +113,13 @@ class RoadAhead(private val data: RoadData, private val vehicle: Vehicle) {
             }
         }
         return if (found < PASSED_M) -1.0 else found
+    }
+
+    /** Hướng đi ở chỗ cách xe [m] mét dọc theo đường phía trước. */
+    fun headingAt(m: Double): Double {
+        var i = 0
+        while (i < size - 2 && at[i + 1] < m) i++
+        return Geo.bearing(x[i + 1] - x[i], y[i + 1] - y[i])
     }
 
     /**

@@ -4,6 +4,7 @@ import io.github.pichu124.gnavigator.Protocol
 import io.github.pichu124.gnavigator.safety.Fix
 import io.github.pichu124.gnavigator.safety.Geo
 import io.github.pichu124.gnavigator.safety.Match
+import io.github.pichu124.gnavigator.safety.Planned
 import io.github.pichu124.gnavigator.safety.RoadMatcher
 import io.github.pichu124.gnavigator.safety.Vehicle
 
@@ -48,6 +49,8 @@ class GoogleLine(
 
     /** Đường đang vẽ, nếu có. */
     val route: Route? get() = guide?.route
+    /** Khúc đường qua góc rẽ sắp tới, cho phần cảnh báo; null khi chưa vẽ gì. */
+    val planned: Planned? get() = guide?.planned(toEnd = false)
 
     fun onFix(f: Fix) {
         if (f.accuracyM > MAX_ACCURACY_M) return

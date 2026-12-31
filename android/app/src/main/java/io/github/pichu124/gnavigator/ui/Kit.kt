@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -80,6 +81,23 @@ class Kit(private val c: Context, val night: Boolean = isNight(c)) {
                 minimumHeight = px(48)
                 isSelected = on
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+    }
+
+    /** Vài thẻ cạnh nhau, chọn một; mỗi thẻ có dòng chính và dòng phụ. */
+    fun cards(options: List<Pair<String, String>>, selected: Int, onPick: (Int) -> Unit) = LinearLayout(c).apply {
+        orientation = LinearLayout.HORIZONTAL
+        options.forEachIndexed { i, (title, sub) ->
+            val on = i == selected
+            addView(column(
+                text(title, 17f, if (on) Color.WHITE else ink, strong = true).apply { maxLines = 1 },
+                text(sub, 14f, if (on) Color.WHITE else muted).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
+            ).apply {
+                background = touch(if (on) SIGN else soft, 10)
+                setPadding(px(12), px(8), px(8), px(8))
+                isSelected = on
+                setOnClickListener { if (!on) onPick(i) }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { if (i > 0) leftMargin = px(8) })
         }
     }
 

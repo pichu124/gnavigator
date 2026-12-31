@@ -33,7 +33,7 @@ class NavSession(
         guide = RouteGuide(route)
         alerts.reset()
         last = null
-        send(0, force = true)
+        send(0, 0.0, force = true)
         sendShape(guide!!)
     }
 
@@ -62,14 +62,14 @@ class NavSession(
         }
         // Đang lệch tuyến thì khoảng cách cũ vô nghĩa: giữ yên tới khi có tuyến mới.
         if (g.offRoute) return
-        send(fix.timeMs, force = false)
+        send(fix.timeMs, fix.speedMps ?: 0.0, force = false)
         val runningOut = shapeTo < g.route.lengthM && g.progressM > shapeTo - SHAPE_REFILL_M
         if (runningOut || g.progressM < shapeFrom) sendShape(g)
     }
 
-    private fun send(now: Long, force: Boolean) {
+    private fun send(now: Long, speedMps: Double, force: Boolean) {
         val msg = guide!!.message(secondsOfDay())
-        alerts.onGuidance(msg)?.let(emit)
+        alerts.onGuidance(msg, speedMps)?.let(emit)
         val old = last
         if (msg == old) return
         val urgent = old == null || old["m"] != msg["m"] || old["n"] != msg["n"] || (msg["d"] as Int) <= 100

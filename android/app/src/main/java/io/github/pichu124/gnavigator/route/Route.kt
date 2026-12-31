@@ -14,6 +14,8 @@ class Route(
     val secondsAt: DoubleArray,
     val steps: List<Step>,
     val destination: String,
+    /** Tuyến này được tính với yêu cầu gì. */
+    val wish: Wish = Wish(),
 ) {
     val size get() = lat.size
     /** Mét từ đầu tuyến tới mỗi điểm. */
@@ -21,6 +23,9 @@ class Route(
     val lengthM get() = metersAt.last()
     val seconds get() = secondsAt.last()
     val ways: Set<Int> = segmentWay.toHashSet()
+
+    /** Yêu cầu khi phải tính lại giữa đường: giữ đúng kiểu tuyến đã chọn. */
+    fun sameAgain(): Wish = Wish(noMotorway = wish.noMotorway, kept = if (wish.isOther) ways else emptySet())
 
     private fun segmentLength(i: Int) = Geo.offset(lat[i], lon[i], lat[i + 1], lon[i + 1]).let { (x, y) -> Geo.hypot(x, y) }
 

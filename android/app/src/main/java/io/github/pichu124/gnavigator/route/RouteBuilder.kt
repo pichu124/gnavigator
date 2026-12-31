@@ -19,7 +19,7 @@ internal class RouteBuilder(
     private lateinit var meters: DoubleArray
 
     /** [states]: các trạng thái (điểm * 2 + chiều) từ sau đoạn đầu tới trước đoạn cuối. */
-    fun build(startSegment: Int, startT: Double, states: List<Int>, endSegment: Int, endT: Double, name: String): Route {
+    fun build(startSegment: Int, startT: Double, states: List<Int>, endSegment: Int, endT: Double, name: String, wish: Wish = Wish()): Route {
         val n = states.size + 2
         lat = DoubleArray(n)
         lon = DoubleArray(n)
@@ -46,10 +46,9 @@ internal class RouteBuilder(
             }
             val (x, y) = Geo.offset(lat[i - 1], lon[i - 1], lat[i], lon[i])
             meters[i] = meters[i - 1] + Geo.hypot(x, y)
-            seconds[i] = seconds[i - 1] + (meters[i] - meters[i - 1]) / speed(way[i - 1], dir) *
-                (if (data.roadClass(way[i - 1]) < 4 || !Router.inCity(data, way[i - 1])) HIGHWAY_DELAY else CITY_DELAY)
+            seconds[i] = seconds[i - 1] + (meters[i] - meters[i - 1]) / speed(way[i - 1], dir)
         }
-        return Route(lat, lon, way, seconds, steps(name), name)
+        return Route(lat, lon, way, seconds, steps(name), name, wish)
     }
 
     private fun between(e6: IntArray, i: Int, t: Double) = (e6[i] + (e6[i + 1] - e6[i]) * t) / 1e6
@@ -206,10 +205,6 @@ internal class RouteBuilder(
         const val LOOK_M = 15.0
         const val SAME_TURN_M = 60.0
         const val MEDIAN_M = 25.0
-        // Giờ đến phải sát thực tế hơn tốc độ dùng để chọn đường: chuyến xe máy thật giờ cao điểm trong phố
-        // lâu gấp đôi ước tính. Mới chỉnh theo một chuyến, cần thêm chuyến thật.
-        const val CITY_DELAY = 1.6
-        const val HIGHWAY_DELAY = 1.2
         const val STRAIGHT_DEG = 20.0
         val SIDES = setOf("L", "R", "U")
         const val NAME_AHEAD_M = 400.0

@@ -18,4 +18,10 @@ object Format {
         val min = Math.round(seconds / 60).toInt().coerceAtLeast(1)
         return if (min < 60) "$min phút" else "${min / 60} giờ ${min % 60} phút"
     }
+
+    /** Cho chỗ hẹp: "34 phút", "1 giờ 05". */
+    fun shortDuration(seconds: Double): String {
+        val min = Math.round(seconds / 60).toInt().coerceAtLeast(1)
+        return if (min < 60) "$min phút" else "${min / 60} giờ" + (if (min % 60 == 0) "" else " %02d".format(min % 60))
+    }
 }

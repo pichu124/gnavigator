@@ -41,6 +41,28 @@ class RouterTest {
         assertEquals("D", route(listOf(east, north), 100.0 to 0.0, 900.0 to 0.0)!!.codes())
     }
 
+    @Test fun roadThatConnectsToNothingIsSkipped() {
+        val yard = way("Sân trong", 600.0 to 40.0, 700.0 to 40.0)
+        val r = route(listOf(east, yard), 100.0 to 0.0, 650.0 to 45.0)
+        assertEquals("nơi đến ở sân trong: đưa tới đường gần nhất vào được", 550.0, r!!.lengthM, 3.0)
+        assertEquals("xe ở sân trong", 550.0, route(listOf(east, yard), 650.0 to 45.0, 100.0 to 0.0)!!.lengthM, 3.0)
+        assertEquals("cả hai cùng ở sân trong", 80.0, route(listOf(east, yard), 610.0 to 40.0, 690.0 to 40.0)!!.lengthM, 3.0)
+    }
+
+    /** Đường trong sân có chỗ tới được nhiều hơn chỗ khác, nhưng vẫn là trong sân: phải ra tới đường ngoài mới thôi. */
+    @Test fun movesAllTheWayOutOfALargeYard() {
+        val yard = way("Sân trong", 600.0 to 200.0, 700.0 to 200.0)
+        val lane = way("Lối trong", 700.0 to 200.0, 700.0 to 230.0, 740.0 to 260.0, 800.0 to 260.0, flags = 1)
+        assertEquals(setOf(0), route(listOf(east, yard, lane), 100.0 to 0.0, 660.0 to 200.0)?.ways)
+    }
+
+    @Test fun exitOnlyRoadIsNotADestination() {
+        val exit = way("Lối ra", 600.0 to 60.0, 700.0 to 60.0, 1000.0 to 0.0, flags = 1)
+        val r = route(listOf(east, exit), 100.0 to 0.0, 620.0 to 62.0)!!
+        assertEquals("không vào ngược lối ra được", 520.0, r.lengthM, 3.0)
+        assertEquals("nhưng đi ra thì được", "Lối ra", route(listOf(east, exit), 620.0 to 62.0, 900.0 to 0.0)!!.let { TestRoads.data(listOf(east, exit)).name(it.segmentWay[0]) })
+    }
+
     @Test fun startAndEndOnSameSegment() {
         val r = route(listOf(east), 100.0 to 0.0, 300.0 to 0.0)!!
         assertEquals(200.0, r.lengthM, 1.0)
@@ -49,7 +71,7 @@ class RouterTest {
 
     @Test fun onewayIsNotDrivenBackwards() {
         val down = way("Dọc", 500.0 to 500.0, 500.0 to 0.0, flags = 1)
-        assertNull(route(listOf(east, down), 100.0 to 0.0, 500.0 to 300.0))
+        assertEquals("chỉ tới đầu đường, không đi ngược chiều", setOf(0), route(listOf(east, down), 100.0 to 0.0, 500.0 to 300.0)!!.ways)
         val r = route(listOf(east, down, detour), 100.0 to 0.0, 500.0 to 300.0)!!
         assertTrue("${r.lengthM}", r.lengthM > 2000)
     }
@@ -78,7 +100,7 @@ class RouterTest {
 
     @Test fun bridgeWithoutSharedNodeIsNotAJunction() {
         val bridge = way("Cầu vượt", 300.0 to -500.0, 300.0 to 500.0)
-        assertNull(route(listOf(east, bridge), 100.0 to 0.0, 300.0 to 400.0))
+        assertEquals("không rẽ lên cầu", setOf(0), route(listOf(east, bridge), 100.0 to 0.0, 300.0 to 400.0)!!.ways)
     }
 
     @Test fun roundaboutCountsExits() {
@@ -144,6 +166,32 @@ class RouterTest {
         val shape = ofType("r")
         assertEquals(1, shape.size)
         assertEquals(6, (shape[0]["q"] as List<*>).size)
+    }
+
+    @Test fun turnRightAfterAnotherIsToldTogether() {
+        val a = way("Phố A", 500.0 to 0.0, 500.0 to 60.0)
+        val b = way("Phố B", 500.0 to 60.0, 0.0 to 60.0)
+        val s = session()
+        s.setRoute(route(listOf(east, a, b), 100.0 to 0.0, 50.0 to 60.0)!!)
+        assertEquals("Phố A, rồi rẽ trái", ofType("g").last()["n"])
+        out.clear()
+        s.setRoute(route(listOf(east, north), 100.0 to 0.0, 500.0 to 490.0)!!)
+        assertEquals("chỗ rẽ sau còn xa thì thôi", "Dọc", ofType("g").last()["n"])
+        out.clear()
+        s.setRoute(route(listOf(east, north), 100.0 to 0.0, 500.0 to 60.0)!!)
+        assertEquals("ngay sau đó là nơi đến", "Dọc, rồi tới nơi", ofType("g").last()["n"])
+    }
+
+    @Test fun exitOnFastRoadIsAnnouncedEarlier() {
+        val r = route(listOf(way("Ngang", 0.0 to 0.0, 1500.0 to 0.0, 3000.0 to 0.0), way("Dọc", 1500.0 to 0.0, 1500.0 to 500.0)), 0.0 to 0.0, 1500.0 to 490.0)!!
+        val s = session()
+        s.setRoute(r)
+        var first = -1
+        for (f in NavSession.simulate(r, 0, 90.0)) {
+            s.onFix(f)
+            if (first < 0 && ofType("a").isNotEmpty()) first = ofType("g").last()["d"] as Int
+        }
+        assertTrue("$first", first in 450..550)
     }
 
     @Test fun leavingRouteAsksForNewOneOnce() {

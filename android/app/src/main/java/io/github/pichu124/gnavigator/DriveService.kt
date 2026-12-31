@@ -171,8 +171,9 @@ class DriveService : Service() {
         watcher?.invoke(fix)
         Navigator.onFix(this, fix)
         lastAccuracyM = fix.accuracyM.toInt()
-        engine?.onFix(fix)
         if (Navigator.active) line?.forget() else line?.onFix(fix)
+        engine?.planned = Navigator.planned ?: line?.planned
+        engine?.onFix(fix)
         sendMap(fix)
     }
 

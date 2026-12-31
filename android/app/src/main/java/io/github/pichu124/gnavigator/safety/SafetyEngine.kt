@@ -31,6 +31,9 @@ class SafetyEngine(
     /** Thứ ở [maybeCameraM] là chỗ hay phạt tốc độ, không phải camera. */
     var isSpot = false; private set
 
+    /** Tuyến đang theo, nếu đang dẫn đường và xe không đi lệch: camera và tên đường được tìm dọc theo nó. */
+    var planned: Planned? = null
+
     /** Hướng đang đi (độ, 0 = bắc); đứng yên thì giữ hướng cũ. */
     var heading: Double? = null; private set
     private var speed = 0.0
@@ -58,7 +61,7 @@ class SafetyEngine(
         if (speed >= MIN_HEADING_MPS && fix.bearing != null) heading = fix.bearing
         // Vị trí không kèm tốc độ lệch cả chục mét: đủ để đo tới camera, không đủ để đổi sang đường khác.
         val moving = heading != null && fix.speedMps != null && speed >= MIN_HEADING_MPS
-        val m = if (moving) matcher.match(fix, heading) else null
+        val m = if (moving) matcher.match(fix, heading, planned?.waysNow ?: emptySet()) else null
         if (moving) updateLimit(m, fix.timeMs)
         updateOver(fix.timeMs)
         updateCamera(fix, m)
@@ -110,7 +113,9 @@ class SafetyEngine(
         isSpot = false
         val h = heading ?: return
         val within = max(CAMERA_AHEAD_M, speed * CAMERA_AHEAD_S)
-        if (m != null) ahead.follow(m, fix.lat, fix.lon, within) else ahead.clear()
+        val route = planned
+        if (route != null) ahead.follow(route, fix.lat, fix.lon, within)
+        else if (m != null) ahead.follow(m, fix.lat, fix.lon, within) else ahead.clear()
         var sure: Camera? = null
         var maybe: Camera? = null
         var sureAt = Double.MAX_VALUE
@@ -120,10 +125,10 @@ class SafetyEngine(
         for (c in data.cameras) {
             val (x, y) = Geo.offset(fix.lat, fix.lon, c.lat, c.lon)
             if (abs(x) > within + CAMERA_SIDE_M || abs(y) > within + CAMERA_SIDE_M) continue
-            // Camera chỉ nhìn một chiều đường: đi chiều kia thì thôi.
-            if (c.heading != null && Geo.angle(h, c.heading) > CAMERA_TURN) continue
-            val d = if (m != null) ahead.distanceTo(c.lat, c.lon, CAMERA_SIDE_M) else straight(x, y, h)
+            val d = if (route != null || m != null) ahead.distanceTo(c.lat, c.lon, CAMERA_SIDE_M) else straight(x, y, h)
             if (d <= 0 || d > within) continue
+            // Camera chỉ nhìn một chiều đường: đi chiều kia thì thôi.
+            if (c.heading != null && Geo.angle(if (route != null) ahead.headingAt(d) else h, c.heading) > CAMERA_TURN) continue
             if (c.isSpeed && d < radarAt) {
                 radar = c
                 radarAt = d

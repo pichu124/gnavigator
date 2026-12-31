@@ -70,7 +70,7 @@ class NavListener : NotificationListenerService() {
         if (Navigator.active) return
         WatchLink.start(this)
         val g = GuidanceMessage.build(update, maneuver)
-        turnAlerts.onGuidance(g)?.let(WatchLink::offer)
+        turnAlerts.onGuidance(g, (DriveService.engine?.speedKmh ?: 0) / 3.6)?.let(WatchLink::offer)
         WatchLink.offer(g)
         DriveService.line?.onGuidance(GuidanceMessage.code(maneuver), update.stepDistanceM,
             CornerFinder.keys(update.road, update.toward), SystemClock.elapsedRealtime())

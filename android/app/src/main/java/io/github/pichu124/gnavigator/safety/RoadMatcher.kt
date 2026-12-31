@@ -17,7 +17,7 @@ class Match(val way: Int, val limit: Limit, val road: String, val forward: Boole
  * Tìm đường đang đi từ vị trí và hướng đi.
  *
  * Bỏ đường loại xe này không được đi (nên xe máy không bị nhận nhầm lên đường trên cao dành cho ô tô).
- * Ưu tiên đường đang đi ở lần trước để không nhảy qua lại. Khi hai đường gần như ngang nhau mà
+ * Ưu tiên đường đang đi ở lần trước để không nhảy qua lại, và đường nằm trên tuyến khi đang dẫn đường. Khi hai đường gần như ngang nhau mà
  * giới hạn khác nhau (đường trên cao, đường gom) thì không đoán: hiện mức thấp, chỉ cảnh báo khi vượt mức cao.
  */
 class RoadMatcher(private val data: RoadData, private val vehicle: Vehicle) {
@@ -25,7 +25,7 @@ class RoadMatcher(private val data: RoadData, private val vehicle: Vehicle) {
 
     private class Candidate(val way: Int, val raw: Double, val cost: Double, val forward: Boolean, val segment: Int, val t: Double)
 
-    fun match(fix: Fix, heading: Double?): Match? {
+    fun match(fix: Fix, heading: Double?, onRoute: Set<Int> = emptySet()): Match? {
         val best = HashMap<Int, Candidate>()
         val lastName = if (lastWay >= 0) data.name(lastWay) else ""
         data.forEachSegmentNear(fix.lat, fix.lon, RADIUS_M + fix.accuracyM.coerceAtMost(15.0)) { i, dist, t, bearing ->
@@ -46,6 +46,7 @@ class RoadMatcher(private val data: RoadData, private val vehicle: Vehicle) {
             var cost = raw
             if (way == lastWay) cost -= 12
             else if (lastName.isNotEmpty() && data.name(way) == lastName) cost -= 8
+            if (way in onRoute) cost -= ON_ROUTE_M
             val c = best[way]
             if (c == null || cost < c.cost) best[way] = Candidate(way, raw, cost, forward, i, t)
         }
@@ -73,5 +74,6 @@ class RoadMatcher(private val data: RoadData, private val vehicle: Vehicle) {
         const val RADIUS_M = 25.0
         const val MAX_TURN = 50.0
         const val UNSURE_M = 6.0
+        const val ON_ROUTE_M = 15.0
     }
 }

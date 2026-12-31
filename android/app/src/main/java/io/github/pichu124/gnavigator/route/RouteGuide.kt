@@ -3,6 +3,7 @@ package io.github.pichu124.gnavigator.route
 import io.github.pichu124.gnavigator.Protocol
 import io.github.pichu124.gnavigator.safety.Fix
 import io.github.pichu124.gnavigator.safety.Geo
+import io.github.pichu124.gnavigator.safety.Planned
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -30,6 +31,10 @@ class RouteGuide(val route: Route) {
         progressM = hit.first
         if (route.lengthM - progressM <= ARRIVE_M) arrived = true
     }
+
+    /** Tuyến phía trước cho phần cảnh báo; null khi đi lệch. [toEnd]: tuyến kết thúc ở nơi đến. */
+    fun planned(toEnd: Boolean = true): Planned? =
+        if (offRoute) null else Planned(route.lat, route.lon, route.segmentWay, route.metersAt, progressM, toEnd)
 
     /** Vị trí trên tuyến gần nhất trong khoảng mét cho trước, cùng chiều đi: (mét, khoảng cách). */
     private fun project(fix: Fix, fromM: Double, toM: Double): Pair<Double, Double>? {
@@ -74,11 +79,18 @@ class RouteGuide(val route: Route) {
         return mapOf(
             "v" to Protocol.VERSION, "k" to "g", "m" to step.code,
             "d" to if (arrived) -1 else round(step.atM - progressM),
-            "n" to step.name,
+            "n" to step.name + soonAfter(step),
             "e" to ((nowSecondsOfDay + seconds) / 60).roundToInt() % 1440,
             "rm" to (left / 100).roundToInt() * 100,
             "rs" to (seconds / 60).roundToInt() * 60,
         )
+    }
+
+    /** Chỗ rẽ kế tiếp ở ngay sau chỗ rẽ này thì phải nói trước, vì rẽ xong mới báo là không kịp. */
+    private fun soonAfter(step: Step): String {
+        if (step.code !in TURNS) return ""
+        val next = route.steps.getOrNull(route.steps.indexOf(step) + 1) ?: return ""
+        return if (next.atM - step.atM > SOON_M) "" else THEN[next.code]?.let { ", rồi $it" } ?: ""
     }
 
     private fun round(m: Double): Int {
@@ -91,6 +103,9 @@ class RouteGuide(val route: Route) {
         private const val OFF_ROUTE_M = 30.0
         private const val MISSES = 4
         private const val ARRIVE_M = 25.0
+        private const val SOON_M = 80.0
+        private val TURNS = setOf("L", "R", "U")
+        private val THEN = mapOf("L" to "rẽ trái", "R" to "rẽ phải", "U" to "quay đầu", "O" to "vào vòng xuyến", "D" to "tới nơi")
 
         /** Hình tuyến từ mét [fromM] tới [toM] gửi sang đồng hồ, chia khối; xem protocol/messages.md, thông điệp r. */
         fun shapeMessages(route: Route, id: Int, fromM: Double = 0.0, toM: Double = route.lengthM): List<Map<String, Any>> {
