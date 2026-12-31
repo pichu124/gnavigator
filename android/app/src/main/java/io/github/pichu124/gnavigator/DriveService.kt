@@ -22,6 +22,7 @@ import io.github.pichu124.gnavigator.route.NavSession
 import io.github.pichu124.gnavigator.route.Route
 import io.github.pichu124.gnavigator.safety.DemoDrive
 import io.github.pichu124.gnavigator.safety.Fix
+import io.github.pichu124.gnavigator.safety.RoadData
 import io.github.pichu124.gnavigator.safety.SafetyEngine
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -76,13 +77,22 @@ class DriveService : Service() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gnav:drive").apply { acquire(WAKE_LOCK_MAX_MS) }
         Roads.load(this) { data ->
             if (!active) return@load
-            val vehicle = Roads.vehicle(this)
-            engine = SafetyEngine(data, vehicle, WatchLink::offer)
+            prepare(data)
             nearby = NearbyMap(data, WatchLink.relay::mapWaiting, WatchLink.relay::linkMs, far = { WatchLink.drawsFar })
-            Navigator.graph(this) { g -> if (active && g != null) line = GoogleLine(g, vehicle, WatchLink::offer) { countCorner(this, it) } }
             useSource(isDemo)
         }
         return START_NOT_STICKY
+    }
+
+    /** Phần cảnh báo cho loại xe đang chọn. */
+    private fun prepare(data: RoadData) {
+        val vehicle = Roads.vehicle(this)
+        engine = SafetyEngine(data, vehicle, WatchLink::offer)
+        line?.clear(counted = false)
+        line = null
+        Navigator.graph(this) { g ->
+            if (active && g != null && engine?.vehicle == vehicle) line = GoogleLine(g, vehicle, WatchLink::offer) { countCorner(this, it) }
+        }
     }
 
     /** Vị trí lấy từ đâu: chạy giả theo tuyến, chạy giả qua một camera, hay GPS thật. */
@@ -168,6 +178,11 @@ class DriveService : Service() {
 
     private fun onFix(fix: Fix) {
         fixes++
+        // Đổi loại xe lúc cảnh báo đang chạy (như khi chọn nơi đến): giới hạn, đường cấm và biển báo phải theo xe mới.
+        if (engine != null && engine?.vehicle != Roads.vehicle(this)) {
+            Roads.data?.let(::prepare)
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification())
+        }
         Navigator.onFix(this, fix)
         lastAccuracyM = fix.accuracyM.toInt()
         if (Navigator.active) line?.forget() else line?.onFix(fix)

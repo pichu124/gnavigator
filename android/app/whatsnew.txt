@@ -1,3 +1,4 @@
+Đổi giữa ô tô và xe máy lúc cảnh báo đang chạy thì cảnh báo tốc độ, camera và biển báo đổi theo ngay
 Báo biển gọn hơn: hiện hai biển sắp tới cùng lúc, biển cùng loại đứng gần nhau chỉ báo một lần
 Đang theo tuyến thì chỉ báo cấm rẽ, cấm quay đầu khi tuyến rẽ đúng hướng đó
 Bớt báo nhầm biển của đường gom, đường bên cạnh

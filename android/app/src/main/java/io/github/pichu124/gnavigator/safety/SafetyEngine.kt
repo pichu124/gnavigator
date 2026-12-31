@@ -17,7 +17,7 @@ data class SignAhead(val sign: RoadSign, val m: Int)
  */
 class SafetyEngine(
     private val data: RoadData,
-    private val vehicle: Vehicle,
+    val vehicle: Vehicle,
     private val emit: (Map<String, Any>) -> Unit,
 ) {
     private val matcher = RoadMatcher(data, vehicle)
