@@ -1,0 +1,192 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bản đồ giao thông miền Bắc</title>
+<style>
+:root{--land:#eceff0;--road:#b4bdc2;--big:#8d999f;--ink:#1d2a30;--soft:#5b6a71;--panel:#fff;--line:#d5dcdf;--on:#1d2a30;--onink:#fff}
+@media(prefers-color-scheme:dark){:root{--land:#1a2226;--road:#46545b;--big:#6d7c84;--ink:#e8eef0;--soft:#9fb0b7;--panel:#243036;--line:#3a484f;--on:#e8eef0;--onink:#1a2226}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--land);color:var(--ink);font:15px/1.45 system-ui,"Segoe UI",Roboto,sans-serif}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#top{position:absolute;left:10px;top:10px;display:flex;gap:6px}
+button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:6px 12px;white-space:nowrap;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid #2f7fd1;outline-offset:1px}
+#zoom{position:absolute;right:10px;top:10px;display:grid;gap:6px}
+#zoom button{width:42px;height:42px;padding:0;font-size:22px;border-radius:10px}
+#card,#list{position:absolute;left:10px;right:10px;bottom:calc(var(--foot,58px) + 8px);max-width:440px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:none}
+#list{max-height:62%;overflow:auto;padding:0}
+#list h2{position:sticky;top:0;background:var(--panel);margin:0;padding:12px 16px;font-size:16px;border-bottom:1px solid var(--line)}
+#list h3{margin:14px 16px 4px;font-size:15px}
+#list p{margin:8px 16px;color:var(--soft);font-size:14px}
+#list button{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:9px 16px;white-space:normal}
+#list button.on{background:color-mix(in srgb,var(--sw) 14%,transparent)}
+#list small{color:var(--soft);display:block}
+.sign{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#fff;color:#111;border:5px solid #cf2030;font-weight:700;font-size:13px}
+.sw{flex:none;width:18px;height:18px;border-radius:5px;border:2px solid var(--sw)}.on .sw{background:var(--sw)}
+#card h2{margin:0 34px 2px 0;font-size:18px}#card p{margin:4px 0;color:var(--soft)}
+#card a{display:inline-block;margin:8px 16px 0 0;color:#2f7fd1;font-weight:600}
+button.x{position:absolute;right:8px;top:8px;border:0;font-size:20px;line-height:1;padding:8px 10px;background:none}
+#list button.x{display:inline-block;width:auto}
+#foot{position:absolute;left:0;right:0;bottom:0;padding:4px 10px 6px;background:color-mix(in srgb,var(--land) 86%,transparent);font-size:12px;color:var(--soft);pointer-events:none;display:grid;gap:2px}
+#key{display:flex;flex-wrap:wrap;gap:0 10px}#key span::before{content:"";display:inline-block;width:14px;height:5px;border-radius:3px;background:var(--sw);margin-right:4px;vertical-align:middle}
+</style></head><body>
+<canvas id="c" aria-label="Bản đồ đường, giới hạn tốc độ, biển báo và camera"></canvas>
+<div id="top"><button data-layers aria-expanded="false">Chọn loại</button><button data-list>Đường cần xem</button></div>
+<div id="zoom"><button data-z="1.6" aria-label="Phóng to">+</button><button data-z="0.625" aria-label="Thu nhỏ">−</button></div>
+<div id="list"></div><div id="card" role="status"></div>
+<div id="foot"><div id="key"></div><div id="note"></div></div>
+<script>
+const D=/*DATA*/;
+const $=s=>document.querySelector(s),KY=1/Math.cos(21*Math.PI/180),M=111320; // z: điểm ảnh trên một độ kinh
+const nf=new Intl.NumberFormat('vi-VN'),B36=t=>{let v=0n;for(const h of t)v=v*36n+BigInt(parseInt(h,36));return v+''};
+// màu đường theo giới hạn tốc độ: chậm đỏ tím, nhanh xanh
+const TD=[[30,'#a61e7a','đến 30'],[40,'#d6336c','40'],[50,'#f0692a','50'],[60,'#e0a100','60'],[70,'#7ba428','70'],[80,'#2b9348','80'],[90,'#1295a8','90'],[999,'#2563c9','100 trở lên']];
+const mauDuong=v=>TD.find(t=>v<=t[0])[1];
+$('#note').textContent='Dựng ngày '+D.ngay+'. Chỉ để xem và thử.';
+$('#key').append(...TD.map(t=>{const s=document.createElement('span');s.style.setProperty('--sw',t[1]);s.textContent=t[2];return s}),' km/h. Nhạt: số theo quy định chung. Xám: chưa có số.');
+
+// ---- các lớp: đầu tiên là lớp chính (D.p), rồi các lớp nhiều điểm (D.g), rồi hai lớp đường
+const NP=D.l.length,LAY=D.l.map((a,k)=>({n:a[0],c:a[1],on:!!a[2],q:0}));
+for(const p of D.p)LAY[p[0]].q++;
+for(const a of D.g){
+  const m=a.p.length/6;if(!m)continue;
+  const o={n:a.n,c:a.c,on:false,q:m,m,t:a.t,ty:new Uint8Array(m),x:new Float64Array(m),y:new Float64Array(m),d:new Uint8Array(m),r:new Uint32Array(m),e:new Uint16Array(m),i:a.i?a.i.split(','):null};
+  for(let k=0,j=0,x=0,y=0;k<m;k++,j+=6){x+=a.p[j+1];y+=a.p[j+2];o.ty[k]=a.p[j];o.x[k]=x/1e5;o.y[k]=y/1e5;o.d[k]=a.p[j+3];o.r[k]=a.p[j+4];o.e[k]=a.p[j+5]}
+  LAY.push(o);
+}
+const net=(a,s,o)=>{let x=a[s],y=a[s+1];const p=[x,y];let x0=x,x1=x,y0=y,y1=y;for(let i=s+2;i<a.length;i+=2){x+=a[i];y+=a[i+1];p.push(x,y);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}return Object.assign(o,{p,x0,x1,y0,y1})};
+const roads=D.r.map(a=>net(a,5,{c:a[0],n:a[1],v:a[2],w:a[3],f:a[4]})),UL=D.u.map(a=>net(a,0,{}));
+const SPD={n:'Giới hạn tốc độ của đường',c:'#e0a100',on:true,q:roads.filter(r=>r.v||r.w).length,s:' đoạn đã có số. Tô màu theo số km/h'},UNS={n:'Đường lớn chưa ai chụp',c:'#e8590c',on:false,q:UL.length,s:' đoạn. Ở đây không có biển vì chưa có ảnh, không phải vì ngoài đường không có'};
+const ALL=[SPD,...LAY,UNS];
+
+// ---- vẽ
+const c=$('#c'),g=c.getContext('2d'),card=$('#card'),list=$('#list');
+let W,H,R,cx=105.83,cy=21.02,z=5200,pick=null,q=0;
+const X=l=>(l-cx)*z+W/2,Y=l=>(cy-l)*z*KY+H/2;
+function khung(){return[(cx-W/2/z)*1e5,(cx+W/2/z)*1e5,(cy-H/2/z/KY)*1e5,(cy+H/2/z/KY)*1e5]}
+function vet(P,p){P.moveTo(X(p[0]/1e5),Y(p[1]/1e5));for(let i=2;i<p.length;i+=2)P.lineTo(X(p[i]/1e5),Y(p[i+1]/1e5))}
+function draw(){
+  q=0;const s=getComputedStyle(document.documentElement),v=n=>s.getPropertyValue(n).trim();
+  g.setTransform(R,0,0,R,0,0);g.fillStyle=v('--land');g.fillRect(0,0,W,H);g.lineJoin=g.lineCap='round';
+  const[a,b,e,f]=khung(),road=v('--road'),big=v('--big');
+  for(const lev of[3,2,1,0]){
+    if(lev==3&&z<9000||lev==2&&z<1500)continue;
+    const nhom=new Map();
+    for(const r of roads){
+      if(r.c!=lev||r.x1<a||r.x0>b||r.y1<e||r.y0>f)continue;
+      const m=SPD.on&&(r.v||r.w)?mauDuong(Math.max(r.v,r.w))+(r.f&2?'66':''):lev==0?big:road;
+      let P=nhom.get(m);if(!P)nhom.set(m,P=new Path2D);vet(P,r.p);
+    }
+    const w=Math.min(9,Math.max(.6,[1.8,1.4,.9,.6][lev]*Math.pow(z/5000,.45)));
+    for(const[m,P]of nhom){const xam=m==road||m==big;g.strokeStyle=m;g.lineWidth=xam?w:Math.max(1.5,w*1.25);g.stroke(P)}
+  }
+  if(UNS.on){const P=new Path2D;for(const r of UL)if(!(r.x1<a||r.x0>b||r.y1<e||r.y0>f))vet(P,r.p);g.strokeStyle=UNS.c;g.lineWidth=Math.min(5,Math.max(1,1.4*Math.pow(z/5000,.4)));g.setLineDash([6,5]);g.stroke(P);g.setLineDash([])}
+  if(pick&&pick.r){const P=new Path2D;vet(P,pick.r.p);g.strokeStyle='#2f7fd1';g.globalAlpha=.45;g.lineWidth=14;g.stroke(P);g.globalAlpha=1}
+  const near=z>26000,rad=near?12:Math.max(2,Math.min(6,z/3000)),x0=a/1e5-20/z,x1=b/1e5+20/z,y0=e/1e5-20/z,y1=f/1e5+20/z;
+  for(let k=LAY.length-1;k>=NP;k--){
+    const o=LAY[k];if(!o.on)continue;
+    g.fillStyle=o.c;const w=Math.max(1.6,Math.min(6,z/3600));let lo=0,hi=o.m;
+    while(lo<hi){const m=lo+hi>>1;o.x[m]<x0?lo=m+1:hi=m}
+    for(let i=lo;i<o.m&&o.x[i]<x1;i++){if(o.y[i]<y0||o.y[i]>y1)continue;const x=X(o.x[i]),y=Y(o.y[i]);near?icon(o.t[o.ty[i]][1],x,y,o.c):g.fillRect(x-w/2,y-w/2,w,w)}
+  }
+  for(let k=NP-1;k>=0;k--){
+    if(!LAY[k].on)continue;
+    for(const p of D.p){
+      if(p[0]!=k||p[2]<x0||p[2]>x1||p[3]<y0||p[3]>y1)continue;
+      const x=X(p[2]),y=Y(p[3]);g.globalAlpha=p[10]?.5:1;g.beginPath();
+      if(!k&&near){g.arc(x,y,rad,0,7);g.fillStyle='#fff';g.fill();g.lineWidth=3.5;g.strokeStyle=LAY[0].c;g.stroke();chu(p[1],x,y,'#111',p[1]>99?9:11)}
+      else if(!k){g.arc(x,y,rad,0,7);g.fillStyle=LAY[0].c;g.fill()}
+      else{const t=near?9:rad*(k==1?1.05:.85);g.rect(x-t,y-t,2*t,2*t);g.fillStyle=LAY[k].c;g.fill();if(near||k==1){g.lineWidth=near?1.5:1;g.strokeStyle='#fff';g.stroke()}
+        if(near){if(k==3)chu('!',x,y,'#fff',13);else may(x,y)}}
+      g.globalAlpha=1;
+    }
+  }
+  if(pick&&!pick.r){g.beginPath();g.arc(X(pick.x),Y(pick.y),19,0,7);g.lineWidth=3;g.strokeStyle='#2f7fd1';g.stroke()}
+}
+function chu(t,x,y,m,h){g.fillStyle=m;g.font='700 '+h+'px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(t,x,y+.5)}
+function may(x,y){g.fillStyle='#fff';g.fillRect(x-5.5,y-3.5,8,7);g.beginPath();g.moveTo(x+2.5,y);g.lineTo(x+6,y-3);g.lineTo(x+6,y+3);g.fill()} // hình máy quay
+// hình biển: n cấm đi ngược chiều, r tròn viền đỏ, x tròn xanh viền đỏ, b tròn xanh, q vuông xanh, t tam giác vàng, d đèn, v vạch, g bảng
+function icon(s,x,y,col){
+  const f=s[0],t=s.slice(1),A=(r,m)=>{g.beginPath();g.arc(x,y,r,0,7);g.fillStyle=m;g.fill()},T=(m,h)=>chu(t,x,y,m,t.length>2?8:h||14);
+  if(f=='n'){A(11,'#fff');A(10,'#cf2030');g.fillStyle='#fff';g.fillRect(x-7,y-2.2,14,4.4)}
+  else if(f=='r'){A(12,'#cf2030');A(9.2,'#fff');T('#111');if(t.length<3){g.beginPath();g.moveTo(x-6.5,y-6.5);g.lineTo(x+6.5,y+6.5);g.lineWidth=1.8;g.strokeStyle='#cf2030';g.stroke()}}
+  else if(f=='x'){A(11,'#cf2030');A(8.4,'#1c58a8');g.lineWidth=2.4;g.strokeStyle='#cf2030';g.beginPath();g.moveTo(x-6,y-6);g.lineTo(x+6,y+6);if(t=='×'){g.moveTo(x+6,y-6);g.lineTo(x-6,y+6)}g.stroke()}
+  else if(f=='b'){A(11,'#fff');A(10,'#1c58a8');T('#fff')}
+  else if(f=='q'){g.fillStyle='#fff';g.fillRect(x-10.5,y-10.5,21,21);g.fillStyle='#1c58a8';g.fillRect(x-9.5,y-9.5,19,19);T('#fff')}
+  else if(f=='t'){g.beginPath();g.moveTo(x,y-11);g.lineTo(x+12,y+9);g.lineTo(x-12,y+9);g.closePath();g.fillStyle='#ffc21a';g.fill();g.lineWidth=2.4;g.strokeStyle='#cf2030';g.stroke();chu('!',x,y+2.5,'#111',12)}
+  else if(f=='d'){g.fillStyle='#1b1f22';g.fillRect(x-5.5,y-13,11,26);['#e5342b','#ffc21a','#22b35a'].forEach((m,k)=>{g.beginPath();g.arc(x,y-8+8*k,3.1,0,7);g.fillStyle=m;g.fill()})}
+  else{g.fillStyle='#fff';g.fillRect(x-8.5,y-8.5,17,17);g.fillStyle=col;g.fillRect(x-7.5,y-7.5,15,15);if(t)T('#fff',12)}
+}
+const ask=()=>{if(!q){q=1;requestAnimationFrame(draw)}};
+function size(){R=devicePixelRatio||1;W=innerWidth;H=innerHeight;c.width=W*R;c.height=H*R;document.body.style.setProperty('--foot',$('#foot').offsetHeight+'px');ask()}
+addEventListener('resize',size);matchMedia('(prefers-color-scheme:dark)').addEventListener('change',ask);
+
+// ---- kéo, phóng, chạm
+function zoom(k,x=W/2,y=H/2){const n=Math.min(400000,Math.max(120,z*k)),a=cx+(x-W/2)/z,b=cy-(y-H/2)/z/KY;z=n;cx=a-(x-W/2)/z;cy=b+(y-H/2)/z/KY;ask()}
+c.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0016),e.clientX,e.clientY)},{passive:false});
+const P=new Map;let moved=0,gap=0;
+c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);if(P.size==1)moved=0;gap=0});
+c.addEventListener('pointermove',e=>{const o=P.get(e.pointerId);if(!o)return;const n=[e.clientX,e.clientY];
+  if(P.size==1){moved+=Math.abs(n[0]-o[0])+Math.abs(n[1]-o[1]);cx-=(n[0]-o[0])/z;cy+=(n[1]-o[1])/z/KY;ask()}
+  P.set(e.pointerId,n);
+  if(P.size==2){moved=99;const[a,b]=[...P.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap)zoom(d/gap,(a[0]+b[0])/2,(a[1]+b[1])/2);gap=d}});
+function end(e){const had=P.delete(e.pointerId);gap=0;if(had&&e.type=='pointerup'&&moved<8&&!P.size)tap(e.clientX,e.clientY)}
+c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
+function tap(x,y){
+  let b=null,m=22;
+  for(const p of D.p){if(!LAY[p[0]].on)continue;const d=Math.hypot(X(p[2])-x,Y(p[3])-y);if(d<m){m=d;b={x:p[2],y:p[3],p}}}
+  for(let k=NP;k<LAY.length;k++){const o=LAY[k];if(!o.on)continue;for(let i=0;i<o.m;i++){const d=Math.hypot(X(o.x[i])-x,Y(o.y[i])-y);if(d<m){m=d;b={x:o.x[i],y:o.y[i],o,i}}}}
+  if(!b){ // không trúng điểm nào thì tìm đường
+    m=14;const a=cx+(x-W/2)/z,h=cy-(y-H/2)/z/KY,e=20/z*1e5;
+    for(const r of roads){
+      if(r.c==3&&z<9000||r.c==2&&z<1500||r.x1<a*1e5-e||r.x0>a*1e5+e||r.y1<h*1e5-e||r.y0>h*1e5+e)continue;
+      for(let i=2;i<r.p.length;i+=2){const ax=X(r.p[i-2]/1e5)-x,ay=Y(r.p[i-1]/1e5)-y,dx=X(r.p[i]/1e5)-x-ax,dy=Y(r.p[i+1]/1e5)-y-ay,L=dx*dx+dy*dy,t=L?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L)):0,d=Math.hypot(ax+t*dx,ay+t*dy);if(d<m){m=d;b={x:a,y:h,r}}}
+    }
+  }
+  show(b);
+}
+
+// ---- thẻ chi tiết
+const el=(t,s,h)=>{const n=document.createElement(t);if(s)n.textContent=s;if(h)n.href=h,n.target='_blank',n.rel='noopener';return n};
+function close(){pick=null;card.style.display='none';ask()}
+function bienGan(b){ // biển tốc độ cùng tên đường trong 1 km
+  const m=new Map;for(const p of D.p)if(!p[0]&&!p[10]&&p[4]==b.r.n&&Math.hypot((p[2]-b.x)/KY,p[3]-b.y)*M<1000)m.set(p[1],(m.get(p[1])||0)+1);
+  return[...m].sort((a,b)=>b[1]-a[1]).map(([v,n])=>v+' ('+n+' biển)').join(', ');
+}
+function show(b){
+  if(!b)return close();hide();pick=b;
+  const x=el('button','×');x.className='x';x.setAttribute('aria-label','Đóng');x.onclick=close;
+  const L=[],hd=t=>L.push(el('h2',t)),li=t=>t&&L.push(el('p',t));let photo='',link=1;
+  if(b.r){
+    const r=b.r;hd(D.n[r.n]||'Đường chưa có tên');link=0;
+    li(!r.v&&!r.w?'Bản đồ chưa có số tốc độ':r.v==r.w||r.f&1||!r.w||!r.v?'Giới hạn '+(r.v||r.w)+' km/h':'Giới hạn '+r.v+' km/h chiều này, '+r.w+' km/h chiều kia');
+    if(r.f&2)li('Số này suy từ quy định chung, chưa ai xác nhận');if(r.f&1)li('Đường một chiều');
+    const s=r.n?bienGan(b):'';if(s)li('Biển thấy trong 1 km: '+s);
+  }else if(b.p){const p=b.p;hd(D.t[p[7]]);li((D.n[p[4]]||'Đường chưa có tên')+', '+D.k[p[6]]);D.t[p[8]].split('\n').forEach(li);photo=p[9]}
+  else{const o=b.o,i=b.i,t=o.t[o.ty[i]],m=o.d[i];hd(t[0][0].toUpperCase()+t[0].slice(1));li(D.n[o.r[i]]||'Đường chưa có tên');D.t[o.e[i]].split('\n').forEach(li);li('Ngày '+(m%12+1+'').padStart(2,0)+'/'+(2008+(m/12|0)));photo=o.i&&o.i[i]?o.i[i]:''}
+  if(photo)L.push(el('a','Mở ảnh','https://www.mapillary.com/app/?pKey='+B36(photo)));
+  else if(link)L.push(el('a','Xem ảnh quanh đây','https://www.mapillary.com/app/?lat='+b.y+'&lng='+b.x+'&z=19'));
+  L.push(el('a','Sửa bản đồ','https://www.openstreetmap.org/edit?editor=id#map=19/'+b.y.toFixed(6)+'/'+b.x.toFixed(6)));
+  card.replaceChildren(x,...L);card.style.display='block';ask();
+}
+
+// ---- hai bảng: chọn lớp, đường cần xem
+let open_='';const lb=$('[data-layers]');
+document.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>zoom(+b.dataset.z));
+function hide(){list.style.display='none';open_='';lb.setAttribute('aria-expanded',false)}
+function panel(id,title,rows){if(open_==id)return hide();close();open_=id;lb.setAttribute('aria-expanded',id=='l');const h=el('h2',title),x=el('button','×');x.className='x';x.setAttribute('aria-label','Đóng');x.onclick=hide;h.append(x);list.replaceChildren(h,...rows);list.style.display='block';list.scrollTop=0}
+lb.onclick=()=>panel('l','Hiện trên bản đồ',ALL.map(o=>{
+  const b=el('button'),w=el('span'),m=el('span',o.n);w.className='sw';b.style.setProperty('--sw',o.c);
+  m.append(el('small',nf.format(o.q)+(o.s||(o.t?': '+o.t.slice(0,3).map(t=>t[0]).join(', ')+(o.t.length>3?'…':''):''))));b.append(w,m);
+  const s=()=>{b.className=o.on?'on':'';b.setAttribute('aria-pressed',o.on);$('#key').style.display=SPD.on?'':'none';size()};s();b.onclick=()=>{o.on=!o.on;s();ask()};return b}));
+function toi(o,x,y,f){return()=>{cx=x;cy=y;z=42000;o.on=true;hide();show(f())}}
+$('[data-list]').onclick=()=>{
+  const L=[],bang=(ten,mo,ds)=>{L.push(el('h3',ten+' ('+ds.length+')'),el('p',mo));
+    for(const t of ds){const b=el('button'),s=el('span',t[1]),m=el('span',t[0]);s.className='sign';m.append(el('small',t[6]+', '+t[3]+' chỗ cắm biển'+(t[2]?', bản đồ ghi '+t[2]:'')));b.append(s,m);
+      b.onclick=toi(LAY[0],t[5],t[4],()=>{const p=D.p.find(p=>!p[0]&&p[2]==t[5]&&p[3]==t[4]);return p&&{x:p[2],y:p[3],p}});L.push(b)}};
+  bang('Bản đồ chưa có số tốc độ','Mỗi đường có ít nhất hai chỗ cắm biển cùng số. Chạm để tới nơi.',D.w.filter(t=>!t[2]));
+  bang('Bản đồ ghi khác biển','Có thể bản đồ sai, cũng có thể biển là của một làn hoặc nhánh ra. Phải mở ảnh xem.',D.w.filter(t=>t[2]));
+  const o=LAY.find(o=>o.n=='Cấm rẽ, một chiều');
+  L.push(el('h3','Biển ghi một chiều, bản đồ ghi hai chiều ('+D.o.length+')'),el('p','Có thể bản đồ thiếu, cũng có thể biển thuộc đường bên cạnh.'));
+  for(const t of D.o){const b=el('button'),m=el('span',t[0]);m.append(el('small',t[4]+', '+t[1]+' biển'));b.append(m);
+    b.onclick=toi(o,t[3],t[2],()=>{let r=null,d=1e-4;for(let i=0;i<o.m;i++){const e=Math.hypot(o.x[i]-t[3],o.y[i]-t[2]);if(e<d&&o.t[o.ty[i]][0].startsWith('đường một chiều')){d=e;r={x:o.x[i],y:o.y[i],o,i}}}return r});L.push(b)}
+  panel('d','Đường cần xem',L)};
+size();
+</script></body></html>
