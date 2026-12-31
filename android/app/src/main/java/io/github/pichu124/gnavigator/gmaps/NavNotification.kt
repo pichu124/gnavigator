@@ -39,8 +39,12 @@ data class NavUpdate(
 object NavNotification {
     const val MAPS_PACKAGE = "com.google.android.apps.maps"
 
+    private const val MAX_M = 40_000_000 // dài hơn vòng quanh trái đất là đọc nhầm
+    private const val MAX_S = 366 * 86_400L
     private val SEP = Regex("\\s+[·•]\\s+")
-    private val DISTANCE = Regex("""^(\d+(?:[.,]\d+)?)\s*(km|m)$""", RegexOption.IGNORE_CASE)
+    // "1,600 km" và "1.600 km" là một nghìn sáu trăm: sau dấu đúng ba chữ số. Maps không bao giờ ghi ba số lẻ.
+    private val DISTANCE = Regex("""^(?:([1-9]\d{0,2}(?:[.,]\d{3})+)([.,]\d{1,2})?|(\d+(?:[.,]\d+)?))\s*(km|m)$""", RegexOption.IGNORE_CASE)
+    private val DAYS = Regex("""(\d+)\s*(?:days|day|d|ngày)(?!\p{L})""", RegexOption.IGNORE_CASE)
     private val HOURS = Regex("""(\d+)\s*(?:hrs|hr|h|giờ)(?!\p{L})""", RegexOption.IGNORE_CASE)
     private val MINUTES = Regex("""(\d+)\s*(?:mins|min|phút)(?!\p{L})""", RegexOption.IGNORE_CASE)
     private val CLOCK = Regex("""(\d{1,2}):(\d{2})\s*(AM|PM|SA|CH)?""", RegexOption.IGNORE_CASE)
@@ -66,7 +70,7 @@ object NavNotification {
             when {
                 remainingM == null && DISTANCE.matches(p) -> remainingM = distanceM(p)
                 eta == null && CLOCK.containsMatchIn(p) -> eta = clock(p)
-                remainingS == null && (MINUTES.containsMatchIn(p) || HOURS.containsMatchIn(p)) -> remainingS = durationS(p)
+                remainingS == null && listOf(MINUTES, HOURS, DAYS).any { it.containsMatchIn(p) } -> remainingS = durationS(p)
             }
         }
         if (remainingM == null && eta == null) return null
@@ -94,16 +98,18 @@ object NavNotification {
     /** "700 m" → 700, "1.2 km" / "1,2 km" → 1200; null nếu không đọc được. */
     fun distanceM(s: String): Int? {
         val m = DISTANCE.matchEntire(clean(s)) ?: return null
-        val v = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
-        return Math.round(if (m.groupValues[2].equals("km", true)) v * 1000 else v).toInt()
+        val (whole, part, plain, unit) = m.destructured
+        val number = if (whole.isEmpty()) plain else whole.filter(Char::isDigit) + part
+        val v = (number.replace(',', '.').toDoubleOrNull() ?: return null) * if (unit.equals("km", true)) 1000 else 1
+        return if (v > MAX_M) null else Math.round(v).toInt()
     }
 
-    /** "1 hr 5 min" → 3900, "2 min" → 120. */
+    /** "1 hr 5 min" → 3900, "2 min" → 120, "1 day 2 hr" → 93600; null nếu không đọc được. */
     fun durationS(s: String): Int? {
-        val h = HOURS.find(s)?.groupValues?.get(1)?.toInt()
-        val m = MINUTES.find(s)?.groupValues?.get(1)?.toInt()
-        if (h == null && m == null) return null
-        return ((h ?: 0) * 60 + (m ?: 0)) * 60
+        val parts = listOf(DAYS to 86_400L, HOURS to 3_600L, MINUTES to 60L).mapNotNull { (unit, seconds) ->
+            unit.find(s)?.let { (it.groupValues[1].toIntOrNull() ?: return null) * seconds }
+        }
+        return if (parts.isEmpty()) null else parts.sum().takeIf { it <= MAX_S }?.toInt()
     }
 
     /** "4:52 PM ETA" → 1012; "16:52" → 1012; "12:05 AM" → 5. */

@@ -14,7 +14,23 @@ import kotlin.math.cos
  * Trạng thái là "vừa tới điểm p theo chiều d" chứ không chỉ "ở điểm p", để tính được phí rẽ và cấm rẽ.
  * Tôn trọng: một chiều, đường cấm loại xe, cấm rẽ có trong OSM. Tránh đi xuyên đường nội bộ.
  */
-class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
+class Router(
+    private val graph: RoadGraph,
+    private val vehicle: Vehicle,
+    /** Hỏi định kỳ trong lúc tìm; true thì bỏ dở, coi như không có tuyến. */
+    private val cancelled: () -> Boolean = { false },
+) {
+    enum class Failure {
+        /** Một đầu không có đường nào gần đó. */
+        OUTSIDE,
+        /** Hai đầu đều có đường nhưng không nối với nhau, như từ đất liền ra đảo. */
+        ISLAND,
+        NONE_FOUND,
+    }
+
+    /** Vì sao lần [route] gần nhất trả null; null khi có tuyến. */
+    var failure: Failure? = null; private set
+
     private val data = graph.data
     private val lat = data.latE6
     private val lon = data.lonE6
@@ -28,7 +44,11 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
     fun route(fromLat: Double, fromLon: Double, heading: Double?, toLat: Double, toLon: Double, name: String, wish: Wish = Wish()): Route? {
         var starts = snaps(fromLat, fromLon) { true }
         var goals = snaps(toLat, toLon) { true }
-        if (starts.isEmpty() || goals.isEmpty()) return null
+        failure = null
+        if (starts.isEmpty() || goals.isEmpty()) {
+            failure = Failure.OUTSIDE
+            return null
+        }
         // Đầu nào nằm trên đường nội bộ trơ trọi thì dời sang đường gần nhất đi được. Hai đầu không nối với nhau thì dời
         // đầu nhỏ hơn trước; xong một đầu mà đầu kia cũng trơ trọi thì dời nốt.
         repeat(2) {
@@ -41,8 +61,16 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
         // Đi xa: ở quãng giữa chỉ xét đường chính, nhanh hơn nhiều mà gần như không đổi tuyến.
         val far = Geo.offset(fromLat, fromLon, toLat, toLon).let { (x, y) -> Geo.hypot(x, y) } > LONG_TRIP_M
         val ends = if (far) Ends(fromLat, fromLon, toLat, toLon) else null
-        return search(starts, goals, ends, heading, toLat, toLon, name, wish)
-            ?: if (far) search(starts, goals, null, heading, toLat, toLon, name, wish) else null
+        search(starts, goals, ends, heading, toLat, toLon, name, wish)?.let { return it }
+        if (far && failure == null && !cancelled()) search(starts, goals, null, heading, toLat, toLon, name, wish)?.let { return it }
+        if (failure == null) failure = if (!cancelled() && apart(starts, goals)) Failure.ISLAND else Failure.NONE_FOUND
+        return null
+    }
+
+    private fun apart(starts: List<Snap>, goals: List<Snap>): Boolean {
+        val regions = graph.regions(vehicle)
+        val from = starts.mapTo(HashSet()) { regions[data.pointWay[it.segment]] }
+        return goals.none { regions[data.pointWay[it.segment]] in from }
     }
 
     /**
@@ -165,7 +193,15 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
             }
         }
 
+        var steps = 0
         while (heap.size > 0) {
+            steps++
+            if (steps and 1023 == 0 && cancelled()) return null
+            // Tìm mãi chưa thấy thì mới xem hai đầu có nối với nhau không, để tuyến bình thường khỏi phải đợi việc này.
+            if (steps == LONG_SEARCH && apart(starts, goals)) {
+                failure = Failure.ISLAND
+                return null
+            }
             val f = heap.topKey()
             val state = heap.pop()
             if (f >= best.cost) break
@@ -344,6 +380,7 @@ class Router(private val graph: RoadGraph, private val vehicle: Vehicle) {
         private const val M_PER_E6 = 0.11132
         private const val LONG_TRIP_M = 30_000.0
         private const val SMALL_ROADS_M = 12_000.0
+        private const val LONG_SEARCH = 50_000
         private const val LAST_MAIN_CLASS = 9 // tertiary_link, xem CLASSES trong roadsdb.py
         /** Cao tốc có biển 120: đi trung bình khoảng 96. */
         private const val MOTORWAY_MAX_KMH = 96.0

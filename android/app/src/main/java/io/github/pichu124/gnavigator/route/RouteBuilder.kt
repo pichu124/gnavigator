@@ -57,6 +57,7 @@ internal class RouteBuilder(
         val out = ArrayList<Step>()
         val turns = ArrayList<Double>() // góc của từng bước trong out, để gộp quay đầu
         var lastEnd = 0.0     // chỗ rẽ gần nhất kết thúc ở mét nào
+        var corner = 0        // góc rẽ thật gần nhất, không kể các nút chỉ hơi chếch quanh nó
         var roadBefore = way[0] // đường đang đi trước chỗ rẽ gần nhất
         var k = 1
         while (k < lat.size - 1) {
@@ -85,9 +86,7 @@ internal class RouteBuilder(
                 val before = turns.lastOrNull() ?: 0.0
                 val sum = before + angle
                 val gap = meters[k] - lastEnd
-                // Hai lần rẽ trái thật vào hai ngõ sát nhau không phải quay đầu, trừ khi trở lại đúng đường cũ.
-                val reverses = abs(sum) > 150 && gap >= MEDIAN_M && data.name(way[k]) != data.name(roadBefore)
-                val near = last != null && last.code in SIDES && gap < SAME_TURN_M && !reverses
+                val near = last != null && last.code in SIDES && gap < SAME_TURN_M && !twoTurns(corner, k, gap, before, angle, roadBefore)
                 // Một nút giao rộng gồm nhiều nút sát nhau trên bản đồ: rẽ cùng phía liên tiếp, hoặc hơi
                 // chếch rồi mới rẽ, chỉ là một lần rẽ; đủ 150 độ (qua dải phân cách) là quay đầu.
                 // Rẽ trái rồi rẽ phải ngay thì vẫn là hai lần.
@@ -98,11 +97,13 @@ internal class RouteBuilder(
                     } else {
                         out[out.size - 1] = Step(if (abs(sum) > 150) "U" else if (sum > 0) "R" else "L", last.atM, roadName(k))
                         turns[turns.size - 1] = sum
+                        if (abs(before) < TURN_DEG || (abs(angle) >= TURN_DEG && !bends(k, angle))) corner = k
                     }
                 } else {
                     out.add(Step(code, meters[k], roadName(k)))
                     turns.add(angle)
                     roadBefore = way[k - 1]
+                    corner = k
                 }
                 lastEnd = meters[k]
             }
@@ -111,6 +112,33 @@ internal class RouteBuilder(
         out.add(Step("D", meters.last(), destination))
         return out
     }
+
+    /**
+     * Hai góc cùng phía ở nút [a] và [k] là hai lần rẽ (vào phố này rồi rẽ tiếp vào phố kia), hay một nút giao rộng?
+     * Vẫn là một khi hai góc sát nhau, khi sang chiều bên kia của chính con đường đang đi, khi đi qua nhánh nối, và khi
+     * con phố vừa rẽ vào tự uốn thêm. Khoảng cách tính từ góc thật: nút phụ nằm giữa không làm hai góc gần nhau hơn.
+     */
+    private fun twoTurns(a: Int, k: Int, gap: Double, before: Double, angle: Double, roadBefore: Int): Boolean {
+        val sum = abs(before + angle)
+        val corners = abs(before) >= TURN_DEG && abs(angle) >= TURN_DEG
+        if ((if (corners) meters[k] - meters[a] else gap) < MEDIAN_M) return false
+        if (sum > 150) return !otherCarriageway(roadBefore, way[k])
+        if (!corners) return false
+        if (bends(k, angle)) return false
+        return !(a until k).all { data.isLink(way[it]) || (sum < SLIP_DEG && isSlip(way[it], roadBefore, way[k])) }
+    }
+
+    /** Vẫn trên con phố có tên đó, chỉ là nó uốn ở nút [k]. */
+    private fun bends(k: Int, angle: Double) =
+        abs(angle) < BEND_DEG && data.name(way[k]).let { it.isNotEmpty() && it == data.name(way[k - 1]) }
+
+    /** Làn rẽ một chiều, bản đồ không ghi là nhánh nối: không tên, hoặc mang tên của đường nó nối. */
+    private fun isSlip(w: Int, from: Int, to: Int) =
+        data.isOneway(w) && data.name(w).let { it.isEmpty() || it == data.name(from) || it == data.name(to) }
+
+    /** Hai chiều của một đường đôi: cùng tên, hoặc cùng không tên mà cùng cấp và đều một chiều. */
+    private fun otherCarriageway(a: Int, b: Int) = data.name(a) == data.name(b) &&
+        (data.name(a).isNotEmpty() || (data.isOneway(a) && data.isOneway(b) && data.roadClass(a) == data.roadClass(b)))
 
     private fun codeAt(k: Int, angle: Double): String? {
         val side = if (angle > 0) "R" else "L"
@@ -205,6 +233,8 @@ internal class RouteBuilder(
         const val LOOK_M = 15.0
         const val SAME_TURN_M = 60.0
         const val MEDIAN_M = 25.0
+        const val BEND_DEG = 60.0
+        const val SLIP_DEG = 120.0
         const val STRAIGHT_DEG = 20.0
         val SIDES = setOf("L", "R", "U")
         const val NAME_AHEAD_M = 400.0
