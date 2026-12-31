@@ -11,6 +11,7 @@ import io.github.pichu124.gnavigator.route.PlaceSearch
 import io.github.pichu124.gnavigator.route.RoadGraph
 import io.github.pichu124.gnavigator.route.Route
 import io.github.pichu124.gnavigator.route.RouteChoices
+import io.github.pichu124.gnavigator.route.RouteGuide
 import io.github.pichu124.gnavigator.route.Router
 import io.github.pichu124.gnavigator.route.SharedPlace
 import io.github.pichu124.gnavigator.route.Wish
@@ -38,6 +39,8 @@ object Navigator {
     val active get() = session?.finished == false
     val rerouting get() = session?.rerouting == true
     val route: Route? get() = if (active) session?.guide?.route else null
+    /** Xe đang ở đâu trên [route]; null khi đang đi lệch. */
+    val spot: RouteGuide.Spot? get() = if (active) session?.guide?.spot else null
     /** Tuyến phía trước xe, cho phần cảnh báo; null khi đang đi lệch. */
     val planned: Planned? get() = if (active) session?.guide?.planned() else null
     val destinationName get() = destination?.name ?: ""

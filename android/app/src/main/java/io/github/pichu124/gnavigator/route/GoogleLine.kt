@@ -49,6 +49,7 @@ class GoogleLine(
 
     /** Đường đang vẽ, nếu có. */
     val route: Route? get() = guide?.route
+    val spot: RouteGuide.Spot? get() = guide?.spot
     /** Khúc đường qua góc rẽ sắp tới, cho phần cảnh báo; null khi chưa vẽ gì. */
     val planned: Planned? get() = guide?.planned(toEnd = false)
 

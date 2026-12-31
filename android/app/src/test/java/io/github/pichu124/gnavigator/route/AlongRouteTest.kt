@@ -88,4 +88,16 @@ class AlongRouteTest {
         e.driveEast(RouteGuide(Router(RoadGraph(d), Vehicle.CAR).route(lat(0.0), lon(100.0), null, lat(0.0), lon(1400.0), "Đích")!!), 200, 300, y = 9.0)
         assertEquals("Đường chính", e.road)
     }
+
+    /** Bản đồ vẽ mũi tên ngay trên đường xanh, trừ khi xe thật sự ở xa tuyến. */
+    @Test fun tellsWhereOnTheRouteTheCarIs() {
+        val d = data()
+        val g = RouteGuide(route(d, 500.0 to 800.0))
+        g.onFix(Fix(lat(6.0), lon(200.0), 0, 10.0, 90.0, 5.0))
+        assertEquals(100.0, g.spot!!.m, 2.0)
+        assertEquals(6.0, g.spot!!.offM, 0.5)
+        g.onFix(Fix(lat(-40.0), lon(210.0), 1000, 10.0, 90.0, 5.0))
+        assertEquals("lệch 40 m: chưa coi là lạc nhưng không kéo mũi tên về tuyến nữa", null, g.spot)
+        assertTrue(!g.offRoute)
+    }
 }

@@ -7,16 +7,7 @@ import android.graphics.Path
 import io.github.pichu124.gnavigator.safety.RoadData
 import kotlin.math.abs
 import kotlin.math.atan2
-
-/** Toạ độ phẳng tính bằng mét; càng xa vĩ tuyến 21 càng méo theo chiều ngang, nhiều nhất khoảng 2% ở miền Bắc. Trục y hướng xuống nam, như màn hình. */
-object Flat {
-    private const val KX = 111_320 * 0.93358 // cos 21 độ
-    private const val KY = 111_320.0
-    fun x(lon: Double) = (lon - 105.8) * KX
-    fun y(lat: Double) = (21.0 - lat) * KY
-    fun lon(x: Double) = 105.8 + x / KX
-    fun lat(y: Double) = 21.0 - y / KY
-}
+import kotlin.math.hypot
 
 class Palette(val land: Int, val water: Int, val park: Int, val casing: Int, val small: Int, val main: Int, val big: Int,
               val text: Int, val halo: Int) {
@@ -27,8 +18,11 @@ class Palette(val land: Int, val water: Int, val park: Int, val casing: Int, val
     }
 }
 
-/** Tên đường đặt tại một điểm; [angle] độ, theo chiều kim đồng hồ trên bản đồ hướng bắc. */
-class MapLabel(val text: String, val x: Double, val y: Double, val angle: Float, val rank: Int)
+/** Tên một con đường và những chỗ có thể đặt nó, chỗ tốt nhất trước. [roadM]: khúc đường mang tên đó dài bao nhiêu mét. */
+class MapLabel(val text: String, val rank: Int, val roadM: Double, val spots: List<Spot>) {
+    /** [angle] độ, theo chiều kim đồng hồ trên bản đồ hướng bắc. */
+    class Spot(val x: Double, val y: Double, val angle: Float, val len: Double)
+}
 
 /** Ảnh nền đã vẽ xong, hướng bắc, tâm ([x], [y]) mét, [mpp] mét mỗi pixel ảnh. */
 class MapFrame(val bitmap: Bitmap, val x: Double, val y: Double, val mpp: Double, val labels: List<MapLabel>) {
@@ -46,7 +40,20 @@ class MapPainter(private val data: RoadData) {
         }
     }
 
-    private class Named(val text: String, val rank: Int, val x: Double, val y: Double, val angle: Float, val len: Double)
+    private class Named(val text: String, var rank: Int) {
+        val spots = ArrayList<MapLabel.Spot>(SPOTS)
+        var roadM = 0.0
+
+        /** Giữ vài đoạn dài nhất, cách nhau ít nhất [gap] mét. */
+        fun offer(s: MapLabel.Spot, gap: Double) {
+            roadM += s.len
+            val close = spots.filter { abs(it.x - s.x) < gap && abs(it.y - s.y) < gap }
+            if (close.any { it.len >= s.len }) return
+            spots.removeAll(close)
+            spots.add(s)
+            if (spots.size > SPOTS) spots.remove(spots.minBy { it.len })
+        }
+    }
 
     private val bigWays by lazy { (0 until data.wayCount).filter { data.roadClass(it) <= WIDE_CLASS }.toIntArray() }
 
@@ -84,15 +91,14 @@ class MapPainter(private val data: RoadData) {
                 ((bx - minX) / mpp).toFloat(), ((by - minY) / mpp).toFloat())
             val name = data.name(w)
             if (name.isNotEmpty() && !data.isLink(w)) {
-                val len = abs(bx - ax) + abs(by - ay)
+                val len = hypot(bx - ax, by - ay)
                 val mx = (ax + bx) / 2
                 val my = (ay + by) / 2
                 // Đường dài: mỗi ô lớn một tên.
                 val key = name + "|" + Math.floor(mx / (LABEL_CELL_DP * perDp)).toInt() + "|" + Math.floor(my / (LABEL_CELL_DP * perDp)).toInt()
-                val old = names[key]
-                if (old == null || len > old.len) {
-                    names[key] = Named(name, cls, mx, my, Math.toDegrees(atan2(by - ay, bx - ax)).toFloat(), len)
-                }
+                val named = names.getOrPut(key) { Named(name, cls) }
+                named.rank = minOf(named.rank, cls)
+                named.offer(MapLabel.Spot(mx, my, Math.toDegrees(atan2(by - ay, bx - ax)).toFloat(), len), SPOT_GAP_DP * perDp)
             }
         }
         if (lowest > WIDE_CLASS) data.forEachSegmentIn(la0, lo0, la1, lo1) { i ->
@@ -140,6 +146,7 @@ class MapPainter(private val data: RoadData) {
             else -> 2.2f
         }
         val zoom = when {
+            perDp < 0.8 -> 2.6f
             perDp < 1.2 -> 2.0f
             perDp < 2.5 -> 1.4f
             perDp < 5 -> 1f
@@ -150,18 +157,13 @@ class MapPainter(private val data: RoadData) {
         return base * zoom
     }
 
-    /** Bỏ bớt tên đứng quá gần nhau; đường lớn được ưu tiên. */
+    /** Đường lớn trước, rồi tới đoạn dài. Có vướng nhau hay không thì lúc vẽ mới biết, vì bản đồ còn xoay. */
     private fun choose(all: Collection<Named>, perDp: Double): List<MapLabel> {
-        // Nhìn rộng thì chỉ ghi tên đường lớn, và thưa hơn.
-        val wide = perDp >= 11
-        val gap = LABEL_GAP_DP * perDp * (if (wide) 1.7 else 1.0)
-        val out = ArrayList<MapLabel>()
-        for (n in all.sortedWith(compareBy<Named> { it.rank }.thenByDescending { it.len })) {
-            if (wide && n.rank >= (if (perDp >= 30) 6 else 8)) break
-            if (out.none { abs(it.x - n.x) < gap && abs(it.y - n.y) < gap * 0.6 }) out.add(MapLabel(n.text, n.x, n.y, n.angle, n.rank))
-            if (out.size >= 150) break
-        }
-        return out
+        val lowest = if (perDp >= 30) 5 else if (perDp >= 11) 7 else 13 // nhìn rộng thì chỉ ghi tên đường lớn
+        return all.filter { it.rank <= lowest }
+            .map { n -> MapLabel(n.text, n.rank, n.roadM, n.spots.sortedByDescending { it.len }) }
+            .sortedWith(compareBy<MapLabel> { it.rank }.thenByDescending { it.spots[0].len })
+            .take(MAX_LABELS)
     }
 
     private fun grounds(c: Canvas, minX: Double, minY: Double, mpp: Double, side: Int, colors: Palette) {
@@ -191,6 +193,8 @@ class MapPainter(private val data: RoadData) {
     private companion object {
         const val WIDE_CLASS = 7
         const val LABEL_CELL_DP = 260
-        const val LABEL_GAP_DP = 90
+        const val SPOT_GAP_DP = 50
+        const val SPOTS = 4
+        const val MAX_LABELS = 250
     }
 }

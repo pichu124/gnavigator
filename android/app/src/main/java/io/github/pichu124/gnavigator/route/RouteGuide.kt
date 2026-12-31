@@ -13,6 +13,10 @@ class RouteGuide(val route: Route) {
     var progressM = 0.0; private set
     var offRoute = false; private set
     var arrived = false; private set
+    /** Xe đang ở mét [m] của tuyến, cách tuyến [offM] mét. */
+    class Spot(val m: Double, val offM: Double)
+    /** Chỗ vẽ xe trên tuyến theo vị trí gần nhất; null khi xe ở xa tuyến tới mức không nên kéo về. */
+    var spot: Spot? = null; private set
     private var misses = 0
 
     fun onFix(fix: Fix) {
@@ -21,6 +25,7 @@ class RouteGuide(val route: Route) {
         // Có thể đã đi tắt tới một khúc sau của tuyến.
         val hit = near?.takeIf { it.second <= tolerance }
             ?: project(fix, 0.0, route.lengthM)?.takeIf { it.second <= 20 }
+        spot = hit?.takeIf { it.second <= SPOT_M }?.let { Spot(it.first, it.second) }
         if (hit == null) {
             // Đứng yên thì GPS có thể trôi; chỉ tính khi đang đi.
             if ((fix.speedMps ?: 0.0) >= 2 && ++misses >= MISSES) offRoute = true
@@ -101,6 +106,7 @@ class RouteGuide(val route: Route) {
 
     companion object {
         private const val OFF_ROUTE_M = 30.0
+        private const val SPOT_M = 25.0
         private const val MISSES = 4
         private const val ARRIVE_M = 25.0
         private const val SOON_M = 80.0

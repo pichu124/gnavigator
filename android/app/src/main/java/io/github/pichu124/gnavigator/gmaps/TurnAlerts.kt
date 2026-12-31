@@ -39,12 +39,13 @@ class TurnAlerts {
         lastD = Int.MAX_VALUE
     }
 
-    private companion object {
-        val ALERTED = setOf("L", "R", "U", "O", "D", "?") // "?": mũi tên chưa nhận ra, vẫn phải báo
-        const val BEFORE_M = 300.0
-        const val BEFORE_S = 20.0
-        const val AT_M = 50.0
-        const val AT_S = 4.5
-        const val NEW_STEP_JUMP_M = 80
+    companion object {
+        /** Những kiểu bước phải báo cho người lái; "?" là mũi tên chưa nhận ra. */
+        val ALERTED = setOf("L", "R", "U", "O", "D", "?")
+        private const val BEFORE_M = 300.0
+        private const val BEFORE_S = 20.0
+        private const val AT_M = 50.0
+        private const val AT_S = 4.5
+        private const val NEW_STEP_JUMP_M = 80
     }
 }

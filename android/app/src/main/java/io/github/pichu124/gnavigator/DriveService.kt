@@ -168,10 +168,10 @@ class DriveService : Service() {
 
     private fun onFix(fix: Fix) {
         fixes++
-        watcher?.invoke(fix)
         Navigator.onFix(this, fix)
         lastAccuracyM = fix.accuracyM.toInt()
         if (Navigator.active) line?.forget() else line?.onFix(fix)
+        watcher?.invoke(fix) // sau khi đã biết xe ở đâu trên tuyến
         engine?.planned = Navigator.planned ?: line?.planned
         engine?.onFix(fix)
         sendMap(fix)

@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -30,6 +31,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import io.github.pichu124.gnavigator.gmaps.TurnAlerts
 import io.github.pichu124.gnavigator.link.WatchLink
 import io.github.pichu124.gnavigator.route.Place
 import io.github.pichu124.gnavigator.route.Route
@@ -111,7 +113,7 @@ class HomeActivity : Activity() {
         WatchLink.start(this)
         Roads.load(this) { map.setData(it) }
         Updater.onAppOpened(this)
-        lastKnown()?.let { onFix(it) }
+        lastKnown()?.let { onFix(it, ageMs = SystemClock.elapsedRealtime() - it.timeMs) }
         if (savedInstanceState == null) {
             handleIntent(intent)
             if (!DriveService.hasLocation(this)) askLocation()
@@ -275,7 +277,7 @@ class HomeActivity : Activity() {
         val busy = nav || h.guiding || DriveService.running
         if (!busy) hud.big = false
         searchBar.visibility = if (nav || h.guiding || hud.big) View.GONE else View.VISIBLE
-        recenter.visibility = if (map.following || hud.big) View.GONE else View.VISIBLE
+        recenter.visibility = if (map.auto || hud.big) View.GONE else View.VISIBLE
         map.visibility = if (hud.big) View.INVISIBLE else View.VISIBLE
         if (nav) map.setRoute(Navigator.route) else if (chosen == null) map.setRoute(DriveService.line?.route)
         val kind = when {
@@ -285,6 +287,12 @@ class HomeActivity : Activity() {
             DriveService.running || h.guiding -> Sheet.DRIVING
             else -> Sheet.IDLE
         }
+        map.coveredTop = insetTop + if (h.guiding) hud.stripHeight().toInt() else px(76)
+        map.coveredBottom = sheet.height
+        map.panels = hud.panels()
+        map.turnM = h.stepM.coerceAtLeast(0).takeIf { h.guiding && !Navigator.rerouting && h.maneuver in TurnAlerts.ALERTED }
+        map.nextRoad = if (h.guiding) h.road else ""
+        map.tick(driving = kind == Sheet.NAV || kind == Sheet.DRIVING)
         map.setOthers(if (kind == Sheet.PREVIEW) choices.map { it.route }.filter { it !== preview } else emptyList())
         val update = if (kind == Sheet.IDLE) updateLine() else null
         val key = "$kind|${choices.size}|${choices.indexOfFirst { it.route === preview }}|${hud.big}|${Roads.vehicle(this)}|${chosen?.name}|$slot|$update|${DriveService.running}|${if (kind == Sheet.IDLE) message else null}|${DriveService.hasLocation(this)}|${Roads.places(this).write().hashCode()}"
@@ -680,9 +688,17 @@ class HomeActivity : Activity() {
         listen()
     }
 
-    fun onFix(fix: Fix) {
+    fun onFix(fix: Fix) = onFix(fix, ageMs = 0)
+
+    private fun onFix(fix: Fix, ageMs: Long) {
         here = fix
-        map.setPosition(fix.lat, fix.lon, fix.bearing.takeIf { (fix.speedMps ?: 0.0) >= 1.5 })
+        val nav = Navigator.active
+        val line = DriveService.line
+        val route = if (nav) Navigator.route else if (chosen == null) line?.route else null
+        if (route != null) map.setRoute(route)
+        val speed = fix.speedMps ?: 0.0
+        map.setPosition(fix.lat, fix.lon, fix.bearing.takeIf { speed >= 1.5 }, speed, route, if (nav) Navigator.spot else line?.spot,
+            good = fix.accuracyM <= GOOD_M, ageMs = ageMs)
         planIfReady()
     }
 
@@ -724,5 +740,7 @@ class HomeActivity : Activity() {
         val CENTER = 21.0285 to 105.8522
         /** Tuyến hết trước nơi đến xa hơn chừng này thì nói cho biết. */
         const val GAP_M = 200
+        /** Sai số quá mức này thì coi như chưa có vị trí. */
+        const val GOOD_M = 50.0
     }
 }

@@ -68,25 +68,37 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
             else label(c, Format.distanceText(hud.stepM), left, cy - dp(17f), 40f, Color.WHITE, Paint.Align.LEFT, room)
             label(c, hud.road, left, cy + dp(21f), 22f, Color.WHITE, Paint.Align.LEFT, room)
         }
-        val top = insetTop + (if (hud.guiding) stripHeight() else dp(76f)) + dp(44f)
+        val top = panelTop()
         if (hud.driving) {
             sign(c, dp(48f), top, dp(34f))
             if (hud.speedKmh >= 0) {
                 fill.color = if (hud.over) RED else Color.BLACK
-                val y = top + (if (hud.limit > 0) dp(76f) else 0f)
-                c.drawRoundRect(RectF(dp(14f), y - dp(28f), dp(82f), y + dp(28f)), dp(12f), dp(12f), fill)
+                val box = speedBox()
+                val y = box.centerY()
+                c.drawRoundRect(box, dp(12f), dp(12f), fill)
                 label(c, "${hud.speedKmh}", dp(48f), y - dp(6f), 28f, Color.WHITE, Paint.Align.CENTER, dp(66f))
                 label(c, "km/h", dp(48f), y + dp(17f), 12f, LIGHT, Paint.Align.CENTER, dp(66f))
             }
         }
         if (hud.cameraM >= 0 || hud.maybeCameraM >= 0) {
             fill.color = Color.BLACK
-            c.drawRoundRect(RectF(w - dp(98f), top - dp(38f), w - dp(14f), top + dp(38f)), dp(12f), dp(12f), fill)
+            c.drawRoundRect(cameraBox(), dp(12f), dp(12f), fill)
             camera(c, w - dp(56f), top - dp(4f), dp(1.15f))
         }
     }
 
     fun stripHeight() = dp(126f)
+
+    private fun panelTop() = insetTop + (if (hud.guiding) stripHeight() else dp(76f)) + dp(44f)
+    private fun speedBox() = (panelTop() + (if (hud.limit > 0) dp(76f) else 0f)).let { RectF(dp(14f), it - dp(28f), dp(82f), it + dp(28f)) }
+    private fun cameraBox() = panelTop().let { RectF(width - dp(98f), it - dp(38f), width - dp(14f), it + dp(38f)) }
+
+    /** Các ô đang đè lên bản đồ, để tên đường tránh ra. */
+    fun panels(): List<RectF> = listOfNotNull(
+        if (hud.driving && hud.limit > 0) panelTop().let { RectF(dp(14f), it - dp(34f), dp(82f), it + dp(34f)) } else null,
+        if (hud.driving && hud.speedKmh >= 0) speedBox() else null,
+        if (hud.cameraM >= 0 || hud.maybeCameraM >= 0) cameraBox() else null,
+    )
 
     private fun summary() = Format.clock(hud.etaMin) + if (hud.remainM >= 0) ", còn ${Format.distanceText(hud.remainM)}" else ""
 
