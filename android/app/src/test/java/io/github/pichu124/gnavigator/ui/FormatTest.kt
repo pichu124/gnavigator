@@ -31,4 +31,11 @@ class FormatTest {
         assertEquals(20, Format.minutesTo(10, 1430))
         assertEquals(0, Format.minutesTo(598, 600))
     }
+
+    @Test fun roundingAtTheEdges() {
+        assertEquals("9,9 km", Format.distanceText(9_949))
+        assertEquals("10 km", Format.distanceText(9_950))
+        assertEquals(10, Format.minutesTo(5, 1435))
+        assertEquals(0, Format.minutesTo(1435, 0))
+    }
 }

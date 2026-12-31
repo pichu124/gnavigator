@@ -46,6 +46,13 @@ class RoadMapView(context: Context) : View(context) {
     /** Phần bị biển chỉ đường và bảng dưới cùng che, pixel. */
     var coveredTop = 0
     var coveredBottom = 0
+    /** Phần bên trái bị bảng che khi xoay ngang; tâm nhìn dời sang giữa phần còn lại. */
+    var coveredLeft = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
     /** Các ô nhỏ (tốc độ, camera) đang đè lên bản đồ. */
     var panels = emptyList<RectF>()
     /** Còn bao nhiêu mét tới chỗ rẽ; null khi không có. */
@@ -151,8 +158,27 @@ class RoadMapView(context: Context) : View(context) {
     private var namedFrame: MapFrame? = null
     private var namedMpp = 0.0
 
+    /** Toạ độ tính sẵn của các dấu; camera và biển đổi khi nạp gói mới. */
+    private var cameraSpots = Spots(0, { 0.0 }, { 0.0 })
+    private var lightSpots = cameraSpots
+    private var signSpots = cameraSpots
+    private var spotCameras: List<Camera>? = null
+    private var spotSigns: List<RoadSign>? = null
+
+    private fun loadSpots(cameras: List<Camera>, signs: List<RoadSign>) {
+        if (cameras !== spotCameras) {
+            spotCameras = cameras
+            cameraSpots = Spots(cameras.size, { cameras[it].lat }, { cameras[it].lon })
+        }
+        if (signs !== spotSigns) {
+            spotSigns = signs
+            signSpots = Spots(signs.size, { signs[it].lat }, { signs[it].lon })
+        }
+    }
+
     fun setData(d: RoadData) {
         data = d
+        lightSpots = d.lights.let { l -> Spots(l.size, { l[it].first }, { l[it].second }) }
         painter = MapPainter(d)
         frame = null
         invalidate()
@@ -288,7 +314,10 @@ class RoadMapView(context: Context) : View(context) {
         val xs = all.flatMap { it.route.lon.map(Flat::x) }
         val ys = all.flatMap { it.route.lat.map(Flat::y) }
         val margin = 40 * dp
-        mpp = max((xs.max() - xs.min()) / (width - 2 * margin), (ys.max() - ys.min()) / (height - top - bottom - 2 * margin))
+        // Màn thấp mà bảng cao thì phần trống có khi còn rất ít.
+        val wide = (width - coveredLeft - 2 * margin).coerceAtLeast(margin)
+        val tall = (height - top - bottom - 2 * margin).coerceAtLeast(margin)
+        mpp = max((xs.max() - xs.min()) / wide, (ys.max() - ys.min()) / tall)
             .coerceIn(MIN_MPP, MAX_MPP)
         cx = (xs.max() + xs.min()) / 2
         cy = (ys.max() + ys.min()) / 2 + (bottom - top) / 2.0 * mpp
@@ -315,6 +344,7 @@ class RoadMapView(context: Context) : View(context) {
         if (mpp == 0.0 && h > 0) mpp = goalMpp()
     }
 
+    private fun anchorX() = (coveredLeft + width) / 2f
     private fun anchorY() = (height * anchor).toFloat()
 
     override fun onDraw(c: Canvas) {
@@ -323,7 +353,7 @@ class RoadMapView(context: Context) : View(context) {
         val t = now()
         val ms = if (drawnAt < 0) 0L else t - drawnAt
         var moving = advance(t)
-        val ax = width / 2f
+        val ax = anchorX()
         val ay = anchorY()
         ensureFrame()
         frame?.let { f ->
@@ -371,7 +401,7 @@ class RoadMapView(context: Context) : View(context) {
         val r = -turn * PI / 180
         val dx = (x - cx) / mpp
         val dy = (y - cy) / mpp
-        return (width / 2 + dx * cos(r) - dy * sin(r)).toFloat() to (anchorY() + dx * sin(r) + dy * cos(r)).toFloat()
+        return (anchorX() + dx * cos(r) - dy * sin(r)).toFloat() to (anchorY() + dx * sin(r) + dy * cos(r)).toFloat()
     }
 
     /** Dấu camera, biển báo, hoặc cột đèn (cả hai null) đang thấy trên màn hình; [r]: bán kính chỗ nó chiếm. */
@@ -381,28 +411,33 @@ class RoadMapView(context: Context) : View(context) {
         val d = data ?: return emptyList()
         val perDp = mpp * dp
         val out = ArrayList<Mark>()
+        val cameras = d.cameras // giữ một bản: gói mới có thể vào giữa chừng
+        val signs = d.signs
+        loadSpots(cameras, signs)
+        // Màn hình xoay kiểu gì cũng nằm trong khoảng này quanh xe; phần lớn dấu bị loại ngay, không phải tính góc.
+        val reach = hypot(max(anchorX(), width - anchorX()).toDouble(), max(anchorY(), height - anchorY()).toDouble()) * mpp + 1
         fun seen(x: Float, y: Float) = x >= 0 && y >= 0 && x <= width && y <= height
-        if (perDp <= CAMERA_M_PER_DP) for (cam in d.cameras) { // nhìn rộng thì camera chỉ che mất đường
-            val (x, y) = screen(Flat.x(cam.lon), Flat.y(cam.lat))
-            if (!seen(x, y)) continue
+        if (perDp <= CAMERA_M_PER_DP) cameraSpots.near(cx, cy, reach) { i -> // nhìn rộng thì camera chỉ che mất đường
+            val cam = cameras[i]
+            val (x, y) = screen(cameraSpots.x[i], cameraSpots.y[i])
+            if (!seen(x, y)) return@near
             // Nhìn gần thì là ghim, mũi chỉ đúng chỗ đặt; nhìn rộng thì thu lại thành chấm tròn có hình camera.
             val pinned = perDp <= PIN_M_PER_DP && !cam.isSpot
             val r = (if (pinned) 12.5f else if (perDp > PIN_M_PER_DP) (if (cam.sure) 7.5f else 3.5f) else 10f) * dp
             out.add(Mark(x, if (pinned) y - CameraMark.TIP * r else y, r, cam, pinned = pinned))
         }
-        if (perDp <= LIGHT_M_PER_DP) for ((lat, lon) in d.lights) {
-            val at = screen(Flat.x(lon), Flat.y(lat))
-            if (!seen(at.first, at.second)) continue
+        if (perDp <= LIGHT_M_PER_DP) lightSpots.near(cx, cy, reach) { i ->
+            val (x, y) = screen(lightSpots.x[i], lightSpots.y[i])
+            if (!seen(x, y)) return@near
             // Ngã tư có cả camera thì đèn đứng sang bên phải dấu camera cho khỏi bị che.
-            val near = LIGHT_CLEAR_DP * dp * mpp / 111_320
-            val cam = d.cameras.firstOrNull { abs(it.lat - lat) < near && abs(it.lon - lon) < near }
-            val x = if (cam == null) at.first else screen(Flat.x(cam.lon), Flat.y(cam.lat)).first + LIGHT_CLEAR_DP * dp
-            out.add(Mark(x, at.second, 9 * dp, null))
+            val cam = cameraSpots.first(lightSpots.x[i], lightSpots.y[i], LIGHT_CLEAR_DP * dp * mpp)
+            out.add(Mark(if (cam < 0) x else screen(cameraSpots.x[cam], cameraSpots.y[cam]).first + LIGHT_CLEAR_DP * dp, y, 9 * dp, null))
         }
-        if (perDp <= SIGN_M_PER_DP) for (s in d.signs) {
-            if (!s.kind.onMap) continue
-            val (x, y) = screen(Flat.x(s.lon), Flat.y(s.lat))
-            if (!seen(x, y)) continue
+        if (perDp <= SIGN_M_PER_DP) signSpots.near(cx, cy, reach) { i ->
+            val s = signs[i]
+            if (!s.kind.onMap) return@near
+            val (x, y) = screen(signSpots.x[i], signSpots.y[i])
+            if (!seen(x, y)) return@near
             val r = 8 * dp
             // Phố dày biển: chỗ đã có dấu thì thôi, kẻo che mất đường.
             if (out.none { hypot((it.x - x).toDouble(), (it.y - y).toDouble()) < it.r + r }) out.add(Mark(x, y, r, null, s))
@@ -416,6 +451,7 @@ class RoadMapView(context: Context) : View(context) {
         for (m in marks) layout.block(m.x, m.y, m.r)
         for (p in panels) layout.cover(p.left, p.top, p.right, p.bottom)
         layout.cover(0f, 0f, width.toFloat(), coveredTop.toFloat())
+        if (coveredLeft > 0) layout.cover(0f, 0f, coveredLeft.toFloat(), height.toFloat())
         layout.cover(0f, (height - coveredBottom).toFloat(), width.toFloat(), height.toFloat())
         route?.let { r -> // chấm đều dọc phần tuyến phía trước đang thấy
             var m = if (car.isOn(r.track)) car.cutM else 0.0
@@ -436,7 +472,7 @@ class RoadMapView(context: Context) : View(context) {
         for (l in order) {
             val spots = l.spots.filter {
                 val (x, y) = screen(it.x, it.y)
-                x > 0 && x < width && y > coveredTop && y < height - coveredBottom
+                x > coveredLeft && x < width && y > coveredTop && y < height - coveredBottom
             }.sortedByDescending { shown.containsKey(key(l, it)) } // chỗ đang hiện mà còn trống thì giữ
             if (spots.isEmpty()) continue
             val w = widths.getOrPut(l.text) { text.measureText(l.text) }
@@ -604,7 +640,7 @@ class RoadMapView(context: Context) : View(context) {
                 // Xe xóc, tay chạm trượt nhẹ thì chưa coi là kéo.
                 if (e1 != null && hypot(e2.x - e1.x, e2.y - e1.y) < PULL_DP * dp) return true
                 // Đổi điểm neo từ chỗ xe về giữa màn hình mà không làm bản đồ nhảy.
-                val (x, y) = world(width / 2f, height / 2f)
+                val (x, y) = world(anchorX(), height / 2f)
                 unfollow()
                 cx = x
                 cy = y
@@ -630,7 +666,7 @@ class RoadMapView(context: Context) : View(context) {
 
     private fun world(sx: Float, sy: Float): Pair<Double, Double> {
         val r = turn * PI / 180
-        val dx = (sx - width / 2f).toDouble()
+        val dx = (sx - anchorX()).toDouble()
         val dy = (sy - anchorY()).toDouble()
         return cx + (dx * cos(r) - dy * sin(r)) * mpp to cy + (dx * sin(r) + dy * cos(r)) * mpp
     }
