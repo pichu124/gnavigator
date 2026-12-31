@@ -28,7 +28,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       # Giữ nguyên khoá ký bản debug giữa các lần dựng, để cài đè APK mới mà không phải gỡ app
       # (gỡ app là mất tệp ghi chưa xuất).
-      # Khoá nằm trong secret ANDROID_KEYSTORE_B64 (cất bằng tools/backup-key.ps1); chưa có secret thì lấy từ cache.
+      # Khoá chỉ nằm trong secret ANDROID_KEYSTORE_B64. Pull request không đọc được secret nên ký bằng khoá tạm của máy dựng;
+      # bản phát hành mà thiếu khoá thì bước "Check signing key" chặn lại.
       - name: Signing key
         if: env.HAS_KEY == 'true'
         env:
@@ -37,11 +38,6 @@ jobs:
           mkdir -p ~/.android
           base64 -d <<<"$KEYSTORE" > ~/.android/debug.keystore
           echo "::notice title=signing::Dùng khoá ký trong Secrets"
-      - uses: actions/cache@v6
-        if: env.HAS_KEY != 'true'
-        with:
-          path: ~/.android/debug.keystore
-          key: android-debug-keystore-v1
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
