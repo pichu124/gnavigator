@@ -130,6 +130,50 @@ class RouterTest {
         assertEquals("LLD", r.codes())
     }
 
+    @Test fun twoCloseLeftsWithoutStreetNamesStaySeparate() {
+        // Tổng hai góc dưới 150 độ, rồi trên 150 độ; đường không tên không phải là "trở lại đường cũ".
+        val gentle = listOf(way("", 0.0 to 0.0, 500.0 to 0.0, 1000.0 to 0.0), way("", 500.0 to 0.0, 512.0 to 43.0), way("", 512.0 to 43.0, 230.0 to 146.0))
+        assertEquals("LLD", route(gentle, 100.0 to 0.0, 300.0 to 120.0)!!.codes())
+        val square = listOf(way("", 0.0 to 0.0, 500.0 to 0.0, 1000.0 to 0.0), way("", 500.0 to 0.0, 500.0 to 45.0), way("", 500.0 to 45.0, 0.0 to 45.0))
+        assertEquals("LLD", route(square, 100.0 to 0.0, 50.0 to 45.0)!!.codes())
+    }
+
+    @Test fun nodeBetweenTwoTurnsDoesNotHideTheSecond() {
+        // Ngã ba chữ Y nằm giữa hai góc: khoảng cách tính từ góc đầu chứ không từ ngã ba này.
+        val a = way("Phố A", 500.0 to 0.0, 500.0 to 30.0, 493.0 to 50.0)
+        val fork = way("Phố C", 500.0 to 30.0, 500.0 to 200.0)
+        val b = way("Phố B", 493.0 to 50.0, 0.0 to 50.0)
+        val r = route(listOf(east, a, fork, b), 100.0 to 0.0, 50.0 to 50.0)!!
+        assertEquals(listOf("L" to "Phố A", "L" to "Phố B", "D" to "Đích"), r.steps.map { it.code to it.name })
+    }
+
+    @Test fun wideMedianIsStillOneUTurn() {
+        for (name in listOf("Đại lộ", "")) {
+            val up = way(name, 40.0 to 0.0, 40.0 to 500.0, 40.0 to 1000.0, flags = 1)
+            val down = way(name, 0.0 to 1000.0, 0.0 to 500.0, 0.0 to 0.0, flags = 1)
+            val gap = way("", 40.0 to 500.0, 0.0 to 500.0)
+            assertEquals("UD", route(listOf(up, down, gap), 40.0 to 300.0, 0.0 to 300.0, heading = 0.0)!!.codes())
+        }
+    }
+
+    @Test fun slipRoadIsOneTurn() {
+        val far = way("Dọc", 500.0 to -500.0, 500.0 to -30.0, 500.0 to 0.0, 500.0 to 500.0)
+        val link = way("", 470.0 to 0.0, 500.0 to -30.0, cls = 7)       // bản đồ ghi là nhánh nối
+        val lane = way("", 470.0 to 0.0, 500.0 to -30.0, flags = 1, cls = 11) // chỉ ghi là đường một chiều không tên
+        val east = way("Ngang", 0.0 to 0.0, 470.0 to 0.0, 500.0 to 0.0, 1000.0 to 0.0)
+        for (slip in listOf(link, lane)) {
+            val r = route(listOf(east, far, slip), 100.0 to 0.0, 500.0 to -400.0)!!
+            assertEquals("RD", r.codes())
+            assertEquals("Dọc", r.steps[0].name)
+        }
+    }
+
+    @Test fun streetThatBendsRightAfterTheTurnIsOneTurn() {
+        val bent = way("Phố A", 500.0 to 0.0, 500.0 to 40.0, 300.0 to 200.0)
+        val other = way("Phố B", 500.0 to 40.0, 700.0 to 40.0)
+        assertEquals("LD", route(listOf(east, bent, other), 100.0 to 0.0, 320.0 to 184.0)!!.codes())
+    }
+
     @Test fun curvedRoadIsNotATurn() {
         val curve = way("Cong", 0.0 to 0.0, 300.0 to 0.0, 300.0 to 300.0)
         val alley = way("Ngõ", 300.0 to 0.0, 600.0 to 0.0, flags = 8, cls = 13)
