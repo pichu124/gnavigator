@@ -15,13 +15,17 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.widget.Toast
 import io.github.pichu124.gnavigator.link.NearbyMap
 import io.github.pichu124.gnavigator.link.WatchLink
 import io.github.pichu124.gnavigator.route.GoogleLine
 import io.github.pichu124.gnavigator.route.NavSession
 import io.github.pichu124.gnavigator.route.Route
+import io.github.pichu124.gnavigator.safety.Comeback
 import io.github.pichu124.gnavigator.safety.DemoDrive
+import io.github.pichu124.gnavigator.safety.DriveWatch
 import io.github.pichu124.gnavigator.safety.Fix
+import io.github.pichu124.gnavigator.safety.NewTrip
 import io.github.pichu124.gnavigator.safety.RoadData
 import io.github.pichu124.gnavigator.safety.SafetyEngine
 import java.text.SimpleDateFormat
@@ -43,6 +47,11 @@ class DriveService : Service() {
     private var demo: Iterator<Fix>? = null
     private var nearby: NearbyMap? = null
     private var voice: Voice? = null
+    private var watch: DriveWatch? = null
+    /** Chữ đang hiện ở thông báo thường trực, để chỉ đăng lại khi đổi. */
+    private var shownText: Pair<String, String>? = null
+    /** Android vừa dựng lại dịch vụ sau khi app bị đóng giữa chuyến. */
+    private var cameBack = false
     private val mapThread by lazy { Executors.newSingleThreadExecutor() }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -51,39 +60,93 @@ class DriveService : Service() {
         if (intent?.action == ACTION_STOP) {
             // Lệnh dừng tới bằng startService khi dịch vụ đang chạy, nên không cần startForeground.
             declined = guided
+            clearAlive(this)
             stopSelf()
             return START_NOT_STICKY
         }
+        val back = intent == null
         try {
             startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
         } catch (e: Exception) {
             failed(this, e, intent?.getBooleanExtra(EXTRA_AUTO, false) ?: false)
+            if (back) { if (Comeback.decide(aliveAt(this), System.currentTimeMillis(), 0) != Comeback.Do.NOTHING) tellCut(this) }
+            else if (intent?.getBooleanExtra(EXTRA_AGAIN, false) == true) tellCut(this, openApp = true)
             stopSelf()
             return START_NOT_STICKY
         }
-        getSystemService(NotificationManager::class.java).cancel(REMINDER_ID)
+        if (back && !mayComeBack()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        getSystemService(NotificationManager::class.java).run {
+            cancel(REMINDER_ID)
+            cancel(NOTICE_ID)
+        }
         val isDemo = intent?.getBooleanExtra(EXTRA_DEMO, false) ?: false
         if (active) {
             // Đang chạy mà có chuyến mới: chỉ đổi nguồn vị trí, không tắt đi bật lại.
             if (engine != null) useSource(isDemo)
-            return START_NOT_STICKY
+            return stickiness()
         }
         active = true
         running = true
-        auto = intent?.getBooleanExtra(EXTRA_AUTO, false) ?: false
+        auto = if (back) prefs(this).getBoolean(ALIVE_AUTO, false) else intent?.getBooleanExtra(EXTRA_AUTO, false) ?: false
+        cameBack = back
+        if (back) {
+            tellLostRoute()
+            // Google Maps có thể đã dẫn xong lúc app bị đóng: không thấy thông báo dẫn đường nào nữa thì vẫn phải tự dừng.
+            if (auto && !guided) onGuidanceEnded(this)
+        }
+        if (!Companion.isDemo) markAlive()
         fixes = 0
         state = "đang nạp dữ liệu đường"
         WatchLink.start(this)
         voice = Voice(this)
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gnav:drive").apply { acquire(WAKE_LOCK_MAX_MS) }
-        Roads.load(this) { data ->
+        Roads.load(this, onFail = ::roadsFailed) { data ->
             if (!active) return@load
             prepare(data)
             nearby = NearbyMap(data, WatchLink.relay::mapWaiting, WatchLink.relay::linkMs, far = { WatchLink.drawsFar })
             useSource(isDemo)
         }
-        return START_NOT_STICKY
+        return stickiness()
+    }
+
+    /** Chuyến thật bị máy đóng thì nhờ Android dựng lại; chạy thử thì thôi. */
+    private fun stickiness() = if (Companion.isDemo) START_NOT_STICKY else START_STICKY
+
+    /** Được dựng lại: có nên chạy tiếp chuyến bị cắt không. Không chạy tiếp mà chuyến còn mới thì nói cho biết. */
+    private fun mayComeBack(): Boolean {
+        val p = prefs(this)
+        val now = System.currentTimeMillis()
+        val alive = aliveAt(this) ?: return false
+        val restarts = Comeback.count(p.getInt(RESTARTS, 0), p.getLong(RESTARTED_AT, 0), now)
+        p.edit().putInt(RESTARTS, restarts).putLong(RESTARTED_AT, now).apply()
+        return when (Comeback.decide(alive, now, restarts)) {
+            Comeback.Do.RESUME -> true
+            Comeback.Do.TELL -> false.also { tellCut(this) }
+            Comeback.Do.NOTHING -> false.also { clearAlive(this) }
+        }
+    }
+
+    /** Tuyến riêng của app chỉ nằm trong bộ nhớ nên mất cùng app. */
+    private fun tellLostRoute() {
+        val to = prefs(this).getString(ALIVE_TO, null) ?: return
+        notice(this, "Đã mất chuyến dẫn đường tới $to", "Máy đã đóng app giữa chuyến. Cảnh báo chạy tiếp; chạm để chỉ đường lại.", openApp(this))
+    }
+
+    private fun roadsFailed() {
+        if (!active) return
+        state = "không nạp được dữ liệu đường"
+        Toast.makeText(applicationContext, "Không nạp được dữ liệu đường, cảnh báo chưa bật.", Toast.LENGTH_LONG).show()
+        notice(this, "Cảnh báo tốc độ chưa bật", "Không nạp được dữ liệu đường. Chạm để mở app rồi bật lại.", openApp(this))
+        stopSelf()
+    }
+
+    private fun markAlive() {
+        prefs(this).edit().putLong(ALIVE_AT, System.currentTimeMillis()).putBoolean(ALIVE_AUTO, auto)
+            .putString(ALIVE_TO, if (Navigator.active) Navigator.destinationName else null).remove(ALIVE_TOLD).apply()
     }
 
     /** Phần cảnh báo cho loại xe đang chọn. */
@@ -128,8 +191,11 @@ class DriveService : Service() {
             tripFrom = "${if (auto) "tự bật" else "bật bằng tay"} từ ${clock()}"
             WatchLink.relay.resetTimes()
             handler.post(keeper)
+            watch = DriveWatch(SystemClock.elapsedRealtime())
+            handler.post(pulse)
         } else {
             state = "thiếu quyền vị trí"
+            if (cameBack) tellCut(this, openApp = true)
             stopSelf()
         }
     }
@@ -144,12 +210,39 @@ class DriveService : Service() {
     private val keeper = object : Runnable {
         override fun run() {
             keepTrip()
+            markAlive()
             handler.postDelayed(this, KEEP_EVERY_MS)
         }
     }
 
+    /** Vị trí ngừng tới thì không còn ai gọi [onFix], nên phải có nhịp riêng để biết là đã mất. */
+    private val pulse = object : Runnable {
+        override fun run() {
+            val w = watch ?: return
+            val now = SystemClock.elapsedRealtime()
+            val on = feed.switchedOn
+            gpsLost = w.tick(now, on)
+            if (gpsLost) engine?.lostFix(now) // đã xoá rồi thì không phát thêm gì
+            locationOff = gpsLost && !on
+            refreshNotification()
+            if (w.forgotten(now, guided || Navigator.active || WatchLink.hud.guiding)) {
+                state = "tự dừng vì xe đứng yên"
+                notice(this@DriveService, "Đã tự tắt cảnh báo tốc độ và camera",
+                    "Không thấy xe di chuyển trong ${DriveWatch.FORGOTTEN_MS / 60_000} phút. Chạm để bật lại.", startAgain(this@DriveService))
+                stopSelf()
+                return
+            }
+            handler.postDelayed(this, PULSE_MS)
+        }
+    }
+
     private fun endTrip() {
+        clearAlive(this)
         handler.removeCallbacks(keeper)
+        handler.removeCallbacks(pulse)
+        watch = null
+        gpsLost = false
+        locationOff = false
         tripFrom = tripFrom?.let { "$it tới ${clock("HH:mm")}" }
         keepTrip()
         tripFrom = null
@@ -182,10 +275,15 @@ class DriveService : Service() {
 
     private fun onFix(fix: Fix) {
         fixes++
+        if (watch?.onFix(fix, SystemClock.elapsedRealtime()) == true) {
+            gpsLost = false
+            locationOff = false
+            refreshNotification()
+        }
         // Đổi loại xe lúc cảnh báo đang chạy (như khi chọn nơi đến): giới hạn, đường cấm và biển báo phải theo xe mới.
         if (engine != null && engine?.vehicle != Roads.vehicle(this)) {
             Roads.data?.let(::prepare)
-            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification())
+            refreshNotification()
         }
         Navigator.onFix(this, fix)
         lastAccuracyM = fix.accuracyM.toInt()
@@ -233,7 +331,19 @@ class DriveService : Service() {
         super.onDestroy()
     }
 
+    private fun refreshNotification() {
+        if (words() != shownText) getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification())
+    }
+
+    private fun words(): Pair<String, String> = when {
+        locationOff -> "Vị trí đang tắt, chưa cảnh báo được" to "Bật Vị trí của máy thì cảnh báo tự chạy tiếp."
+        gpsLost -> "Mất GPS, chưa cảnh báo được" to "Có lại GPS thì cảnh báo tự chạy tiếp."
+        else -> (if (Navigator.active) "Đang dẫn đường tới ${Navigator.destinationName}" else "Đang cảnh báo tốc độ và camera") to
+            "Loại xe: ${Roads.vehicle(this).label}"
+    }
+
     private fun notification(): Notification {
+        val (title, text) = words().also { shownText = it }
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Đang lái", NotificationManager.IMPORTANCE_LOW)
         )
@@ -245,8 +355,8 @@ class DriveService : Service() {
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_navigation)
-            .setContentTitle(if (Navigator.active) "Đang dẫn đường tới ${Navigator.destinationName}" else "Đang cảnh báo tốc độ và camera")
-            .setContentText("Loại xe: ${Roads.vehicle(this).label}")
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "Dừng", stop).build())
             .setOngoing(true)
@@ -257,7 +367,18 @@ class DriveService : Service() {
         private const val CHANNEL = "drive"
         private const val NOTIFICATION_ID = 1
         private const val REMINDER = "remind"
-        private const val REMINDER_ID = 2
+        private const val REMINDER_ID = 3 // 2 là thông báo của Updater
+        private const val NOTICE_ID = 4
+        // Chuyến thật đang chạy, để khi app bị đóng giữa chừng còn biết. Dừng đàng hoàng thì xoá.
+        private const val ALIVE_AT = "alive_at"
+        private const val ALIVE_AUTO = "alive_auto"
+        private const val ALIVE_TO = "alive_to"
+        private const val ALIVE_TOLD = "alive_told"
+        private const val RESTARTS = "restarts"
+        private const val RESTARTED_AT = "restarted_at"
+        private const val CUT_WAIT_MS = 10_000L
+        private const val PULSE_MS = 3_000L
+        private const val EXTRA_AGAIN = "again"
         private const val TRIP = "trip"
         private const val SENDS = "sends"
         private const val AUTO = "auto"
@@ -278,6 +399,8 @@ class DriveService : Service() {
         @Volatile var fixes = 0; private set
         /** Đang chạy mà không có vị trí dùng được (hầm, tắt Vị trí). */
         @Volatile var gpsLost = false; private set
+        /** [gpsLost] vì công tắc Vị trí của máy đang tắt. */
+        @Volatile var locationOff = false; private set
         @Volatile var lastAccuracyM = -1; private set
         /** Màn hình đang mở nhận từng vị trí để vẽ bản đồ. */
         var watcher: ((Fix) -> Unit)? = null
@@ -294,6 +417,9 @@ class DriveService : Service() {
         private var tried = false
         /** Đã bấm Dừng trong chuyến này: không tự bật lại nữa. */
         private var declined = false
+        /** Quãng còn lại Google Maps báo lần gần nhất; [gone]: từ đó tới giờ thông báo dẫn đường đã mất. */
+        private var leftM: Int? = null
+        private var gone = false
         private val main = Handler(Looper.getMainLooper())
         private var leave = Runnable {}
 
@@ -330,10 +456,59 @@ class DriveService : Service() {
                 .setSmallIcon(R.drawable.ic_navigation)
                 .setContentTitle("Cảnh báo tốc độ chưa bật")
                 .setContentText("Google Maps đang dẫn đường. Chạm để bật cảnh báo tốc độ và camera.")
-                .setContentIntent(PendingIntent.getActivity(c, 2, Intent(c, HomeActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+                .setContentIntent(openApp(c))
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
                 .build())
+        }
+
+        private fun openApp(c: Context) =
+            PendingIntent.getActivity(c, 2, Intent(c, HomeActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+
+        /** Chạm vào thông báo là bật lại luôn; thiếu quyền vị trí thì phải mở app để xin. */
+        private fun startAgain(c: Context) = if (!hasLocation(c)) openApp(c) else
+            PendingIntent.getForegroundService(c, 3, Intent(c, DriveService::class.java).putExtra(EXTRA_AGAIN, true), PendingIntent.FLAG_IMMUTABLE)
+
+        private fun notice(c: Context, title: String, text: String, tap: PendingIntent) {
+            val nm = c.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel(REMINDER, "Nhắc bật cảnh báo", NotificationManager.IMPORTANCE_DEFAULT))
+            nm.notify(NOTICE_ID, Notification.Builder(c, REMINDER)
+                .setSmallIcon(R.drawable.ic_navigation)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setContentIntent(tap)
+                .setAutoCancel(true)
+                .build())
+        }
+
+        private fun aliveAt(c: Context) = prefs(c).getLong(ALIVE_AT, 0).takeIf { it > 0 }
+
+        private fun clearAlive(c: Context) =
+            prefs(c).edit().remove(ALIVE_AT).remove(ALIVE_AUTO).remove(ALIVE_TO).remove(ALIVE_TOLD).apply()
+
+        private fun tellCut(c: Context, openApp: Boolean = false) {
+            val to = prefs(c).getString(ALIVE_TO, null)
+            notice(c, "Cảnh báo đã tắt giữa chuyến", "Máy đã đóng app. Chạm để bật lại." +
+                (if (to != null) " Chuyến dẫn đường tới $to cũng đã mất." else ""), if (openApp) openApp(c) else startAgain(c))
+            clearAlive(c)
+        }
+
+        /**
+         * App vừa được gọi dậy từ phía sau: nếu trước đó bị đóng giữa chuyến mà Android không dựng lại dịch vụ thì nói cho
+         * biết. Đợi một lúc, vì dịch vụ có thể đang được dựng lại; và giữ dấu, để dựng lại muộn vẫn chạy tiếp được.
+         */
+        fun checkCut(c: Context) {
+            val app = c.applicationContext
+            main.postDelayed({
+                val at = aliveAt(app)
+                if (running || at == null || prefs(app).getBoolean(ALIVE_TOLD, false)) return@postDelayed
+                if (Comeback.decide(at, System.currentTimeMillis(), 0) == Comeback.Do.NOTHING) return@postDelayed clearAlive(app)
+                val to = prefs(app).getString(ALIVE_TO, null)
+                val auto = prefs(app).getBoolean(ALIVE_AUTO, false)
+                tellCut(app)
+                prefs(app).edit().putLong(ALIVE_AT, at).putString(ALIVE_TO, to).putBoolean(ALIVE_AUTO, auto).putBoolean(ALIVE_TOLD, true).apply()
+            }, CUT_WAIT_MS)
         }
 
         fun start(c: Context, demo: Boolean = false, auto: Boolean = false, demoRoute: Route? = null) {
@@ -354,6 +529,7 @@ class DriveService : Service() {
         /** Bấm Dừng: nếu Google Maps vẫn đang dẫn thì không tự bật lại trong chuyến đó. */
         fun stopByHand(c: Context) {
             declined = guided
+            clearAlive(c)
             stop(c)
         }
 
@@ -377,7 +553,14 @@ class DriveService : Service() {
          * Google Maps đang dẫn đường: tự bật. Khi app đang hiện trên màn hình thì lúc nào cũng bật được. Khi app ở
          * phía sau, Android đòi quyền vị trí "Luôn cho phép" và miễn tiết kiệm pin, nên chỉ thử một lần mỗi chuyến.
          */
-        fun onGuidance(c: Context) {
+        fun onGuidance(c: Context, remainM: Int? = null) {
+            // Vừa xong một chuyến đã bấm Dừng mà đi tiếp chuyến khác ngay: đừng coi là vẫn chuyến cũ.
+            if (gone && NewTrip.isNew(leftM, remainM)) {
+                tried = false
+                declined = false
+            }
+            gone = false
+            if (remainM != null) leftM = remainM
             guided = true
             main.removeCallbacks(leave)
             startIfAllowed(c)
@@ -408,9 +591,11 @@ class DriveService : Service() {
          */
         fun onGuidanceEnded(c: Context) {
             val app = c.applicationContext
+            gone = true
             main.removeCallbacks(leave)
             leave = Runnable {
                 guided = false
+                leftM = null
                 tried = false
                 declined = false
                 app.getSystemService(NotificationManager::class.java).cancel(REMINDER_ID)

@@ -11,6 +11,7 @@ import android.content.Context
 class ListenerJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         NavListener.reconnect(this)
+        DriveService.checkCut(this)
         return false
     }
 
