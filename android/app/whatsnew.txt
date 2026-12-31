@@ -1,3 +1,3 @@
-Gói biển báo mới có thêm: khu đông dân cư, hết lệnh cấm, nhường đường, hướng bắt buộc, sắp tới đèn giao thông, biển báo có camera phạt…
-Đi xe máy thì báo thêm đường dành cho ô tô và biển cấm xe máy
-Cần nạp lại gói mới trong Cài đặt, Gói biển báo để thấy các biển này
+Có gói biển báo mới, thêm vài nghìn biển trước đây bị sót: đi chậm, nhường đường, trẻ em, khu đông dân cư, cấm rẽ…
+Cần nạp lại gói mới trong Cài đặt, Gói biển báo
+Sửa tên hai biển cho dễ hiểu: có đường cụt; đường, làn dành cho ô tô

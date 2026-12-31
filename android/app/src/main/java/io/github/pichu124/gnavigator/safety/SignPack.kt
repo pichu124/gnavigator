@@ -53,10 +53,10 @@ enum class SignKind(val label: String, val shape: Shape, val only: Vehicle? = nu
     ONLY_STRAIGHT_LEFT("Chỉ đi thẳng hoặc rẽ trái", Shape.ORDER),
     ONLY_STRAIGHT_RIGHT("Chỉ đi thẳng hoặc rẽ phải", Shape.ORDER),
     NO_STRAIGHT_TURN("Cấm đi thẳng và rẽ", Shape.BAN),
-    MOTOR_ROAD("Đường dành cho ô tô", Shape.INFO, only = Vehicle.MOTORCYCLE),
+    MOTOR_ROAD("Đường, làn dành cho ô tô", Shape.INFO, only = Vehicle.MOTORCYCLE),
     NO_MOTORCYCLE("Cấm xe máy", Shape.BAN, only = Vehicle.MOTORCYCLE),
     NO_CAR_MOTORCYCLE("Cấm ô tô và xe máy", Shape.BAN),
-    DEAD_END("Đường cụt", Shape.INFO);
+    DEAD_END("Có đường cụt", Shape.INFO);
 
     /**
      * Có vẽ trên bản đồ không. Biển cấm rẽ phủ kín các nút lớn, biển nguy hiểm trùng hình với chỗ hay phạt tốc độ:
