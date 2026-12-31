@@ -8,6 +8,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+data class SignAhead(val sign: RoadSign, val m: Int)
+
 /**
  * Lớp an toàn: từ vị trí GPS suy ra giới hạn tốc độ, đang vượt hay không, camera phía trước,
  * rồi phát thông điệp `s` (trạng thái và vị trí), `a` (rung) và `p` (camera quanh đây) cho đồng hồ.
@@ -31,9 +33,10 @@ class SafetyEngine(
     /** Thứ ở [maybeCameraM] là chỗ hay phạt tốc độ, không phải camera. */
     var isSpot = false; private set
 
-    /** Biển báo gần nhất phía trước và còn bao nhiêu mét; chỉ có khi đã nạp gói biển báo. Chỉ hiện trên điện thoại, không rung. */
-    var sign: RoadSign? = null; private set
-    var signM = -1; private set
+    /** Các biển báo sắp tới, gần trước; chỉ có khi đã nạp gói biển báo. Chỉ hiện trên điện thoại, không rung. */
+    var signs: List<SignAhead> = emptyList(); private set
+    /** Biển vừa đi qua của mỗi loại: biển cùng loại đứng ngay sau nó coi như đã báo. */
+    private val passed = ArrayList<RoadSign>()
 
     /** Tuyến đang theo, nếu đang dẫn đường và xe không đi lệch: camera và tên đường được tìm dọc theo nó. */
     var planned: Planned? = null
@@ -162,20 +165,49 @@ class SafetyEngine(
 
     /** Gọi sau [updateCamera], vì dùng chung con đường phía trước. Không rõ đang ở đường nào thì không báo. */
     private fun updateSign(fix: Fix, onRoad: Boolean) {
-        sign = null
-        signM = -1
+        signs = emptyList()
         if (heading == null || !onRoad) return
         val within = max(SIGN_AHEAD_M, speed * SIGN_AHEAD_S).coerceAtMost(CAMERA_AHEAD_M)
         val reach = (within + SIGN_SIDE_M) / 111_320
-        var best = Double.MAX_VALUE
+        val found = ArrayList<Pair<RoadSign, Double>>()
         for (s in data.signs) {
             if (abs(s.lat - fix.lat) > reach || abs(s.lon - fix.lon) > reach * 1.2 || !s.appliesTo(vehicle)) continue
             val d = ahead.distanceTo(s.lat, s.lon, SIGN_SIDE_M)
-            if (d <= 0 || d > within || d >= best || Geo.angle(ahead.headingAt(d), s.travel) > SIGN_TURN) continue
-            best = d
-            sign = s
+            if (d <= 0 || d > within || Geo.angle(ahead.headingAt(d), s.travel) > SIGN_TURN) continue
+            if (nearerToOtherRoad(s, ahead.sideM) || (planned != null && notOurTurn(s, d))) continue
+            found.add(s to d)
         }
-        if (sign != null) signM = best.roundToInt()
+        found.sortBy { it.second }
+        val shown = ArrayList<SignAhead>()
+        for ((s, d) in found) {
+            // Hai bên đường, hoặc mấy cột ở cùng một nút, thường có cùng một biển: báo một lần.
+            if (shown.any { it.sign.sameAs(s) && it.sign.metersTo(s) < SAME_SIGN_M }) continue
+            val before = passed.firstOrNull { it.sameAs(s) }
+            if (before != null && before !== s && before.metersTo(s) < SAME_SIGN_M) continue
+            if (d <= max(SIGN_PASSING_M, speed * 1.5)) {
+                passed.remove(before)
+                passed.add(s)
+            }
+            shown.add(SignAhead(s, d.roundToInt()))
+        }
+        signs = shown.take(SIGNS_SHOWN)
+    }
+
+    /** Biển sát hẳn một đường khác cùng chiều (đường gom, đường bên cạnh) là của đường đó. */
+    private fun nearerToOtherRoad(s: RoadSign, sideM: Double): Boolean {
+        if (sideM <= OTHER_ROAD_M) return false
+        var other = false
+        data.forEachNear(s.lat, s.lon, sideM - OTHER_ROAD_M) { way, _, b ->
+            val turn = Geo.angle(b, s.travel).let { if (data.isOneway(way)) it else minOf(it, 180 - it) }
+            if (turn <= SIGN_TURN && !data.isMinor(way)) other = true
+        }
+        return other
+    }
+
+    /** Biển cấm rẽ hướng mà tuyến không rẽ. */
+    private fun notOurTurn(s: RoadSign, d: Double): Boolean {
+        val bans = s.kind.bans
+        return bans.isNotEmpty() && ahead.turn((d - TURN_BEFORE_M).coerceAtLeast(0.0), d + TURN_AFTER_M).none { it in bans }
     }
 
     private fun firstTime(c: Camera, now: Long): Boolean {
@@ -263,6 +295,12 @@ class SafetyEngine(
         const val SIGN_AHEAD_S = 15.0
         const val SIGN_SIDE_M = 25.0
         const val SIGN_TURN = 45.0
+        const val SIGNS_SHOWN = 2
+        const val SIGN_PASSING_M = 15.0
+        const val SAME_SIGN_M = 80.0
+        const val OTHER_ROAD_M = 8.0
+        const val TURN_BEFORE_M = 10.0
+        const val TURN_AFTER_M = 60.0
         const val CAMERA_REPEAT_MS = 300_000L
         const val STATE_EVERY_MS = 900L // GPS cho một vị trí mỗi giây, có khi sớm hơn vài chục ms
         const val STILL_M = 4.0

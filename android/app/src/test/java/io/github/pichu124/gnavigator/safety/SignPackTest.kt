@@ -23,6 +23,10 @@ class SignPackTest {
         it.onFix(Fix(TestRoads.lat(y), TestRoads.lon(0.0), 1000, 10.0, 0.0, 5.0))
     }
 
+    private val SafetyEngine.sign get() = signs.firstOrNull()?.sign
+    private val SafetyEngine.signM get() = signs.firstOrNull()?.m ?: -1
+    private fun kinds(e: SafetyEngine) = e.signs.map { it.sign.kind }
+
     private fun bytes(kinds: List<Int>, cameras: Int = 1): ByteArray {
         val out = ByteArrayOutputStream()
         val o = DataOutputStream(out)
@@ -108,6 +112,65 @@ class SignPackTest {
         assertFalse(d.cameras[1].isSpeed)
         assertEquals(listOf(0, 1), d.cameras.map { it.id })
         assertEquals(200.0, engine(d, y = 100.0).let { if (it.cameraM >= 0) -1.0 else it.maybeCameraM.toDouble() }, 2.0)
+    }
+
+    @Test fun `hiện hai biển sắp tới, gần trước`() {
+        val d = TestRoads.data(listOf(north))
+        d.use(pack(sign(SignKind.BEND, 215.0, 0.0), sign(SignKind.BUMP, 200.0, 0.0), sign(SignKind.NARROWS, 230.0, 0.0)))
+        assertEquals(listOf(SignKind.BUMP, SignKind.BEND), kinds(engine(d)))
+    }
+
+    @Test fun `hai biển cùng loại gần nhau là một, xa nhau hoặc khác số là hai`() {
+        val d = TestRoads.data(listOf(north))
+        d.use(pack(sign(SignKind.BUMP, 200.0, 0.0), sign(SignKind.BUMP, 230.0, 0.0, x = -5.0)))
+        assertEquals(1, engine(d).signs.size)
+        d.use(pack(sign(SignKind.BUMP, 150.0, 0.0), sign(SignKind.BUMP, 300.0, 0.0)))
+        assertEquals(2, engine(d).signs.size)
+        d.use(pack(sign(SignKind.SPEED, 200.0, 0.0, kmh = 60), sign(SignKind.SPEED, 210.0, 0.0, kmh = 80)))
+        assertEquals(2, engine(d).signs.size)
+    }
+
+    @Test fun `đi qua biển đầu thì biển cùng loại ngay sau không hiện lại`() {
+        val d = TestRoads.data(listOf(north))
+        d.use(pack(sign(SignKind.BUMP, 200.0, 0.0), sign(SignKind.BUMP, 230.0, 0.0, x = -5.0), sign(SignKind.BUMP, 500.0, 0.0)))
+        val e = SafetyEngine(d, Vehicle.CAR) {}
+        val seen = ArrayList<Double>()
+        for (y in 100..520 step 10) {
+            e.onFix(Fix(TestRoads.lat(y.toDouble()), TestRoads.lon(0.0), y * 100L, 10.0, 0.0, 5.0))
+            e.sign?.let { if (seen.lastOrNull() != it.lat) seen.add(it.lat) }
+        }
+        assertEquals(listOf(TestRoads.lat(200.0), TestRoads.lat(500.0)), seen)
+    }
+
+    @Test fun `biển sát đường song song cùng chiều thì không phải của mình`() {
+        val beside = TestWay("Đường gom", 1, 0, 0, 20.0 to 0.0, 20.0 to 2000.0)
+        val d = TestRoads.data(listOf(north, beside))
+        d.use(pack(sign(SignKind.BUMP, 200.0, 0.0, x = 18.0)))
+        assertNull(engine(d).sign)
+        d.use(pack(sign(SignKind.BUMP, 200.0, 0.0, x = 9.0)))
+        assertEquals(SignKind.BUMP, engine(d).sign?.kind)
+        // Đường bên cạnh đi ngược chiều thì biển vẫn là của mình.
+        val opposite = TestWay("Đường Bắc", 1, 0, 0, 20.0 to 2000.0, 20.0 to 0.0)
+        val o = TestRoads.data(listOf(north, opposite))
+        o.use(pack(sign(SignKind.BUMP, 200.0, 0.0, x = 18.0)))
+        assertEquals(SignKind.BUMP, engine(o).sign?.kind)
+    }
+
+    @Test fun `theo tuyến thì chỉ báo cấm rẽ khi tuyến rẽ đúng hướng đó`() {
+        val left = TestWay("Đường Tây", 0, 0, 0, 0.0 to 300.0, -500.0 to 300.0)
+        val d = TestRoads.data(listOf(TestWay("Đường Bắc", 0, 0, 0, 0.0 to 0.0, 0.0 to 300.0, 0.0 to 2000.0), left))
+        fun follow(ways: List<Int>, vararg p: Pair<Double, Double>): SafetyEngine {
+            val at = DoubleArray(p.size)
+            for (i in 1 until p.size) at[i] = at[i - 1] + Geo.hypot(p[i].first - p[i - 1].first, p[i].second - p[i - 1].second)
+            return SafetyEngine(d, Vehicle.CAR) {}.also {
+                it.planned = Planned(DoubleArray(p.size) { i -> TestRoads.lat(p[i].second) }, DoubleArray(p.size) { i -> TestRoads.lon(p[i].first) }, ways.toIntArray(), at, 100.0, true)
+                it.onFix(Fix(TestRoads.lat(100.0), TestRoads.lon(0.0), 1000, 10.0, 0.0, 5.0))
+            }
+        }
+        d.use(pack(sign(SignKind.NO_LEFT, 285.0, 0.0), sign(SignKind.NO_RIGHT, 286.0, 0.0), sign(SignKind.NO_U, 287.0, 0.0), sign(SignKind.ONLY_STRAIGHT, 288.0, 0.0)))
+        assertEquals(listOf(SignKind.ONLY_STRAIGHT), kinds(follow(listOf(0, 0), 0.0 to 0.0, 0.0 to 300.0, 0.0 to 2000.0)))
+        assertEquals(listOf(SignKind.NO_LEFT, SignKind.ONLY_STRAIGHT), kinds(follow(listOf(0, 1), 0.0 to 0.0, 0.0 to 300.0, -500.0 to 300.0)))
+        assertEquals(listOf(SignKind.NO_LEFT, SignKind.NO_RIGHT), kinds(engine(d))) // không có tuyến thì báo hết
     }
 
     @Test fun `gỡ gói thì về như cũ`() {

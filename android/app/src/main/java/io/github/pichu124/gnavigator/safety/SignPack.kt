@@ -64,12 +64,25 @@ enum class SignKind(val label: String, val shape: Shape, val only: Vehicle? = nu
      */
     val onMap get() = shape == Shape.SPEED || shape == Shape.STOP
 
+    /** Các hướng rẽ bị cấm, nếu là biển cấm rẽ: L trái, R phải, U quay đầu. */
+    val bans: String get() = when (this) {
+        NO_LEFT, CAR_NO_LEFT -> "L"
+        NO_RIGHT, CAR_NO_RIGHT -> "R"
+        NO_U, CAR_NO_U -> "U"
+        NO_LEFT_U, CAR_NO_LEFT_U -> "LU"
+        NO_RIGHT_U -> "RU"
+        NO_LEFT_RIGHT -> "LR"
+        else -> ""
+    }
+
     enum class Shape { SPEED, DANGER, STOP, BAN, GIVE_WAY, ORDER, INFO, END }
 }
 
 /** [travel]: chiều xe đi mà biển nhắm tới (độ, 0 = bắc). [conditional]: có biển phụ (giờ, loại xe) mà app không đọc được. */
 class RoadSign(val lat: Double, val lon: Double, val kind: SignKind, val kmh: Int, val travel: Double, val conditional: Boolean) {
     fun appliesTo(v: Vehicle) = kind.only == null || kind.only == v
+    fun sameAs(o: RoadSign) = kind == o.kind && kmh == o.kmh
+    fun metersTo(o: RoadSign) = Geo.offset(lat, lon, o.lat, o.lon).let { (x, y) -> Geo.hypot(x, y) }
 }
 
 /**

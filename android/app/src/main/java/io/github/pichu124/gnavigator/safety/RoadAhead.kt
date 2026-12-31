@@ -95,6 +95,9 @@ class RoadAhead(private val data: RoadData, private val vehicle: Vehicle) {
         }
     }
 
+    /** Điểm của lần [distanceTo] vừa rồi cách mép đường phía trước bao nhiêu mét; chỉ có nghĩa khi lần đó tìm thấy. */
+    var sideM = 0.0; private set
+
     /** Quãng đường (mét) tới chỗ đường phía trước đi sát điểm này nhất; -1 nếu không đi qua trong [withinM] mét, hoặc đã qua. */
     fun distanceTo(lat: Double, lon: Double, withinM: Double): Double {
         val cx = (lon - lon0) * kx
@@ -112,7 +115,21 @@ class RoadAhead(private val data: RoadData, private val vehicle: Vehicle) {
                 found = at[i] + t * (at[i + 1] - at[i])
             }
         }
+        sideM = best
         return if (found < PASSED_M) -1.0 else found
+    }
+
+    /** Hướng rẽ trong khoảng [fromM] tới [toM] mét phía trước: L trái, R phải, U quay đầu, rỗng nếu đi thẳng. */
+    fun turn(fromM: Double, toM: Double): String {
+        val before = headingAt(fromM)
+        var left = 0.0
+        var right = 0.0
+        for (i in 0 until size - 1) {
+            if (at[i + 1] <= fromM || at[i] > toM) continue
+            val d = (Geo.bearing(x[i + 1] - x[i], y[i + 1] - y[i]) - before + 540) % 360 - 180
+            if (d < 0) left = maxOf(left, -d) else right = maxOf(right, d)
+        }
+        return if (maxOf(left, right) >= U_TURN) "U" else (if (left >= TURN) "L" else "") + if (right >= TURN) "R" else ""
     }
 
     /** Hướng đi ở chỗ cách xe [m] mét dọc theo đường phía trước. */
@@ -169,5 +186,7 @@ class RoadAhead(private val data: RoadData, private val vehicle: Vehicle) {
         const val MAX_TURN = 70.0
         const val OTHER_NAME = 15.0
         const val PASSED_M = 1.0
+        const val TURN = 35.0
+        const val U_TURN = 150.0
     }
 }

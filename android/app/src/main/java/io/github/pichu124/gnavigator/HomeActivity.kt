@@ -290,8 +290,7 @@ class HomeActivity : Activity() {
         map.coveredTop = insetTop + if (h.guiding) hud.stripHeight().toInt() else px(76)
         map.coveredBottom = sheet.height
         val ahead = DriveService.engine
-        hud.sign = ahead?.sign
-        hud.signM = ahead?.signM ?: -1
+        hud.signs = ahead?.signs.orEmpty()
         map.panels = hud.panels()
         map.turnM = h.stepM.coerceAtLeast(0).takeIf { h.guiding && !Navigator.rerouting && h.maneuver in TurnAlerts.ALERTED }
         map.nextRoad = if (h.guiding) h.road else ""
