@@ -21,7 +21,8 @@ class HeadingRule {
     fun course(px: Double, py: Double, bearing: Double?, speedMps: Double, now: Long): Double? {
         moving = speedMps >= WALK_MPS
         fixAt = now
-        if (speedMps >= RIDE_MPS) rodeAt = now
+        // Đã lên xe thì nhích từng chút trong dòng xe vẫn là đang đi xe; đi bộ thì chậm hơn mức này.
+        if (speedMps >= RIDE_MPS || speedMps >= CRAWL_MPS && now - rodeAt < HOLD_MS) rodeAt = now
         // Có máy báo tốc độ mà không báo hướng: lấy hướng từ hai vị trí đủ xa nhau.
         val far = hasOld && hypot(px - x, py - y) >= STEP_M
         val own = if (far) (Math.toDegrees(atan2(px - x, y - py)) + 360) % 360 else null
@@ -43,6 +44,7 @@ class HeadingRule {
     private companion object {
         const val WALK_MPS = 1.5
         const val RIDE_MPS = 4.0
+        const val CRAWL_MPS = 2.2
         const val STEP_M = 8.0
         const val FRESH_MS = 5_000L
         const val HOLD_MS = 60_000L
