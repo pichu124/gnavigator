@@ -1,5 +1,6 @@
-Thêm khoảng 290 camera ở Hà Nội và các tỉnh miền Bắc; điểm mới chỉ là dự kiến thì hiện dấu “?”
-Báo camera đúng hơn: tìm dọc theo đường đang chạy, bớt báo nhầm camera ở đường bên cạnh, chạy nhanh thì báo sớm hơn. Camera dấu “?” giờ cũng rung
-Mới: báo trước 11 chỗ hay phạt tốc độ ở Bắc Ninh và Ninh Bình, hiện biển tam giác “!” và luôn rung từ xa
-Sửa tốc độ cầu Nhật Tân (ô tô 80, xe máy 40) và cao tốc Cầu Giẽ - Ninh Bình (tối đa 100)
-Sửa 4 camera đặt sai chỗ ở Hà Nội
+Mới: chọn giữa 2–3 tuyến, mỗi tuyến ghi thời gian, số camera và số đèn đỏ; đi ô tô có thể chọn không đi cao tốc
+Mới: hiện đèn giao thông trên bản đồ
+Khi app tự dẫn đường, camera và tốc độ được báo theo đúng tuyến đang đi, ít báo nhầm sang đường bên cạnh
+Hai chỗ rẽ sát nhau được báo chung một lần; chạy nhanh thì báo rẽ sớm hơn
+Sửa lỗi một số nơi đến bị báo “không tìm được tuyến”
+Thêm 17 camera do người dùng OpenStreetMap ghi, hiện dấu “?” vì chưa kiểm chứng

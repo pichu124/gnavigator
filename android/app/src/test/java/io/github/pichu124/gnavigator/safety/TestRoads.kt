@@ -24,6 +24,8 @@ object TestRoads {
         cams: List<Triple<Double, Double, Int>> = emptyList(),
         rules: List<TestRule> = emptyList(),
         places: List<Triple<String, Double, Double>> = emptyList(),
+        /** null: tệp dựng từ trước khi có đèn. */
+        lights: List<Pair<Double, Double>>? = null,
     ): RoadData {
         val bytes = ByteArrayOutputStream()
         val o = DataOutputStream(bytes)
@@ -54,6 +56,7 @@ object TestRoads {
         o.writeInt(0) // vùng nền
         o.writeInt(places.size)
         places.forEachIndexed { i, p -> o.writeInt(ways.size + 1 + i); at(p.second, p.third) }
+        lights?.let { l -> o.writeInt(l.size); l.forEach { (x, y) -> at(x, y) } }
         return RoadData.parse(bytes.toByteArray())
     }
 }

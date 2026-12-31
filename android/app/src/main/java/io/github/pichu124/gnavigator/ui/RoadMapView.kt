@@ -19,6 +19,7 @@ import io.github.pichu124.gnavigator.safety.Camera
 import io.github.pichu124.gnavigator.safety.RoadData
 import java.util.concurrent.Executors
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -219,6 +220,7 @@ class RoadMapView(context: Context) : View(context) {
         route?.let { drawRoute(c, ax, ay, it, ROUTE, ROUTE_EDGE) }
         frame?.let { drawLabels(c, it) }
         data?.let { d ->
+            if (mpp * dp <= LIGHT_M_PER_DP) for ((lat, lon) in d.lights) light(c, lat, lon, d.cameras)
             // Dấu chắc chắn vẽ sau để không bị dấu chưa chắc che.
             for (cam in d.cameras) if (!cam.sure) camera(c, cam)
             for (cam in d.cameras) if (cam.sure) camera(c, cam)
@@ -282,6 +284,24 @@ class RoadMapView(context: Context) : View(context) {
         if (x < 0 || y < 0 || x > width || y > height) return
         mark.dot(c, x, y, (if (mpp * dp > 5) 5f else 10f) * dp, dp,
             if (cam.isSpot) CameraMark.Kind.SPOT else if (cam.sure) CameraMark.Kind.SURE else CameraMark.Kind.MAYBE)
+    }
+
+    /** Cột đèn nhỏ ba màu; chỉ hiện khi nhìn gần. Ngã tư có cả camera thì đứng sang bên phải dấu camera cho khỏi bị che. */
+    private fun light(c: Canvas, lat: Double, lon: Double, cameras: List<Camera>) {
+        val at = screen(Flat.x(lon), Flat.y(lat))
+        val y = at.second
+        if (at.first < 0 || y < 0 || at.first > width || y > height) return
+        val near = LIGHT_CLEAR_DP * dp * mpp / 111_320
+        val cam = cameras.firstOrNull { abs(it.lat - lat) < near && abs(it.lon - lon) < near }
+        val x = if (cam == null) at.first else screen(Flat.x(cam.lon), Flat.y(cam.lat)).first + LIGHT_CLEAR_DP * dp
+        fill.color = Color.WHITE
+        c.drawRoundRect(x - 5.5f * dp, y - 11 * dp, x + 5.5f * dp, y + 11 * dp, 4 * dp, 4 * dp, fill)
+        fill.color = LIGHT_BOX
+        c.drawRoundRect(x - 4.5f * dp, y - 10 * dp, x + 4.5f * dp, y + 10 * dp, 3 * dp, 3 * dp, fill)
+        for ((i, color) in LIGHTS.withIndex()) {
+            fill.color = color
+            c.drawCircle(x, y + (i - 1) * 6 * dp, 2.4f * dp, fill)
+        }
     }
 
     private fun pin(c: Canvas, wx: Double, wy: Double) {
@@ -408,6 +428,10 @@ class RoadMapView(context: Context) : View(context) {
         const val SHRINK = 0.7 // ảnh nền nhỏ hơn màn hình một chút cho đỡ tốn bộ nhớ
         val ROUTE = Color.rgb(0x1A, 0x73, 0xE8)
         val ROUTE_EDGE = Color.rgb(0x0B, 0x47, 0xA1)
+        const val LIGHT_M_PER_DP = 4.0
+        const val LIGHT_CLEAR_DP = 18f
+        val LIGHT_BOX = Color.rgb(0x26, 0x2D, 0x38)
+        val LIGHTS = intArrayOf(Color.rgb(0xF4, 0x43, 0x36), Color.rgb(0xFF, 0xC1, 0x07), Color.rgb(0x4C, 0xAF, 0x50))
         val OTHER = Color.rgb(0x9A, 0xA7, 0xB8)
         val OTHER_EDGE = Color.rgb(0x5F, 0x6B, 0x7A)
         val PIN = Color.rgb(0xD9, 0x30, 0x25)

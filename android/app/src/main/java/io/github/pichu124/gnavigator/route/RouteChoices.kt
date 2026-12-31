@@ -5,6 +5,7 @@ import io.github.pichu124.gnavigator.safety.RoadData
 import java.util.BitSet
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 
 /**
  * Muốn tuyến như thế nào. Mọi điều ở đây chỉ làm một con đường "đắt" hơn chứ không cấm hẳn, nên nếu không còn
@@ -86,6 +87,21 @@ object RouteChoices {
         }
     }
 
+    /** Số ngã tư có đèn mà tuyến đi qua. Chỉ tính đèn nằm đúng trên đường đi, nên đèn dưới gầm cầu không bị tính nhầm. */
+    fun lights(route: Route, data: RoadData): Int {
+        var count = 0
+        var last = Double.NEGATIVE_INFINITY
+        for (i in 0 until route.size) {
+            if (!data.hasLight((route.lat[i] * 1e6).roundToInt(), (route.lon[i] * 1e6).roundToInt())) continue
+            if (route.metersAt[i] - last > SAME_CROSSING_M) {
+                count++
+                last = route.metersAt[i]
+            }
+        }
+        return count
+    }
+
+    private const val SAME_CROSSING_M = 60.0
     private const val CAMERA_SIDE_M = 40.0 // như SafetyEngine
     private const val CAMERA_TURN = 60.0
 }

@@ -61,7 +61,7 @@ object Navigator {
     }
 
     /** Một tuyến để chọn, kèm những gì cần hiện. */
-    class Choice(val route: Route, val road: String, val cameras: Int)
+    class Choice(val route: Route, val road: String, val cameras: Int, val lights: Int)
 
     /** Tuyến đã có [best] và tối đa hai tuyến khác. Lâu gấp mấy lần tìm một tuyến, nên gọi sau khi đã hiện [best]. */
     fun choices(context: Context, from: Fix, to: Place, best: Route, onDone: (List<Choice>) -> Unit) {
@@ -72,7 +72,7 @@ object Navigator {
             } ?: emptyList())
             val data = g?.data
             val roads = if (data == null) all.map { "" } else RouteChoices.names(all, data)
-            val list = all.mapIndexed { i, r -> Choice(r, roads[i], if (data == null) 0 else RouteChoices.cameras(r, data)) }
+            val list = all.mapIndexed { i, r -> Choice(r, roads[i], if (data == null) 0 else RouteChoices.cameras(r, data), if (data == null) 0 else RouteChoices.lights(r, data)) }
             main.post { onDone(list) }
         }
     }

@@ -44,6 +44,7 @@ class RoadData private constructor(
     private val placeName: IntArray,
     val placeLatE6: IntArray,
     val placeLonE6: IntArray,
+    private val lightPoints: Set<Long>, // các điểm của đường có đèn giao thông
 ) {
     val wayCount get() = wayName.size
     private val wayStart = IntArray(wayName.size + 1).also { s ->
@@ -95,6 +96,26 @@ class RoadData private constructor(
     fun roadClass(way: Int) = wayClass[way].toInt()
     fun isLink(way: Int) = roadClass(way).let { it < 10 && it % 2 == 1 }
     fun layer(way: Int) = wayLayer[way].toInt()
+    /** Đường có đèn ngay tại điểm này không; toạ độ phải lấy đúng từ [latE6], [lonE6]. */
+    fun hasLight(latE6: Int, lonE6: Int) = key(latE6, lonE6) in lightPoints
+
+    /** Mỗi ngã tư có đèn một chỗ (lat, lon), ở giữa các cột đèn. */
+    val lights: List<Pair<Double, Double>> by lazy {
+        val rest = lightPoints.mapTo(ArrayList()) { (it shr 32).toInt() / 1e6 to it.toInt() / 1e6 }.apply { sortBy { it.first } }
+        val used = BooleanArray(rest.size)
+        rest.indices.mapNotNull { i ->
+            if (used[i]) return@mapNotNull null
+            val group = ArrayList<Pair<Double, Double>>()
+            var j = i
+            while (j < rest.size && rest[j].first - rest[i].first < CROSSING_M / 111_320) {
+                val near = Geo.offset(rest[i].first, rest[i].second, rest[j].first, rest[j].second).let { (x, y) -> Geo.hypot(x, y) } <= CROSSING_M
+                if (!used[j] && near) { used[j] = true; group.add(rest[j]) }
+                j++
+            }
+            group.sumOf { it.first } / group.size to group.sumOf { it.second } / group.size
+        }
+    }
+
     val placeCount get() = placeName.size
     fun placeName(i: Int) = names[placeName[i]]
     fun allows(way: Int, v: Vehicle) = wayFlags[way].toInt() and (if (v == Vehicle.MOTORCYCLE) 2 else 4) == 0
@@ -151,6 +172,10 @@ class RoadData private constructor(
         private const val CELL_E6 = 4000 // khoảng 400 m
         private const val M_PER_E6 = 0.11132
         const val VERSION = 2
+        /** Các cột đèn cách nhau chừng này là của cùng một ngã tư. */
+        const val CROSSING_M = 50.0
+
+        private fun key(latE6: Int, lonE6: Int) = latE6.toLong() shl 32 or (lonE6.toLong() and 0xFFFFFFFFL)
 
         fun parse(bytes: ByteArray): RoadData {
             val b = ByteBuffer.wrap(bytes)
@@ -227,8 +252,11 @@ class RoadData private constructor(
                 pa[i] = b.int
                 po[i] = b.int
             }
+            // Tệp dựng từ trước 31/12/2026 chưa có phần đèn.
+            val lights = HashSet<Long>()
+            if (b.hasRemaining()) repeat(b.int) { lights.add(key(b.int, b.int)) }
             return RoadData(note, names, wayName, flags, classes, layers, limits, pointWay, lat, lon, cameras,
-                rules, grounds, pn, pa, po)
+                rules, grounds, pn, pa, po, lights)
         }
 
         private fun ByteBuffer.string(): String {

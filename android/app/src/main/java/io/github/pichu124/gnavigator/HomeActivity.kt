@@ -461,7 +461,8 @@ class HomeActivity : Activity() {
                 val short = p.distanceTo(r!!.lat.last(), r.lon.last()).toInt()
                 val c = choices.firstOrNull { it.route === r }
                 sub = "${Format.distanceText(r.lengthM.toInt())}, khoảng ${Format.duration(r.seconds)} nếu không kẹt xe" +
-                    (if (c == null) "" else listOfNotNull(c.road.ifEmpty { null }?.let { "qua $it" }, if (c.cameras > 0) "${c.cameras} camera" else "không có camera")
+                    (if (c == null) "" else listOfNotNull(c.road.ifEmpty { null }?.let { "qua $it" }, if (c.cameras > 0) "${c.cameras} camera" else "không có camera",
+                        if (c.lights > 0) "${c.lights} đèn đỏ" else null)
                         .joinToString(", ").replaceFirstChar(Char::uppercase).let { "\n$it" }) +
                     if (short > GAP_M) "\nTuyến dừng cách nơi đến ${Format.distanceText(short)}, app không có đường nhỏ ở đó" else ""
             }

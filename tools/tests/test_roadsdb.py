@@ -1,7 +1,7 @@
 import datetime
 import struct
 
-from gnavtools import roadsdb
+from gnavtools import osmload, roadsdb
 from gnavtools.osmload import Area, OsmData, Point, Restriction, Way
 from gnavtools.speed_rules import Vehicle
 
@@ -47,7 +47,7 @@ def test_build_header_and_counts(mini):
     assert blob[:4] == b"GNRD"
     n = struct.unpack(">H", blob[6:8])[0]
     assert blob[8:8 + n].decode() == "ghi chú"
-    tail = 12 + 12 * len(mini.pois)  # 3 bộ đếm (cấm rẽ, vùng, địa điểm) và các địa điểm
+    tail = 16 + 12 * len(mini.pois) + 8 * len(mini.signals)  # 4 bộ đếm (cấm rẽ, vùng, địa điểm, đèn), địa điểm và đèn
     lat, lon, kind, _ = struct.unpack(">iiBI", blob[-13 - tail:-tail])
     assert (lat, lon, kind) == (21_020_000, 105_850_000, 0)
 
@@ -120,10 +120,25 @@ def test_restrictions_and_areas_are_written():
     data = OsmData(ways=[a, b], restrictions=[Restriction({"restriction": "no_left_turn"}, 10, 2, 11),
                                               Restriction({"restriction": "no_left_turn"}, 10, 2, 99)])
     blob = roadsdb.build(data, URBAN, [], "", [Area("water", ring)])
-    tail = 4 + 4 + 3 + 4 * 8  # số địa điểm; số vùng, đầu vùng, 4 điểm
+    tail = 4 + 4 + 4 + 3 + 4 * 8  # số đèn; số địa điểm; số vùng, đầu vùng, 4 điểm
     n, frm, lat, lon, to, flags = struct.unpack(">IIiiIB", blob[-tail - 21:-tail])
     assert (n, frm, lat, lon, to, flags) == (1, 0, 21_000_000, 105_810_000, 1, 6)
     assert struct.unpack(">IBH", blob[-tail:-tail + 7]) == (1, 0, 4)
+
+
+def test_traffic_lights_on_kept_roads_are_written_last():
+    a = Way(10, {"highway": "primary"}, [1, 2], [(105.80, 21.00), (105.81, 21.00)])
+    lights = [Point(2, {"highway": "traffic_signals"}, (105.81, 21.00)), Point(9, {"highway": "traffic_signals"}, (105.82, 21.00))]
+    blob = roadsdb.build(OsmData(ways=[a], signals=lights), URBAN, [], "")
+    # Đèn nằm ngoài các đường đã giữ thì bỏ; toạ độ phải trùng khít nút của đường để app nhận ra.
+    assert struct.unpack(">IIii", blob[-16:]) == (0, 1, 21_000_000, 105_810_000)
+
+
+def test_traffic_lights_are_loaded(tmp_path):
+    f = tmp_path / "a.osm"
+    f.write_text('<osm version="0.6"><node id="1" lat="21.0" lon="105.8"><tag k="highway" v="traffic_signals"/></node>'
+                 '<node id="2" lat="21.1" lon="105.8"><tag k="highway" v="crossing"/></node></osm>', encoding="utf-8")
+    assert [(p.id, p.lonlat) for p in osmload.load(f).signals] == [(1, (105.8, 21.0))]
 
 
 def test_simplify_keeps_corners():

@@ -67,6 +67,7 @@ class OsmData:
     pois: list[Point] = field(default_factory=list)
     enforcement_relations: list[dict[str, str]] = field(default_factory=list)
     restrictions: list["Restriction"] = field(default_factory=list)
+    signals: list[Point] = field(default_factory=list)  # đèn giao thông
 
 
 def traffic_camera(tags: dict[str, str]) -> str | None:
@@ -108,6 +109,8 @@ class _Handler(osmium.SimpleHandler):
             self.data.cameras.append(Point(n.id, tags, (n.location.lon, n.location.lat)))
         if is_poi(tags):
             self.data.pois.append(Point(n.id, tags, (n.location.lon, n.location.lat)))
+        if tags.get("highway") == "traffic_signals":
+            self.data.signals.append(Point(n.id, tags, (n.location.lon, n.location.lat)))
 
     def way(self, w: osmium.osm.Way) -> None:
         hw = w.tags.get("highway")

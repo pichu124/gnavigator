@@ -262,4 +262,12 @@ class SafetyTest {
         assertTrue("${still.size}", still.size <= 2)
         assertEquals("giữ hướng cũ khi đứng yên", 0, still.last()["h"])
     }
+
+    @Test fun trafficLightsOfOneCrossingAreOnePlace() {
+        val road = TestWay("Ngang", 0, 50, 2, 0.0 to 0.0, 1000.0 to 0.0)
+        val d = TestRoads.data(listOf(road), lights = listOf(100.0 to 0.0, 130.0 to 0.0, 115.0 to 20.0, 600.0 to 0.0))
+        assertEquals(2, d.lights.size)
+        assertEquals("ở giữa các cột", TestRoads.lon(115.0), d.lights.minOf { it.second }, 2e-6)
+        assertEquals("tệp cũ chưa có đèn vẫn đọc được", 0, TestRoads.data(listOf(road)).lights.size)
+    }
 }

@@ -114,4 +114,14 @@ class RouteChoicesTest {
         val best = Router(RoadGraph(d), Vehicle.CAR).go()
         assertEquals("camera trên đường khác và sau nơi đến thì không tính", 2, RouteChoices.cameras(best, d))
     }
+
+    @Test fun countsTrafficLightsTheRouteReallyPasses() {
+        // Ngã tư rộng: hai vạch dừng cách nhau 40 m trên cùng một đường là một lần đèn.
+        val main = way("Chính", 0.0 to 0.0, 1000.0 to 0.0, 1040.0 to 0.0, 2000.0 to 0.0, 3000.0 to 0.0)
+        val under = way("Dưới cầu", 2500.0 to -500.0, 2500.0 to 0.0, 2500.0 to 500.0)
+        val lights = listOf(1000.0 to 0.0, 1040.0 to 0.0, 2000.0 to 0.0, 2500.0 to 0.0)
+        val d = TestRoads.data(listOf(main, under), lights = lights)
+        val r = Router(RoadGraph(d), Vehicle.CAR).route(lat(0.0), lon(100.0), null, lat(0.0), lon(2900.0), "Đích")!!
+        assertEquals("đèn của đường dưới cầu không tính", 2, RouteChoices.lights(r, d))
+    }
 }

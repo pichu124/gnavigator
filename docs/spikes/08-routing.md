@@ -40,6 +40,8 @@ Chạy giả 40 cặp điểm ngẫu nhiên ở Hà Nội cho mỗi loại xe, k
 - Hai chỗ rẽ cách nhau dưới 80 m chiếm 9,0% / 7,5% số chỉ dẫn; nay báo chung một lần.
 - 60 chuyến ngẫu nhiên mỗi loại xe: 57 / 58 chuyến có thêm tuyến để chọn. Bắt đầu lại từ giữa tuyến đã chọn thì 199/200 lần vẫn ra đúng tuyến đó.
 - 500 địa điểm quanh Hà Nội mỗi loại xe: trước đây khoảng 0,5% báo "không tìm được tuyến", nay không còn.
+- Đèn giao thông (`highway=traffic_signals` của OSM, khoảng 1.000 ngã tư trên các đường có trong app) hiện trên bản đồ khi nhìn
+  gần và được đếm cho từng tuyến. Chỉ đếm đèn nằm đúng trên đường đi. OSM còn thiếu đèn, và thời gian ước tính chưa dùng tới số đèn.
 - Đã thử rồi bỏ vì không giúp gì trên số đo: tự chỉnh giờ đến theo tốc độ đang chạy (sai trung bình vẫn 3 phút trên chuyến thật
   14 phút), và bắt đầu tính lại từ con đường app đang nhận ra.
 - Biển tốc độ trên ô tô khác với đường đang đi 9% thời gian: phần lớn là chủ ý, khi hai đường chồng nhau thì hiện mức thấp.

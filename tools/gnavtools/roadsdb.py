@@ -19,6 +19,7 @@
         (1 "chỉ được đi" thay vì "cấm", 2 áp dụng cho ô tô, 4 áp dụng cho xe máy)
     u32 số vùng nền, mỗi vùng: u8 loại (0 nước, 1 công viên), u16 số điểm, rồi i32 lat, i32 lon mỗi điểm
     u32 số địa điểm có tên, mỗi điểm: u32 tên, i32 lat, i32 lon
+    u32 số đèn giao thông, mỗi đèn: i32 lat, i32 lon, trùng khít một điểm của đường có đèn (tệp dựng trước 31/12/2026 không có phần này)
 Chuỗi: u16 độ dài byte + UTF-8.
 
 Độ tin cậy: 0 không rõ (giới hạn 0), 1 mặc định theo Thông tư 38, 2 thẻ maxspeed của OSM.
@@ -350,6 +351,8 @@ def build(data: osmload.OsmData, urban: BBox, cameras: list[tuple[LonLat, int, s
     way_index: dict[int, int] = {}
     node_at: dict[int, tuple[int, int]] = {}
     via_nodes = {r.via_node for r in data.restrictions}
+    signal_nodes = {p.id for p in data.signals}
+    lights: dict[int, tuple[int, int]] = {}
     for w in data.ways:
         tags = w.tags
         coords = list(w.coords)
@@ -375,6 +378,8 @@ def build(data: osmload.OsmData, urban: BBox, cameras: list[tuple[LonLat, int, s
         for nid, p in zip(w.node_ids, w.coords):
             if nid in via_nodes:
                 node_at[nid] = _e6(p)
+            if nid in signal_nodes:
+                lights[nid] = _e6(p)
         way_index[w.id] = n_ways
         in_urban = in_bbox(w.coords[len(w.coords) // 2], urban)
         # Đường dẫn lên xuống hay mang tên của cầu, nhưng thông báo chỉ nói về đường chính.
@@ -423,6 +428,7 @@ def build(data: osmload.OsmData, urban: BBox, cameras: list[tuple[LonLat, int, s
     out += struct.pack(">I", n_turns) + turns
     out += struct.pack(">I", n_areas) + ground
     out += struct.pack(">I", len(data.pois)) + places
+    out += struct.pack(">I", len(lights)) + b"".join(struct.pack(">ii", *at) for at in lights.values())
     return bytes(out)
 
 
@@ -459,7 +465,7 @@ def main(argv: list[str] | None = None) -> None:
     names = {w.tags.get("name", "") for w in data.ways}
     for name in sorted({n for n, _ in published} - names):
         print(f"::warning::{args.limits}: không có đường nào tên {name!r}")
-    print(f"{len(data.ways)} đường, {before} camera ({unsure} chưa chắc), {len(cameras) - before} chỗ hay phạt, {len(data.restrictions)} cấm rẽ, {len(data.pois)} địa điểm, {len(blob) / 1e6:.1f} MB")
+    print(f"{len(data.ways)} đường, {before} camera ({unsure} chưa chắc), {len(cameras) - before} chỗ hay phạt, {len(data.restrictions)} cấm rẽ, {len(data.pois)} địa điểm, {len(data.signals)} đèn, {len(blob) / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":
