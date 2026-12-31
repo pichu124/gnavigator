@@ -86,6 +86,7 @@ class HomeActivity : Activity() {
 
     private val refresher = object : Runnable {
         override fun run() {
+            WatchLink.start(this@HomeActivity)
             refresh()
             handler.postDelayed(this, 500)
         }

@@ -39,7 +39,19 @@ object WatchLink {
     private var ciq: ConnectIQ? = null
     private var device: IQDevice? = null
     private val app = IQApp(WATCH_APP_ID)
-    private var ready = false
+    @Volatile var ready = false; private set
+    private var home: Context? = null
+    @Volatile private var triedAt = 0L
+    @Volatile private var pickedAt = 0L
+    @Volatile private var silentSince = 0L
+    /** Số lần đã gọi Garmin Connect từ lúc nó thôi trả lời. */
+    @Volatile var tries = 0; private set
+
+    /**
+     * Garmin Connect có cài mà gọi mãi không trả lời: thường vì máy chặn nó chạy nền.
+     * Thư viện không báo lỗi trong trường hợp này, nên phải tự đếm giờ và tự gọi lại.
+     */
+    val silent get() = !ready && silentSince != 0L && SystemClock.elapsedRealtime() - silentSince > SILENT_MS
 
     val connected get() = ready && deviceState == IQDevice.IQDeviceStatus.CONNECTED.name
 
@@ -70,18 +82,39 @@ object WatchLink {
             if (prefs!!.getBoolean(DRAWS_MAP, false)) drawsMap = true
             drawsFar = prefs!!.getBoolean(DRAWS_FAR, false)
         }
-        if (ciq != null && !sdkState.startsWith("lỗi")) {
-            askWatchApp() // đồng hồ có thể vừa được cập nhật
-            return
+        home = context.applicationContext
+        val now = SystemClock.elapsedRealtime()
+        when {
+            ready && device != null -> askWatchApp() // đồng hồ có thể vừa được cập nhật
+            ready -> if (now - pickedAt >= RETRY_MS) pickDevice() // Garmin Connect vừa chạy, có thể chưa kịp nạp danh sách
+            triedAt == 0L || now - triedAt >= RETRY_MS -> connect(context.applicationContext, now)
         }
-        val c = ConnectIQ.getInstance(context.applicationContext, ConnectIQ.IQConnectType.WIRELESS)
+    }
+
+    /** Người dùng bấm "Tìm lại", hoặc vừa mở Garmin Connect rồi quay lại: thử ngay, không đợi tới lượt. */
+    @Synchronized
+    fun findAgain(context: Context) {
+        if (ready) pickDevice() else {
+            triedAt = 0L
+            start(context)
+        }
+    }
+
+    private fun connect(context: Context, now: Long) {
+        ciq?.let { old -> runCatching { old.shutdown(context) } }
+        triedAt = now
+        tries++
+        if (silentSince == 0L) silentSince = now
+        val c = ConnectIQ.getInstance(context, ConnectIQ.IQConnectType.WIRELESS)
         ciq = c
         sdkState = "đang khởi động"
         try {
-            c.initialize(context.applicationContext, false, object : ConnectIQ.ConnectIQListener {
+            c.initialize(context, false, object : ConnectIQ.ConnectIQListener {
                 override fun onSdkReady() {
                     sdkState = "sẵn sàng"
                     ready = true
+                    silentSince = 0L
+                    tries = 0
                     pickDevice()
                 }
 
@@ -94,6 +127,7 @@ object WatchLink {
                 override fun onSdkShutDown() {
                     sdkState = "đã tắt"
                     ready = false
+                    if (silentSince == 0L) silentSince = SystemClock.elapsedRealtime()
                 }
             })
         } catch (e: Throwable) {
@@ -108,6 +142,7 @@ object WatchLink {
     fun pickDevice() {
         val c = ciq ?: return
         if (!ready) return
+        pickedAt = SystemClock.elapsedRealtime()
         try {
             val connected = c.connectedDevices ?: emptyList()
             val known = c.knownDevices ?: emptyList()
@@ -204,6 +239,8 @@ object WatchLink {
         }, SAMPLE_MS)
     }
 
+    private const val RETRY_MS = 15_000L
+    private const val SILENT_MS = 4_000L
     private const val SAMPLE_MS = 10_000L
     private const val ASK_EVERY_MS = 10 * 60_000L
     private const val DRAWS_MAP = "draws_map"
@@ -220,6 +257,7 @@ object WatchLink {
         val d = device
         if (c == null || d == null || !ready) {
             lastError = "chưa có đồng hồ"
+            home?.let { handler.post { start(it) } }
             relay.onComplete(false)
             return
         }

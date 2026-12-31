@@ -1,6 +1,3 @@
-Mới: chọn giữa 2–3 tuyến, mỗi tuyến ghi thời gian, số camera và số đèn đỏ; đi ô tô có thể chọn không đi cao tốc
-Mới: hiện đèn giao thông trên bản đồ
-Khi app tự dẫn đường, camera và tốc độ được báo theo đúng tuyến đang đi, ít báo nhầm sang đường bên cạnh
-Hai chỗ rẽ sát nhau được báo chung một lần; chạy nhanh thì báo rẽ sớm hơn
-Sửa lỗi một số nơi đến bị báo “không tìm được tuyến”
-Thêm 17 camera do người dùng OpenStreetMap ghi, hiện dấu “?” vì chưa kiểm chứng
+Sửa lỗi báo “Chưa thấy đồng hồ” dù điện thoại đã nối đồng hồ, bấm “Tìm lại” cũng không được
+App tự nối lại khi Garmin Connect bị máy tắt rồi chạy lại, kể cả lúc đang đi
+Nói rõ hơn khi chưa nối được, kèm nút mở thẳng Garmin Connect

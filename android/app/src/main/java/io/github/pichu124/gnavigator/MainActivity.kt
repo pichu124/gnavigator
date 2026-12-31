@@ -75,6 +75,7 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val refresher = object : Runnable {
         override fun run() {
+            WatchLink.start(this@MainActivity)
             refresh()
             handler.postDelayed(this, 1000)
         }
@@ -92,7 +93,7 @@ class MainActivity : Activity() {
         heading("Chuẩn bị")
         items = listOf(
             Item("Vị trí", ::locationState, ::askLocation),
-            Item("Đồng hồ", ::watchState, ::findWatch),
+            Item("Đồng hồ", ::watchState, ::fixWatch),
             Item("Chỉ dẫn từ Google Maps", {
                 if (listenerAllowed()) Triple(true, "Tự chuyển sang đồng hồ khi Google Maps dẫn đường", "")
                 else Triple(false, "Cho app đọc thông báo dẫn đường của Google Maps", "Cho phép")
@@ -268,15 +269,18 @@ class MainActivity : Activity() {
 
     private fun watchState(): Triple<Boolean, String, String> = when {
         !garminConnectInstalled() -> Triple(false, "Cài app Garmin Connect và ghép đồng hồ trước", "")
-        WatchLink.deviceName == null -> Triple(false, "Chưa thấy đồng hồ. Bật Bluetooth và mở Garmin Connect.", "Tìm lại")
+        WatchLink.silent -> Triple(false, "Garmin Connect chưa trả lời. Mở Garmin Connect, đợi nó hiện đồng hồ rồi quay lại đây.", "Mở")
+        WatchLink.deviceName == null && !WatchLink.ready -> Triple(false, "Đang tìm đồng hồ…", "")
+        WatchLink.deviceName == null -> Triple(false, "Garmin Connect chưa có đồng hồ nào. Mở Garmin Connect và ghép đồng hồ.", "Mở")
         !WatchLink.connected -> Triple(false, "${WatchLink.deviceName} đang mất kết nối", "Tìm lại")
         WatchLink.watchApp == "chưa cài" -> Triple(false, "${WatchLink.deviceName} đã nối nhưng chưa cài gnavigator", "Tìm lại")
         else -> Triple(true, "${WatchLink.deviceName} đã nối", "")
     }
 
-    private fun findWatch() {
-        WatchLink.start(this)
-        WatchLink.pickDevice()
+    /** Bluetooth của máy nối rồi vẫn chưa đủ: app nói chuyện với đồng hồ qua Garmin Connect. */
+    private fun fixWatch() {
+        val garmin = if (WatchLink.silent || WatchLink.deviceName == null) packageManager.getLaunchIntentForPackage(GARMIN_CONNECT) else null
+        if (garmin != null) startActivity(garmin) else WatchLink.findAgain(this)
         refresh()
     }
 
@@ -334,6 +338,7 @@ class MainActivity : Activity() {
             installAfterGrant = false
             Updater.install(this)
         }
+        if (WatchLink.silent) WatchLink.findAgain(this) // vừa mở Garmin Connect rồi quay lại
         handler.post(refresher)
     }
 
@@ -389,7 +394,7 @@ class MainActivity : Activity() {
             } + ", miễn tiết kiệm pin: " + if (DriveService.mayStartBehind(this@MainActivity)) "có" else "không")
             appendLine()
             appendLine("Garmin Connect: " + if (garminConnectInstalled()) "có" else "không thấy")
-            appendLine("Connect IQ: ${WatchLink.sdkState}")
+            appendLine("Connect IQ: ${WatchLink.sdkState}" + if (WatchLink.silent) ", không trả lời, đã gọi ${WatchLink.tries} lần" else "")
             appendLine("Đồng hồ: ${WatchLink.deviceName ?: "-"} (${WatchLink.deviceState})")
             appendLine("App gnavigator trên đồng hồ: ${WatchLink.watchApp}")
             appendLine()
@@ -414,7 +419,7 @@ class MainActivity : Activity() {
     }
 
     private fun garminConnectInstalled(): Boolean = try {
-        packageManager.getPackageInfo("com.garmin.android.apps.connectmobile", 0)
+        packageManager.getPackageInfo(GARMIN_CONNECT, 0)
         true
     } catch (e: Exception) {
         false
@@ -423,6 +428,7 @@ class MainActivity : Activity() {
     companion object {
         /** Mở màn này để cài bản mới ngay sau khi được phép. */
         const val INSTALL = "install"
+        private const val GARMIN_CONNECT = "com.garmin.android.apps.connectmobile"
         private const val ASK_LOCATION = 1
         private const val ASK_ALWAYS = 2
         private const val NOT_ASKED_MS = 400L
