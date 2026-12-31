@@ -34,6 +34,12 @@ KINDS = {k: i + 1 for i, k in enumerate([
     "stop", "slow_down", "falling_rocks", "steep_hill", "slippery_road", "no_overtaking", "other_danger",
     "no_left_turn", "no_right_turn", "no_u_turn", "no_left_or_u_turn", "no_right_or_u_turn", "no_left_or_right_turn", "no_straight",
     "no_left_turn_car", "no_right_turn_car", "no_u_turn_car", "no_left_or_u_turn_car",
+    "urban_area_start", "urban_area_end", "end_speed_limit", "end_all_restrictions", "end_no_overtaking",
+    "camera_sign", "traffic_light_ahead", "roundabout_ahead", "give_way", "give_way_oncoming",
+    "tunnel", "cliff_or_quay", "two_way_traffic", "two_way_or_winding", "dual_carriageway",
+    "animals", "cyclists", "only_left", "only_right", "only_straight",
+    "only_left_or_right", "only_straight_or_left", "only_straight_or_right", "no_straight_or_turn", "motor_road",
+    "no_motorcycle", "no_car_motorcycle", "dead_end",
 ])}
 
 Sign = tuple[int, int, int, int, int, int]

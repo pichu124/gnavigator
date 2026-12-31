@@ -2,8 +2,8 @@ package io.github.pichu124.gnavigator.safety
 
 import java.nio.ByteBuffer
 
-/** Loại biển app biết báo. Thứ tự trùng với KINDS trong tools/gnavtools/goi.py: mã = vị trí + 1, chỉ thêm vào cuối. */
-enum class SignKind(val label: String, val shape: Shape, val carOnly: Boolean = false) {
+/** Loại biển app biết báo; [only]: chỉ báo cho loại xe đó. Thứ tự trùng với KINDS trong tools/gnavtools/goi.py: mã = vị trí + 1, chỉ thêm vào cuối. */
+enum class SignKind(val label: String, val shape: Shape, val only: Vehicle? = null) {
     SPEED("Giới hạn tốc độ", Shape.SPEED),
     BEND("Chỗ ngoặt nguy hiểm", Shape.DANGER),
     BUMP("Gờ giảm tốc", Shape.DANGER),
@@ -25,10 +25,38 @@ enum class SignKind(val label: String, val shape: Shape, val carOnly: Boolean = 
     NO_RIGHT_U("Cấm rẽ phải, quay đầu", Shape.BAN),
     NO_LEFT_RIGHT("Cấm rẽ trái, rẽ phải", Shape.BAN),
     NO_STRAIGHT("Cấm đi thẳng", Shape.BAN),
-    CAR_NO_LEFT("Cấm ô tô rẽ trái", Shape.BAN, carOnly = true),
-    CAR_NO_RIGHT("Cấm ô tô rẽ phải", Shape.BAN, carOnly = true),
-    CAR_NO_U("Cấm ô tô quay đầu", Shape.BAN, carOnly = true),
-    CAR_NO_LEFT_U("Cấm ô tô rẽ trái, quay đầu", Shape.BAN, carOnly = true);
+    CAR_NO_LEFT("Cấm ô tô rẽ trái", Shape.BAN, only = Vehicle.CAR),
+    CAR_NO_RIGHT("Cấm ô tô rẽ phải", Shape.BAN, only = Vehicle.CAR),
+    CAR_NO_U("Cấm ô tô quay đầu", Shape.BAN, only = Vehicle.CAR),
+    CAR_NO_LEFT_U("Cấm ô tô rẽ trái, quay đầu", Shape.BAN, only = Vehicle.CAR),
+    URBAN("Khu đông dân cư", Shape.INFO),
+    URBAN_END("Hết khu đông dân cư", Shape.END),
+    SPEED_END("Hết giới hạn tốc độ", Shape.END),
+    ALL_END("Hết mọi lệnh cấm", Shape.END),
+    OVERTAKING_END("Hết cấm vượt", Shape.END),
+    CAMERA_SIGN("Biển báo có camera phạt", Shape.INFO),
+    LIGHT("Sắp tới đèn giao thông", Shape.DANGER),
+    ROUNDABOUT("Sắp tới vòng xuyến", Shape.DANGER),
+    GIVE_WAY("Nhường đường", Shape.GIVE_WAY),
+    GIVE_ONCOMING("Nhường xe ngược chiều", Shape.BAN),
+    TUNNEL("Hầm", Shape.DANGER),
+    CLIFF("Bờ sông, bờ vực", Shape.DANGER),
+    TWO_WAY("Đường hai chiều", Shape.DANGER),
+    WINDING("Hai chiều hoặc ngoặt liên tiếp", Shape.DANGER),
+    DUAL("Đường đôi", Shape.DANGER),
+    ANIMALS("Gia súc", Shape.DANGER),
+    CYCLISTS("Người đi xe đạp", Shape.DANGER),
+    ONLY_LEFT("Chỉ được rẽ trái", Shape.ORDER),
+    ONLY_RIGHT("Chỉ được rẽ phải", Shape.ORDER),
+    ONLY_STRAIGHT("Chỉ được đi thẳng", Shape.ORDER),
+    ONLY_LEFT_RIGHT("Chỉ được rẽ trái hoặc phải", Shape.ORDER),
+    ONLY_STRAIGHT_LEFT("Chỉ đi thẳng hoặc rẽ trái", Shape.ORDER),
+    ONLY_STRAIGHT_RIGHT("Chỉ đi thẳng hoặc rẽ phải", Shape.ORDER),
+    NO_STRAIGHT_TURN("Cấm đi thẳng và rẽ", Shape.BAN),
+    MOTOR_ROAD("Đường dành cho ô tô", Shape.INFO, only = Vehicle.MOTORCYCLE),
+    NO_MOTORCYCLE("Cấm xe máy", Shape.BAN, only = Vehicle.MOTORCYCLE),
+    NO_CAR_MOTORCYCLE("Cấm ô tô và xe máy", Shape.BAN),
+    DEAD_END("Đường cụt", Shape.INFO);
 
     /**
      * Có vẽ trên bản đồ không. Biển cấm rẽ phủ kín các nút lớn, biển nguy hiểm trùng hình với chỗ hay phạt tốc độ:
@@ -36,12 +64,12 @@ enum class SignKind(val label: String, val shape: Shape, val carOnly: Boolean = 
      */
     val onMap get() = shape == Shape.SPEED || shape == Shape.STOP
 
-    enum class Shape { SPEED, DANGER, STOP, BAN }
+    enum class Shape { SPEED, DANGER, STOP, BAN, GIVE_WAY, ORDER, INFO, END }
 }
 
 /** [travel]: chiều xe đi mà biển nhắm tới (độ, 0 = bắc). [conditional]: có biển phụ (giờ, loại xe) mà app không đọc được. */
 class RoadSign(val lat: Double, val lon: Double, val kind: SignKind, val kmh: Int, val travel: Double, val conditional: Boolean) {
-    fun appliesTo(v: Vehicle) = v == Vehicle.CAR || !kind.carOnly
+    fun appliesTo(v: Vehicle) = kind.only == null || kind.only == v
 }
 
 /**

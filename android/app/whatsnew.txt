@@ -1,4 +1,3 @@
-Nạp được gói biển báo riêng: Cài đặt, Gói biển báo, Chọn tệp gói biển báo
-Có gói thì app báo biển sắp tới khi đang chạy: tốc độ, cấm rẽ, cấm quay đầu, chỗ ngoặt, gờ giảm tốc, đường sắt…
-Biển tốc độ hiện trên bản đồ khi nhìn gần; thêm camera thấy trong ảnh, vẽ kiểu chưa chắc chắn
-Biển chỉ hiện trên điện thoại, không rung và không đổi giới hạn tốc độ
+Gói biển báo mới có thêm: khu đông dân cư, hết lệnh cấm, nhường đường, hướng bắt buộc, sắp tới đèn giao thông, biển báo có camera phạt…
+Đi xe máy thì báo thêm đường dành cho ô tô và biển cấm xe máy
+Cần nạp lại gói mới trong Cài đặt, Gói biển báo để thấy các biển này

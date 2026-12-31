@@ -43,6 +43,42 @@ class SignMark(context: Context) {
             c.drawPath(triangle(x, y, r * 0.8f), fill)
             label(c, "!", x, y + r * 0.12f, r, Color.BLACK)
         }
+        SignKind.Shape.GIVE_WAY -> {
+            c.save()
+            c.rotate(180f, x, y)
+            fill.color = RED
+            c.drawPath(triangle(x, y, r * 1.12f), fill)
+            fill.color = Color.WHITE
+            c.drawPath(triangle(x, y, r * 0.68f), fill)
+            c.restore()
+        }
+        SignKind.Shape.ORDER -> {
+            disc(c, x, y, r, BLUE)
+            label(c, "!", x, y, r * 1.2f, Color.WHITE)
+        }
+        SignKind.Shape.INFO -> {
+            fill.color = Color.WHITE
+            c.drawRect(x - r, y - r, x + r, y + r, fill)
+            fill.color = BLUE
+            c.drawRect(x - r * 0.9f, y - r * 0.9f, x + r * 0.9f, y + r * 0.9f, fill)
+            label(c, "i", x, y, r * 1.2f, Color.WHITE)
+        }
+        SignKind.Shape.END -> {
+            disc(c, x, y, r, Color.BLACK)
+            disc(c, x, y, r * 0.86f, Color.WHITE)
+            fill.color = Color.BLACK
+            c.save()
+            c.rotate(-45f, x, y)
+            c.drawRect(x - r * 0.84f, y - r * 0.12f, x + r * 0.84f, y + r * 0.12f, fill)
+            c.restore()
+        }
+    }
+
+    private fun disc(c: Canvas, x: Float, y: Float, r: Float, color: Int) {
+        fill.color = Color.WHITE
+        c.drawCircle(x, y, r * 1.08f, fill)
+        fill.color = color
+        c.drawCircle(x, y, r * 0.97f, fill)
     }
 
     private fun ring(c: Canvas, x: Float, y: Float, r: Float) {
@@ -76,6 +112,7 @@ class SignMark(context: Context) {
 
     private companion object {
         val RED = Color.rgb(0xD5, 0x00, 0x00)
+        val BLUE = Color.rgb(0x15, 0x5F, 0xB5)
         val YELLOW = Color.rgb(0xFF, 0xD6, 0x00)
     }
 }

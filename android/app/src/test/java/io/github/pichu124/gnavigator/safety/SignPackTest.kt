@@ -2,6 +2,7 @@ package io.github.pichu124.gnavigator.safety
 
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
+import java.io.File
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,6 +77,21 @@ class SignPackTest {
         d.use(pack(sign(SignKind.CAR_NO_LEFT, 200.0, 0.0)))
         assertNull(engine(d, Vehicle.MOTORCYCLE).sign)
         assertEquals(SignKind.CAR_NO_LEFT, engine(d, Vehicle.CAR).sign?.kind)
+    }
+
+    @Test fun `đường dành cho ô tô chỉ báo khi đi xe máy`() {
+        val d = TestRoads.data(listOf(north))
+        d.use(pack(sign(SignKind.MOTOR_ROAD, 200.0, 0.0)))
+        assertEquals(SignKind.MOTOR_ROAD, engine(d, Vehicle.MOTORCYCLE).sign?.kind)
+        assertNull(engine(d, Vehicle.CAR).sign)
+    }
+
+    @Test fun `mã loại trùng với công cụ dựng gói`() {
+        val py = listOf("tools", "../tools", "../../tools").map { File(it, "gnavtools/goi.py") }.first { it.exists() }.readText()
+        val names = Regex("\"([a-z_]+)\"").findAll(py.substringAfter("KINDS = {").substringBefore("])}")).map { it.groupValues[1] }.toList()
+        assertEquals(SignKind.entries.size, names.size)
+        for ((name, kind) in listOf("no_left_or_u_turn_car" to SignKind.CAR_NO_LEFT_U, "give_way" to SignKind.GIVE_WAY, "no_motorcycle" to SignKind.NO_MOTORCYCLE, "dead_end" to SignKind.DEAD_END))
+            assertEquals(kind.ordinal, names.indexOf(name))
     }
 
     @Test fun `biển tốc độ không đổi giới hạn của đường`() {
