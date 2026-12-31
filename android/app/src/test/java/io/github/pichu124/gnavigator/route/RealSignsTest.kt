@@ -27,6 +27,9 @@ class RealSignsTest {
         assumeTrue("không có gói biển báo", pack?.exists() == true)
         val data = RoadData.parse(roads.readBytes())
         data.use(SignPack.parse(pack!!.readBytes()))
+        val limits = SignPack.parse(pack.readBytes()).limits.size
+        println("SIGNS giới hạn theo biển: gắn được ${data.signLimitCount} trên $limits đường")
+        assertTrue("roads.bin đổi quá nhiều, cần dựng lại gói", data.signLimitCount >= limits * 0.9)
         val index = data.signs.withIndex().associate { (i, s) -> s to i }
         val graph = RoadGraph(data)
         val near = data.latE6.indices.filter { data.latE6[it] in 20_950_000..21_100_000 && data.lonE6[it] in 105_740_000..105_900_000 }

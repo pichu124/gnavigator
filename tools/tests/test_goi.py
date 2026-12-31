@@ -58,7 +58,12 @@ def test_ghi_dung_dinh_dang(kho, tmp_path):
     assert struct.unpack_from(">I", raw, at)[0] == 2
     assert struct.unpack_from(">iiBBHB", raw, at + 4) == (21_000_000, 105_800_000, goi.KINDS["speed_limit"], 60, 180, 0)
     assert struct.unpack_from(">Iii", raw, at + 4 + 2 * 13) == (1, 21_000_000, 105_900_000)
-    assert len(raw) == at + 4 + 2 * 13 + 4 + 8
+    assert raw[at + 4 + 2 * 13 + 4 + 8:] == b"\0\0\0\0"  # không có giới hạn tốc độ
+
+
+def test_kem_gioi_han_toc_do():
+    raw = goi.pack("", [], [], [(21_000_000, 105_800_000, 21_010_000, 105_810_000, 7, 60, 0)])
+    assert struct.unpack_from(">IiiiiHBB", raw, 16) == (1, 21_000_000, 105_800_000, 21_010_000, 105_810_000, 7, 60, 0)
 
 
 def test_kho_khac_cau_truc_thi_dung(kho, tmp_path):

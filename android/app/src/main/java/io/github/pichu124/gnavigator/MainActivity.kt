@@ -380,7 +380,7 @@ class MainActivity : Activity() {
     private fun refreshPack() {
         val p = Roads.pack
         val s = if (p == null) "Chưa nạp. Có gói thì app báo biển sắp tới khi đang chạy, hiện biển tốc độ trên bản đồ và thêm camera thấy trong ảnh."
-        else "Đang dùng ${p.signs.size} biển, ${p.cameras.size} camera. Có thể sai hoặc đã cũ, hãy nhìn biển thật. Biển không đổi giới hạn tốc độ app đang hiện.\n${p.note}"
+        else "Đang dùng ${p.signs.size} biển, ${p.cameras.size} camera. Có thể sai hoặc đã cũ, hãy nhìn biển thật. " + (Roads.data?.signLimitCount ?: 0).let { n -> if (n > 0) "$n đoạn đường lấy giới hạn tốc độ theo biển." else "Gói này chưa có giới hạn tốc độ." } + "\n${p.note}"
         if (packText.text.toString() != s) packText.text = s
         packRemove.visibility = if (p == null) View.GONE else View.VISIBLE
     }
@@ -413,7 +413,7 @@ class MainActivity : Activity() {
                 appendLine("  ${e.road.ifEmpty { "chưa rõ đường" }}: ${e.speedKmh} km/h, giới hạn " + when (e.limit.confidence) {
                     0 -> "không rõ"
                     1 -> "${e.limit.kmh} (theo luật)"
-                    else -> "${e.limit.kmh} (theo OSM)"
+                    else -> "${e.limit.kmh} (theo OSM hoặc biển)"
                 } + if (e.over) ", ĐANG VƯỢT" else "")
                 appendLine("  Camera phía trước: " + when {
                     e.cameraM >= 0 -> "${e.cameraM} m"

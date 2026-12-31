@@ -24,7 +24,6 @@ import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 /**
@@ -93,7 +92,7 @@ object Updater {
         step = Step.CHECKING
         error = null
         worker.execute {
-            val text = runCatching { open("$base/update.properties").use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+            val text = runCatching { open("$base/${Download.INFO}").use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
             val info = text?.let(UpdateInfo::parse)
             main.post {
                 if (info == null) return@post fail("Chưa kiểm tra được bản mới. Xem lại kết nối mạng rồi thử lại.", onDone)
@@ -111,7 +110,6 @@ object Updater {
     }
 
     private fun download(app: Context, onDone: () -> Unit) {
-        val info = latest ?: return onDone()
         step = Step.DOWNLOADING
         percent = 0
         worker.execute {
@@ -119,28 +117,17 @@ object Updater {
                 folder(app).deleteRecursively()
                 folder(app).mkdirs()
                 val part = File(folder(app), "part")
-                val sha = MessageDigest.getInstance("SHA-256")
-                var done = 0L
-                open("$base/gnavigator.apk").use { input ->
-                    part.outputStream().use { out ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            done += n
-                            check(done <= info.sizeBytes) { "tệp dài hơn dự kiến" }
-                            out.write(buf, 0, n)
-                            sha.update(buf, 0, n)
-                            percent = (100 * done / info.sizeBytes).toInt()
-                        }
-                    }
-                }
-                check(sha.digest().joinToString("") { "%02x".format(it) } == info.sha256) { "tệp không khớp" }
-                check(part.renameTo(file(app, info)))
+                Download({ open("$base/$it") }).run(part, currentCode(app)) { percent = it }
+                    ?.also { (info, _) -> check(part.renameTo(file(app, info))) }
             }
             main.post {
                 if (result.isFailure) return@post fail("Tải bản mới chưa xong. Bấm để thử lại.", onDone)
-                step = Step.READY
+                val got = result.getOrNull()
+                if (got != null) {
+                    latest = got.first
+                    prefs(app).edit().putString("info", got.second).apply()
+                }
+                step = if (got == null) Step.UP_TO_DATE else Step.READY
                 onDone()
             }
         }
@@ -183,7 +170,7 @@ object Updater {
         error = null
         val info = latest ?: return check(app)
         if (file(app, info).exists()) commit(app, info)
-        else download(app) { if (step == Step.READY && !driving) commit(app, info) }
+        else download(app) { latest?.let { if (step == Step.READY && !driving) commit(app, it) } }
     }
 
     private fun commit(app: Context, info: UpdateInfo) {

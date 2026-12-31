@@ -83,8 +83,8 @@ class RoadData private constructor(
 
     /**
      * Thêm (hoặc với null: gỡ) gói biển báo. Camera của gói chỉ thấy trong ảnh, không rõ có phạt không, nên luôn là
-     * chưa chắc, và bỏ nếu chỗ đó app đã có camera. Biển không đổi giới hạn tốc độ của đường: đo trên đường có sẵn số
-     * thì chỉ khớp khoảng 3/10, vì biển hay thuộc một làn, nhánh ra hoặc đường bên cạnh.
+     * chưa chắc, và bỏ nếu chỗ đó app đã có camera. Một biển đứng lẻ không đổi giới hạn của đường: đo trên đường có sẵn số
+     * thì phần lớn không khớp, vì biển hay thuộc một làn, nhánh ra hoặc đường bên cạnh. Chỉ [SignPack.limits] mới đổi.
      */
     fun use(pack: SignPack?) {
         val more = pack?.cameras.orEmpty().filter { (lat, lon) ->
@@ -94,7 +94,21 @@ class RoadData private constructor(
         }
         cameras = ownCameras + more.mapIndexed { i, (lat, lon) -> Camera(ownCameras.size + i, lat, lon, isSpeed = false, sure = false, name = "") }
         signs = pack?.signs.orEmpty()
+        val wanted = pack?.limits.orEmpty().associateBy { listOf(it.firstLatE6, it.firstLonE6, it.lastLatE6, it.lastLonE6, it.points) }
+        val starts = wanted.values.mapTo(HashSet()) { key(it.firstLatE6, it.firstLonE6) }
+        val found = HashMap<Int, SignLimit>()
+        if (starts.isNotEmpty()) for (w in 0 until wayCount) {
+            val a = firstPoint(w)
+            val b = lastPoint(w)
+            if (b < a || key(latE6[a], lonE6[a]) !in starts) continue
+            wanted[listOf(latE6[a], lonE6[a], latE6[b], lonE6[b], b - a + 1)]?.let { found[w] = it }
+        }
+        signLimits = found
     }
+
+    /** Đường có giới hạn lấy từ gói nạp thêm. */
+    @Volatile private var signLimits: Map<Int, SignLimit> = emptyMap()
+    val signLimitCount get() = signLimits.size
 
     /** Các điểm (lat, lon) của một đường, theo chiều vẽ. */
     fun path(way: Int): List<Pair<Double, Double>> =
@@ -140,6 +154,9 @@ class RoadData private constructor(
     fun allows(way: Int, v: Vehicle) = wayFlags[way].toInt() and (if (v == Vehicle.MOTORCYCLE) 2 else 4) == 0
 
     fun limit(way: Int, v: Vehicle, forward: Boolean): Limit {
+        signLimits[way]?.let { if (forward) it.forward else it.backward }
+            // Như roadsdb.py: xe máy tối đa 70 nếu không có biển riêng, nên biển trên 70 chỉ dùng cho ô tô.
+            ?.takeIf { it > 0 && (v == Vehicle.CAR || it <= MOTORCYCLE_MAX) }?.let { return Limit(it, 2) }
         val moto = if (v == Vehicle.MOTORCYCLE) 1 else 0
         val kmh = wayLimits[way * 6 + moto * 2 + (if (forward) 0 else 1)].toInt() and 0xFF
         return if (kmh == 0) Limit.UNKNOWN else Limit(kmh, wayLimits[way * 6 + 4 + moto].toInt())
@@ -191,6 +208,7 @@ class RoadData private constructor(
         private const val CELL_E6 = 4000 // khoảng 400 m
         private const val M_PER_E6 = 0.11132
         const val VERSION = 2
+        private const val MOTORCYCLE_MAX = 70
         private const val TWIN_M = 60.0 // như CAMERA_TWIN_M trong roadsdb.py
         /** Các cột đèn cách nhau chừng này là của cùng một ngã tư. */
         const val CROSSING_M = 50.0
@@ -289,7 +307,7 @@ class RoadData private constructor(
 
 /**
  * Giới hạn tốc độ. confidence: 0 không rõ, 1 mặc định theo Thông tư 38 hoặc chưa chắc đang ở đường nào,
- * 2 theo OSM. Khi chưa chắc: [kmh] là mức thấp để hiện, [warnAbove] là mức cao để cảnh báo.
+ * 2 theo OSM hoặc theo cặp biển trong gói nạp thêm. Khi chưa chắc: [kmh] là mức thấp để hiện, [warnAbove] là mức cao để cảnh báo.
  */
 data class Limit(val kmh: Int, val confidence: Int, val warnAbove: Int = kmh) {
     companion object { val UNKNOWN = Limit(0, 0) }

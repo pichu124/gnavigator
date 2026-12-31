@@ -49,6 +49,45 @@ class SignPackTest {
         assertEquals(listOf(21.1 to 105.9), p.cameras)
     }
 
+    private fun limited(kmh: Int, forward: Boolean = true, points: Int = 0): Pair<RoadData, SignLimit> {
+        val d = TestRoads.data(listOf(north))
+        val a = d.firstPoint(0)
+        val b = d.lastPoint(0)
+        val n = if (points == 0) b - a + 1 else points
+        return d to SignLimit(d.latE6[a], d.lonE6[a], d.latE6[b], d.lonE6[b], n, if (forward) kmh else 0, if (forward) 0 else kmh)
+    }
+
+    @Test fun `giới hạn theo cặp biển chỉ đổi đúng đường, đúng chiều, gỡ gói thì hết`() {
+        val (d, l) = limited(60)
+        d.use(SignPack("thử", emptyList(), emptyList(), listOf(l)))
+        assertEquals(Limit(60, 2), d.limit(0, Vehicle.CAR, true))
+        assertEquals(Limit(60, 2), d.limit(0, Vehicle.MOTORCYCLE, true))
+        assertEquals(Limit.UNKNOWN, d.limit(0, Vehicle.CAR, false))
+        assertEquals(1, d.signLimitCount)
+        d.use(null)
+        assertEquals(Limit.UNKNOWN, d.limit(0, Vehicle.CAR, true))
+    }
+
+    @Test fun `biển trên 70 không áp cho xe máy`() {
+        val (d, l) = limited(80)
+        d.use(SignPack("thử", emptyList(), emptyList(), listOf(l)))
+        assertEquals(80, d.limit(0, Vehicle.CAR, true).kmh)
+        assertEquals(Limit.UNKNOWN, d.limit(0, Vehicle.MOTORCYCLE, true))
+    }
+
+    @Test fun `bản đồ đã đổi đường đó thì bỏ qua số`() {
+        val (d, l) = limited(60, points = 99)
+        d.use(SignPack("thử", emptyList(), emptyList(), listOf(l)))
+        assertEquals(Limit.UNKNOWN, d.limit(0, Vehicle.CAR, true))
+    }
+
+    @Test fun `đọc phần giới hạn tốc độ của gói`() {
+        val more = java.nio.ByteBuffer.allocate(24).putInt(1).putInt(1).putInt(2).putInt(3).putInt(4).putShort(5).put(60).put(0).array()
+        val l = SignPack.parse(bytes(listOf(1)) + more).limits.single()
+        assertEquals(listOf(1, 2, 3, 4, 5, 60, 0), listOf(l.firstLatE6, l.firstLonE6, l.lastLatE6, l.lastLonE6, l.points, l.forward, l.backward))
+        assertThrows(IllegalArgumentException::class.java) { SignPack.parse(bytes(listOf(1)) + more.copyOf(20)) }
+    }
+
     @Test fun `loại biển app chưa biết thì bỏ qua, phần sau vẫn đọc đúng`() {
         val p = SignPack.parse(bytes(listOf(200, 1)))
         assertEquals(1, p.signs.size)

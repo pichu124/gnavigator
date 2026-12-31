@@ -10,6 +10,10 @@ quyết định dùng trên máy mình (31/12/2026). Repo và APK đều công k
     u32 số biển, mỗi biển: i32 lat, i32 lon (độ x 1e6), u8 loại (KINDS), u8 km/h (0: không có số),
         u16 chiều xe đi mà biển nhắm tới (độ, 0 = bắc), u8 cờ (1: có biển phụ kèm điều kiện)
     u32 số camera, mỗi camera: i32 lat, i32 lon
+    u32 số đường có giới hạn suy từ biển (tocdo.py), mỗi đường: i32 lat, lon điểm đầu, i32 lat, lon điểm cuối, u16 số điểm
+        (để app nhận ra đường trong roads.bin), u8 km/h theo chiều vẽ, u8 km/h chiều ngược (0: không đổi). App trước 0.8.5 bỏ qua phần này.
+
+Có thư mục soat/ trong kho thì gói kèm giới hạn tốc độ; phải đưa --duong là roads.bin của đúng bản app sẽ dùng.
 """
 
 from __future__ import annotations
@@ -18,6 +22,8 @@ import argparse
 import sqlite3
 import struct
 from pathlib import Path
+
+from . import tocdo
 
 REPO = Path(__file__).resolve().parents[2]
 MAGIC = b"GNSG"
@@ -61,12 +67,13 @@ def cameras(db: sqlite3.Connection) -> list[tuple[int, int]]:
         "WHERE c.status = 'not_listed' AND f.level >= ? ORDER BY c.lat, c.lon", [MIN_LEVEL])]
 
 
-def pack(note: str, found: list[Sign], cams: list[tuple[int, int]]) -> bytes:
+def pack(note: str, found: list[Sign], cams: list[tuple[int, int]], limits: list[tuple[int, ...]] = ()) -> bytes:
     raw = note.encode("utf-8")
     return b"".join([
         MAGIC, struct.pack(">HH", VERSION, len(raw)), raw,
         struct.pack(">I", len(found)), *(struct.pack(">iiBBHB", *s) for s in found),
         struct.pack(">I", len(cams)), *(struct.pack(">ii", *c) for c in cams),
+        struct.pack(">I", len(limits)), *(struct.pack(">iiiiHBB", *x) for x in limits),
     ])
 
 
@@ -74,6 +81,8 @@ def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description="Dựng gói biển báo nạp riêng vào app")
     p.add_argument("kho", type=Path)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--duong", type=Path, help="roads.bin; thiếu thì gói không kèm giới hạn tốc độ")
+    p.add_argument("--can-soat", type=Path, help="ghi ra CSV các biển tốc độ cần xem ảnh để điền tiếp")
     a = p.parse_args(argv)
     if a.out.resolve().is_relative_to(REPO):
         raise SystemExit("Repo này công khai: hãy ghi gói ra ngoài.")
@@ -84,7 +93,17 @@ def main(argv: list[str] | None = None) -> None:
     found, cams = signs(db), cameras(db)
     note = (f"Biển báo và camera, bản {meta['data_version']}, © Mapillary (CC BY-SA 4.0), "
             "những người đóng góp OpenStreetMap (ODbL). Dùng riêng, không phát hành.")
-    a.out.write_bytes(pack(note, found, cams))
+    limits = []
+    if a.duong:
+        seen = a.kho.resolve().parents[1] / "soat"
+        net = tocdo.Network(tocdo.read_ways(a.duong.read_bytes()))
+        use, todo = tocdo.fills(net, tocdo.read_signs(db, seen / "toc-do.csv"), tocdo.read_override(seen / "toc-do-de.csv"))
+        limits = tocdo.rows(net, use)
+        km = sum(net.ways[w].length for w, _ in use) / 1000
+        print(f"{len(limits)} đường có giới hạn suy từ biển, {km:.1f} km tính riêng từng chiều; {len(todo)} biển cần xem ảnh để điền tiếp")
+        if a.can_soat:
+            a.can_soat.write_text("lat,lon,kmh\n" + "".join(f"{s.lat},{s.lon},{s.kmh}\n" for s in todo), encoding="utf-8")
+    a.out.write_bytes(pack(note, found, cams, limits))
     print(f"{len(found)} biển, {len(cams)} camera, {a.out.stat().st_size / 1024:.0f} KB")
 
 

@@ -86,15 +86,23 @@ class RoadSign(val lat: Double, val lon: Double, val kind: SignKind, val kmh: In
 }
 
 /**
+ * Giới hạn tốc độ suy từ hai biển cùng số ở hai đầu quãng đường. Nhận ra đường trong roads.bin bằng điểm đầu, điểm cuối
+ * và số điểm; bản đồ đổi đường đó thì không khớp nữa và số bị bỏ qua. [forward], [backward]: km/h, 0 là không đổi.
+ */
+class SignLimit(val firstLatE6: Int, val firstLonE6: Int, val lastLatE6: Int, val lastLonE6: Int, val points: Int, val forward: Int, val backward: Int)
+
+/**
  * Gói biển báo và camera người dùng tự nạp từ tệp (định dạng: tools/gnavtools/goi.py). Không có trong APK vì app
  * phát hành công khai mà gói chỉ để dùng riêng.
  */
-class SignPack(val note: String, val signs: List<RoadSign>, val cameras: List<Pair<Double, Double>>) {
+class SignPack(val note: String, val signs: List<RoadSign>, val cameras: List<Pair<Double, Double>>,
+               val limits: List<SignLimit> = emptyList()) {
     companion object {
         const val MAGIC = "GNSG"
         private const val VERSION = 1
         private const val SIGN_BYTES = 13
         private const val CAMERA_BYTES = 8
+        private const val LIMIT_BYTES = 20
 
         fun parse(bytes: ByteArray): SignPack {
             require(bytes.size >= 8 && String(bytes, 0, 4, Charsets.US_ASCII) == MAGIC) { "không phải gói biển báo" }
@@ -118,7 +126,12 @@ class SignPack(val note: String, val signs: List<RoadSign>, val cameras: List<Pa
                 val flags = b.get().toInt()
                 if (kind != null) signs.add(RoadSign(lat, lon, kind, kmh, travel, flags and 1 != 0)) // gói mới có loại app chưa biết
             }
-            return SignPack(note, signs, List(count(CAMERA_BYTES)) { b.int / 1e6 to b.int / 1e6 })
+            val cameras = List(count(CAMERA_BYTES)) { b.int / 1e6 to b.int / 1e6 }
+            // Gói từ trước 0.8.5 chưa có phần này.
+            val limits = if (!b.hasRemaining()) emptyList() else List(count(LIMIT_BYTES)) {
+                SignLimit(b.int, b.int, b.int, b.int, b.short.toInt() and 0xFFFF, b.get().toInt() and 0xFF, b.get().toInt() and 0xFF)
+            }
+            return SignPack(note, signs, cameras, limits)
         }
     }
 }
