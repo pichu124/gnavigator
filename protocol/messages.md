@@ -40,7 +40,7 @@ khoảng 1 giây một lần khi xe chạy (đứng yên thì thưa hơn). Phía
 | `cs` | bool | chỉ có mặt khi thứ ở `cu` là chỗ hay phạt tốc độ (theo thông báo của công an), không phải camera. Bản đồng hồ chưa biết khoá này thì vẽ như `cu` |
 | `kmh` | số | tốc độ hiện tại theo GPS điện thoại; `-1` = không có vị trí dùng được (hầm, tắt Vị trí), khi đó `cam` = `cu` = `-1`, `o` sai, và đồng hồ hiện "Mất GPS" |
 | `rn` | chữ | tên đường đang đi; rỗng nếu không rõ |
-| `y`, `x` | số | vị trí xe: vĩ độ, kinh độ, đơn vị 1/100000 độ (từ 0.5.6) |
+| `y`, `x` | số | vị trí xe: vĩ độ, kinh độ, đơn vị 1/100000 độ (từ 0.5.6); vắng khi mất GPS mà chưa từng có vị trí |
 | `h` | số | hướng đang đi, độ, `0` = bắc, theo chiều kim đồng hồ; `-1` = chưa rõ |
 | `w` | số | vị trí này đã cũ khoảng bao nhiêu mili giây khi tới đồng hồ (`Relay` ước từ thời gian chờ và thời gian gửi); đồng hồ đẩy xe tới thêm chừng ấy |
 

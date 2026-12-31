@@ -1,8 +1,8 @@
-Có giọng nói: "Phía trước 300 mét có camera phạt nguội". Tắt, bật bằng nút loa trên bản đồ; nghe thử và chọn thêm trong Cài đặt
-Mũi tên và bản đồ quay theo hướng điện thoại khi bạn đứng yên hoặc đi bộ; đang chạy xe thì quay theo hướng đi
-Camera trên bản đồ là ghim có hình camera, mũi ghim chỉ đúng chỗ đặt, thay cho chấm tròn
-Thẻ báo camera có tên, khoảng cách chữ lớn và thanh ngắn dần khi tới gần
-Biển giới hạn và tốc độ đang chạy nằm chung một thẻ, cả thẻ đổi đỏ khi chạy quá
-Đang dẫn đường thì thấy luôn còn bao nhiêu phút
-Nút lá cờ trên bản đồ: thấy app báo sai hoặc thiếu camera, biển thì bấm để ghi lại chỗ đó. Xem và gửi trong Cài đặt
-Phần đọc chỉ dẫn từ Google Maps tự nối lại khi bị Android ngắt
+Mất GPS (hầm, tắt Vị trí) thì điện thoại và đồng hồ báo rõ, không giữ tốc độ và camera cũ nữa
+Máy đóng app giữa chuyến thì cảnh báo tự chạy lại; không được thì có thông báo để chạm bật lại
+Hai lần rẽ sát nhau được báo đủ cả hai, không còn bị báo nhầm thành quay đầu
+Đồng hồ ưu tiên rung báo rẽ, không bị rung camera hay tốc độ đè mất
+Đi đường gom không còn bị báo camera của cao tốc bên cạnh; dừng đèn đỏ thì camera, biển không nhấp nháy
+Chỉ dẫn dài vẫn thấy đủ "rồi rẽ trái"; xoay ngang màn hình không còn nút đè lên biển tốc độ; bảng dưới không che kết quả tìm
+Tới nơi thì báo đã tới; xe đã đi khỏi chỗ tính tuyến thì tự tính lại trước khi bắt đầu
+Bật cảnh báo mà xe đứng yên 30 phút thì tự tắt cho đỡ pin
