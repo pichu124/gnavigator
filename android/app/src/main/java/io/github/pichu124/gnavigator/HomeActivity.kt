@@ -735,7 +735,7 @@ class HomeActivity : Activity() {
             return
         }
         message = "Đang đọc địa điểm được chia sẻ…"
-        Navigator.resolveShared(this, text, here?.let { it.lat to it.lon } ?: CENTER) { place, name ->
+        Navigator.resolveShared(this, text, here?.let { it.lat to it.lon } ?: CENTER) { place, name, _ ->
             if (place != null) choose(place) else {
                 message = "Không đọc được vị trí từ link này. Hãy gõ tên vào ô tìm, hoặc nhấn giữ trên bản đồ."
                 if (name.isNotEmpty()) searchBox.setText(name)

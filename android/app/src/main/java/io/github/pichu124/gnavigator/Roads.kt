@@ -16,13 +16,13 @@ object Roads {
     @Volatile var data: RoadData? = null; private set
     @Volatile var state = "chưa nạp"; private set
     private var loading = false
-    private val waiting = ArrayList<(RoadData) -> Unit>()
+    private val waiting = ArrayList<Pair<(RoadData) -> Unit, () -> Unit>>()
     private val main = Handler(Looper.getMainLooper())
 
-    /** Gọi [onReady] trên luồng chính khi dữ liệu sẵn sàng. Chỉ gọi từ luồng chính. */
-    fun load(context: Context, onReady: (RoadData) -> Unit = {}) {
+    /** Gọi [onReady] trên luồng chính khi dữ liệu sẵn sàng, hoặc [onFail] khi không nạp được. Chỉ gọi từ luồng chính. */
+    fun load(context: Context, onFail: () -> Unit = {}, onReady: (RoadData) -> Unit = {}) {
         data?.let { return onReady(it) }
-        waiting.add(onReady)
+        waiting.add(onReady to onFail)
         if (loading) return
         loading = true
         state = "đang nạp"
@@ -37,8 +37,9 @@ object Roads {
                 data = d
                 state = if (d != null) "${d.wayCount} đoạn đường, ${d.cameras.size} camera"
                 else "lỗi: ${result.exceptionOrNull()}"
-                if (d != null) waiting.forEach { it(d) }
+                val told = waiting.toList()
                 waiting.clear()
+                told.forEach { (ready, fail) -> if (d != null) ready(d) else fail() }
             }
         }.start()
     }

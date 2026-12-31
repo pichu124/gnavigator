@@ -38,6 +38,10 @@ object Navigator {
 
     val active get() = session?.finished == false
     val rerouting get() = session?.rerouting == true
+    /** Đang đi lệch tuyến và chưa có tuyến mới. */
+    val offRoute get() = active && session?.guide?.offRoute == true
+    /** Tới nơi, phiên tự kết thúc (không phải do bấm Kết thúc). Màn hình đang mở đặt, gọi ở luồng chính. */
+    var onArrived: (() -> Unit)? = null
     val route: Route? get() = if (active) session?.guide?.route else null
     /** Xe đang ở đâu trên [route]; null khi đang đi lệch. */
     val spot: RouteGuide.Spot? get() = if (active) session?.guide?.spot else null
@@ -137,12 +141,12 @@ object Navigator {
 
     // --- địa điểm chia sẻ từ app khác ---
 
-    /** Đổi nội dung chia sẻ thành địa điểm. Có thể phải mở link rút gọn (cần mạng). null: không ra được. */
-    fun resolveShared(context: Context, text: String, near: Pair<Double, Double>, onDone: (Place?, name: String) -> Unit) {
+    /** Đổi nội dung chia sẻ thành địa điểm; guessed: chỉ đoán theo tên, có thể là chỗ khác trùng tên. Có thể phải mở link rút gọn (cần mạng). null: không ra được. */
+    fun resolveShared(context: Context, text: String, near: Pair<Double, Double>, onDone: (Place?, name: String, guessed: Boolean) -> Unit) {
         val app = context.applicationContext
         val p = SharedPlace.parse(text)
         if (p.lat != null && p.lon != null) {
-            onDone(Place(p.name.ifEmpty { "Điểm được chia sẻ" }, p.lat, p.lon, 0.0, false), p.name)
+            onDone(Place(p.name.ifEmpty { "Điểm được chia sẻ" }, p.lat, p.lon, 0.0, false), p.name, false)
             return
         }
         Thread {
@@ -152,9 +156,9 @@ object Navigator {
             val at = finalUrl?.let(SharedPlace::coordinates)
                 ?: listOfNotNull(address, name.ifEmpty { null }).firstNotNullOfOrNull { geocode(app, it, near) }
             main.post {
-                if (at != null) onDone(Place(name.ifEmpty { "Điểm được chia sẻ" }, at.first, at.second, 0.0, false), name)
-                else if (name.isEmpty()) onDone(null, "")
-                else find(app, name, near.first, near.second) { onDone(it.firstOrNull(), name) }
+                if (at != null) onDone(Place(name.ifEmpty { "Điểm được chia sẻ" }, at.first, at.second, 0.0, false), name, false)
+                else if (name.isEmpty()) onDone(null, "", false)
+                else find(app, name, near.first, near.second) { onDone(it.firstOrNull(), name, true) }
             }
         }.start()
     }

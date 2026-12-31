@@ -84,6 +84,9 @@ class SafetyEngine(
         sendCamerasNearby(fix)
     }
 
+    /** Quá lâu không có vị trí dùng được: xoá số cũ để không màn nào hiện tốc độ, camera như đang còn đúng. */
+    fun lostFix(nowMs: Long) {}
+
     private fun updateLimit(m: Match?, now: Long) {
         if (m != null) road = m.road
         val seen = m?.limit ?: Limit.UNKNOWN

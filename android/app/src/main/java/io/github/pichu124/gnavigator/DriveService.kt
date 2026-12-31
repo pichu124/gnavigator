@@ -276,6 +276,8 @@ class DriveService : Service() {
         /** Vẽ góc rẽ trên bản đồ khi Google Maps dẫn đường; chỉ dùng ở luồng chính. */
         var line: GoogleLine? = null; private set
         @Volatile var fixes = 0; private set
+        /** Đang chạy mà không có vị trí dùng được (hầm, tắt Vị trí). */
+        @Volatile var gpsLost = false; private set
         @Volatile var lastAccuracyM = -1; private set
         /** Màn hình đang mở nhận từng vị trí để vẽ bản đồ. */
         var watcher: ((Fix) -> Unit)? = null
