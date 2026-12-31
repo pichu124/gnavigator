@@ -100,22 +100,39 @@ jobs:
           if-no-files-found: error
 
   # Đăng APK lên một bản phát hành cố định tên `dev`, để tải thẳng trên điện thoại
-  # (không cần đăng nhập, không phải giải nén). Chỉ chạy khi push, không chạy cho PR.
+  # (không cần đăng nhập, không phải giải nén). Chỉ từ nhánh main (push hoặc chạy tay): điện thoại tự tải bản ở đây,
+  # nên nhánh đang thử chỉ được dựng và test.
   # APK là bản debug, không chứa khoá hay dữ liệu cá nhân.
   release:
     needs: build
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     concurrency:
       group: android-dev-release
       cancel-in-progress: false
     steps:
+      # Hai lần push sát nhau có thể dựng xong ngược thứ tự, và ai đó có thể chạy lại lần dựng cũ: bản cũ không được đè bản mới.
+      # So theo lần chạy chứ không so với đầu main: commit sau không đụng tới app thì không có lần dựng nào thay cho bản này.
+      - name: Newer build on main
+        id: newer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          n=$(gh run list --workflow android.yml --branch main --limit 50 --json number,event,status,conclusion \
+            --jq "[.[] | select(.event != \"pull_request\" and .number > $GITHUB_RUN_NUMBER and (.status != \"completed\" or .conclusion == \"success\"))] | length")
+          echo "count=$n" >> "$GITHUB_OUTPUT"
+          [ "$n" = 0 ] || echo "::notice title=release::Đã có lần dựng mới hơn trên main, không phát hành bản này."
       - uses: actions/download-artifact@v8
+        if: steps.newer.outputs.count == '0'
         with:
           path: artifacts
       - name: Rename APKs
+        if: steps.newer.outputs.count == '0'
         run: |
           set -euo pipefail
           mkdir out
@@ -126,6 +143,7 @@ jobs:
           cp artifacts/roads-bin/roads.bin out/roads.bin
           ls -l out
       - name: Publish release `dev`
+        if: steps.newer.outputs.count == '0'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

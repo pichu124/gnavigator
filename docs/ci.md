@@ -4,7 +4,7 @@ Ba workflow chạy mỗi lần push hoặc mở PR có thay đổi trong thư m�
 
 | Workflow | Thư mục | Kết quả (artifact) |
 |---|---|---|
-| `android` | `android/` | 3 APK debug; đồng thời đăng lên bản phát hành [`dev`](https://github.com/pichu124/gnavigator/releases/tag/dev) |
+| `android` | `android/` | 3 APK debug; riêng nhánh `main` thì đăng lên bản phát hành [`dev`](https://github.com/pichu124/gnavigator/releases/tag/dev) |
 | `watch` | `watch/` | Tạm không dùng; dựng trên máy (xem dưới) |
 | `data` | `tools/` | `hanoi-osm-coverage`: `hanoi.osm.pbf`, báo cáo độ phủ |
 
@@ -12,7 +12,7 @@ Khi một bước dựng lỗi, 40 dòng cuối của log được đưa thành 
 
 ## App đồng hồ: dựng trên máy của Bình
 
-CI không dựng được app đồng hồ. Tài khoản Garmin đòi mã bảo mật gửi qua email mỗi khi đăng nhập từ máy lạ, nên máy CI không đăng nhập được để tải SDK và tệp thiết bị. Workflow `watch` vẫn còn đó nhưng tự bỏ qua bước dựng khi không có secret.
+CI không dựng được app đồng hồ. Tài khoản Garmin đòi mã bảo mật gửi qua email mỗi khi đăng nhập từ máy lạ, nên máy CI không đăng nhập được để tải SDK và tệp thiết bị. Workflow `watch` vẫn còn đó nhưng tự bỏ qua bước dựng khi không có secret. Công cụ tải SDK trong đó được ghim theo phiên bản và SHA-256; mật khẩu Garmin và khoá nhà phát triển chỉ đưa vào đúng bước cần.
 
 Cách dựng trên máy (Windows):
 
@@ -30,8 +30,8 @@ Về sau, máy của Bình có thể làm máy dựng cho GitHub (self-hosted ru
 
 ## Cài bản dựng
 
-**APK:** mỗi lần push có thay đổi trong `android/`, workflow `android` dựng xong thì thay các tệp trong bản phát hành
-`dev`. Link cố định, mở thẳng trên điện thoại được, không cần đăng nhập hay giải nén:
+**APK:** mỗi lần push lên `main` có thay đổi trong `android/` (hoặc chạy tay trên `main`), workflow `android` dựng xong thì thay các tệp trong bản phát hành
+`dev`. Nhánh khác và pull request chỉ được dựng và test. Đã có lần dựng mới hơn trên `main` thì lần cũ không phát hành nữa, nên bản cũ không đè bản mới. Link cố định, mở thẳng trên điện thoại được, không cần đăng nhập hay giải nén:
 
 | App | Link tải |
 |---|---|
@@ -46,7 +46,7 @@ Artifact của từng lần chạy vẫn còn trong tab Actions (cần đăng nh
 
 ## App điện thoại tự cập nhật
 
-- Mỗi lần push, workflow `android` đăng `gnavigator.apk` kèm `update.properties` (tạo bởi `.github/scripts/update-info.sh`) lên bản phát hành `dev`. App đọc tệp này khi mở (tối đa 6 giờ một lần) và mỗi ngày một lần lúc máy nghỉ có Wi-Fi.
+- Mỗi lần phát hành từ `main`, workflow `android` đăng `gnavigator.apk` kèm `update.properties` (tạo bởi `.github/scripts/update-info.sh`) lên bản phát hành `dev`. App đọc tệp này khi mở (tối đa 6 giờ một lần) và mỗi ngày một lần khi có Wi-Fi; lần chạy ngầm chỉ tự cài khi màn hình đang tắt, không thì nhắc bằng thông báo. Lần chạy ngầm này cũng lấy gói biển báo mới, kể cả khi đã tắt tự cập nhật app.
 - App chỉ mời cập nhật khi **`versionCode` tăng**. Muốn đưa bản mới tới máy: tăng `versionCode`, `versionName` trong `android/app/build.gradle.kts` và viết lại `android/app/whatsnew.txt`.
 - App đối chiếu SHA-256 của tệp tải về; Android chỉ cho cài đè khi cùng khoá ký. Không cài khi đang dẫn đường hoặc đang cảnh báo.
 - Khoá ký nằm trong secret `ANDROID_KEYSTORE_B64` của repo, chủ dự án giữ thêm một bản (`gnavigator-android.keystore`) ngoài repo. Lỡ mất secret thì tạo lại từ bản đó: trong PowerShell chạy `[Convert]::ToBase64String([IO.File]::ReadAllBytes('<đường dẫn>\gnavigator-android.keystore')) | Set-Clipboard` rồi dán vào ô Secret. Workflow `android` so dấu chứng chỉ (`SIGNING_CERT_SHA256`) và **không phát hành** nếu khoá đã đổi. Mất cả hai bản thì phải tạo khoá mới, sửa dấu này, và gỡ app cài lại một lần.

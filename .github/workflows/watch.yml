@@ -16,11 +16,12 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     env:
-      GARMIN_USERNAME: ${{ secrets.GARMIN_USERNAME }}
-      GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
+      # Ở đây chỉ có chuyện có hay không; mật khẩu và khoá chỉ đưa vào đúng bước cần tới.
+      HAS_LOGIN: ${{ secrets.GARMIN_USERNAME != '' && secrets.GARMIN_PASSWORD != '' }}
       CIQ_AGREEMENT_HASH: ${{ vars.CIQ_AGREEMENT_HASH }}
-      CIQ_DEVELOPER_KEY_B64: ${{ secrets.CIQ_DEVELOPER_KEY_B64 }}
       CIQ_SDK_VERSION: ${{ vars.CIQ_SDK_VERSION || '>=7.0.0' }}
     steps:
       - uses: actions/checkout@v7
@@ -32,16 +33,27 @@ jobs:
       - name: Check configuration
         id: cfg
         run: |
-          if [ -z "$GARMIN_USERNAME" ] || [ -z "$GARMIN_PASSWORD" ] || [ -z "$CIQ_AGREEMENT_HASH" ]; then
+          if [ "$HAS_LOGIN" != true ] || [ -z "$CIQ_AGREEMENT_HASH" ]; then
             echo "::warning title=watch build skipped::Chưa có GARMIN_USERNAME, GARMIN_PASSWORD hoặc CIQ_AGREEMENT_HASH; xem issue #2."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # Công cụ này được đưa mật khẩu Garmin, nên ghim đúng một tệp đã biết. Lên bản mới: đổi cả VERSION lẫn SHA256
+      # (lấy trong checksums.txt của bản phát hành đó, rồi tự tải về đối chiếu).
       - name: Install SDK manager CLI
         if: steps.cfg.outputs.ready == 'true'
-        run: curl -fsSL https://raw.githubusercontent.com/lindell/connect-iq-sdk-manager-cli/master/install.sh | sh -s -- -b "$HOME/.local/bin"
+        env:
+          VERSION: 0.8.4
+          SHA256: 5d57b8f9cfcd02d3b3f48e19d6daca0480e4c6f627926f15d8617ef8a6f57e0b
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/ciq-cli.tar.gz" \
+            "https://github.com/lindell/connect-iq-sdk-manager-cli/releases/download/v$VERSION/connect-iq-sdk-manager-cli_${VERSION}_Linux_x86_64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/ciq-cli.tar.gz" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$RUNNER_TEMP/ciq-cli.tar.gz" -C "$HOME/.local/bin" connect-iq-sdk-manager
 
       - name: Cache Connect IQ SDK and devices
         if: steps.cfg.outputs.ready == 'true'
@@ -50,21 +62,39 @@ jobs:
           path: ~/.Garmin/ConnectIQ
           key: ciq-${{ runner.os }}-${{ vars.CIQ_SDK_VERSION || 'latest' }}-${{ hashFiles('watch/manifest.xml') }}
 
-      - name: Download SDK and fr965 device
+      - name: Garmin login
         if: steps.cfg.outputs.ready == 'true'
+        env:
+          GARMIN_USERNAME: ${{ secrets.GARMIN_USERNAME }}
+          GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
         run: |
           set -o pipefail
           export PATH="$HOME/.local/bin:$PATH"
           {
             connect-iq-sdk-manager agreement accept --agreement-hash="$CIQ_AGREEMENT_HASH"
             connect-iq-sdk-manager login
+          } 2>&1 | tee sdk.log
+
+      - name: Download SDK and fr965 device
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          {
             connect-iq-sdk-manager sdk set "$CIQ_SDK_VERSION"
             connect-iq-sdk-manager device download --manifest=watch/manifest.xml
             echo "SDK_BIN=$(connect-iq-sdk-manager sdk current-path --bin)" >> "$GITHUB_ENV"
-          } 2>&1 | tee sdk.log
+          } 2>&1 | tee -a sdk.log
+
+      # Công cụ để mã đăng nhập ngay trong thư mục được cache, mà cache của nhánh chính thì pull request nào cũng đọc được.
+      - name: Forget Garmin login
+        if: always()
+        run: rm -f ~/.Garmin/ConnectIQ/token.json
 
       - name: Developer key
         if: steps.cfg.outputs.ready == 'true'
+        env:
+          CIQ_DEVELOPER_KEY_B64: ${{ secrets.CIQ_DEVELOPER_KEY_B64 }}
         run: |
           if [ -n "$CIQ_DEVELOPER_KEY_B64" ]; then
             echo "$CIQ_DEVELOPER_KEY_B64" | base64 -d > "$RUNNER_TEMP/developer_key.der"
