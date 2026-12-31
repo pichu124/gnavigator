@@ -53,17 +53,18 @@ Dựng thử trên máy mình (khoảng 30 giây, cần `pip install xlsxwriter`
 
 ## Quét hằng tháng
 
-Tìm biển, camera mới trên Mapillary rồi dựng gói mới cho app. Người dùng đặt hẹn từ 31/12/2026: máy tìm và đọc, **biển nào app sẽ báo thì phải nhìn bằng mắt** rồi mới ghi. Làm hết không cần hỏi, trừ khi lệnh dừng.
+Tìm biển, camera **mới có** và **đã bị tháo** trong ảnh mới trên Mapillary rồi dựng gói mới cho app. Người dùng đặt hẹn từ 31/12/2026: máy tìm và đọc, **biển nào app sẽ báo thì phải nhìn bằng mắt** rồi mới ghi. Làm hết không cần hỏi, trừ khi lệnh dừng.
 
 1. Lấy bản mới nhất của ba repo: repo này, `pichu124/traffic-sign-detector` (`<kho>`), `pichu124/maps-collector` (`<maps>`). Hai repo sau phải là riêng tư.
 2. Trong thư mục tạm: `python3 -m venv venv && venv/bin/pip install torch opencv-python-headless pillow requests xlsxwriter`.
 3. `venv/bin/python scripts/quet_moi.py quet <kho> <tạm> <maps>` (khoảng 20 phút, chạy nền), rồi `doc`, `to`. Máy tự bỏ những thứ đã xem ở `<kho>/ban-do-giao-thong/da-quet/`. Bị ngắt thì chạy lại đúng lệnh đó.
 4. Nhìn từng tờ `<tạm>/to-*.png`: ô xanh là tên loại, các ô sau nó là biển máy cho là loại đó, số ghi dưới ảnh. Mục sai hoặc không nhìn ra thì bỏ, sai tên thì đổi. Hay gặp: "hết khu đông dân cư" (có gạch chéo đỏ) máy đọc thành "khu đông dân cư"; "hầm", "đi chậm" lẫn với giao đường sắt; số trên biển tốc độ phải đọc rõ. Ảnh nhỏ thì mở `<tạm>/anh/<mã>.jpg`, mã ở `danh-sach.json`. Ghi `<tạm>/soat.json`.
-5. `quet_moi.py ghi <kho> <tạm> <maps>`, rồi `them.py` cho `bien.csv` và `tocdo.csv`. Không có biển mới thì chỉ commit sổ `da-quet` và báo một câu.
-6. Đẩy repo riêng tư, đợi Release `ban-do-…` mới, có dòng "Đếm lại, không rơi điểm nào".
-7. Cập nhật maps-collector: làm bản gọn (mục dưới), giải nén vào thư mục tên là ngày của bản đó, `python3 tools/build.py <thư mục>`, `python3 tools/check.py <thư mục>` phải đạt hết, sửa số liệu trong README, commit.
-8. Dựng gói: `python -m gnavtools.goi <maps>/app/maps.sqlite --out <tạm>/bien-bao.gnav`. So với số biển ở lần trước: ít đi thì tìm hiểu trước khi gửi. Gửi người dùng gói đó, kèm số biển mới theo loại và cách nạp (Cài đặt, Gói biển báo).
-9. Sửa tên máy đọc sai ở bước 4 không tự động dạy lại bộ nhận dạng. Nếu có dạy lại thì theo skill `bo-nhan-dang-bien-bao`.
+5. `quet_moi.py ghi <kho> <tạm> <maps>`, rồi `them.py` cho `bien.csv` và `tocdo.csv`. Không có biển mới thì chỉ commit sổ `da-quet`, bỏ bước 7 và 8.
+6. Tìm biển, camera đã tháo, cùng thư mục tạm (cần thêm `pip install osmium`): `scripts/tim_go.py nghi <kho> <tạm> <maps> <ngày lần quét trước>` (chạy nền), rồi `to`. Mỗi mục là ảnh cũ thấy biển, bên cạnh là các ảnh mới nhìn về đúng chỗ đó. Chỉ ghi "go" vào `<tạm>/go.json` khi ảnh mới nhìn rõ đúng chỗ cũ (đối chiếu cột, nhà, cây) mà biển không còn; bị che, tối, không nhận ra chỗ thì để nguyên. `tim_go.py ghi` thêm vào `<maps>/soat/da-go.csv`, gói bỏ các chỗ đó. Thấy lại biển sau ngày ghi thì gói tự lấy lại. Kho đầy đủ không bị xoá dòng nào.
+7. Có biển mới thì đẩy repo riêng tư, đợi Release `ban-do-…` mới, có dòng "Đếm lại, không rơi điểm nào".
+8. Cập nhật maps-collector: làm bản gọn (mục dưới), giải nén vào thư mục tên là ngày của bản đó, `python3 tools/build.py <thư mục>`, `python3 tools/check.py <thư mục>` phải đạt hết, sửa số liệu trong README, commit.
+9. Dựng gói theo mục "Gói cho app". So với số biển ở lần trước: ít đi nhiều hơn số vừa gỡ thì tìm hiểu trước khi gửi. Gửi người dùng gói đó, kèm số biển mới, số biển bỏ theo loại và cách nạp. Không thêm, không bỏ gì thì báo một câu, không cần gửi gói.
+10. Sửa tên máy đọc sai ở bước 4 không tự động dạy lại bộ nhận dạng. Nếu có dạy lại thì theo skill `bo-nhan-dang-bien-bao`.
 
 ## Bản gọn, không link Mapillary
 
@@ -81,7 +82,14 @@ Khi người dùng bảo "bỏ link Mapillary", "bản không có nguồn ảnh"
 
 Người dùng đã cho dùng kho này trong app (31/12/2026). Kho dạng app đọc được nằm ở repo riêng tư `pichu124/maps-collector`. Có bản mới thì dựng gói rồi gửi người dùng nạp ở Cài đặt, Gói biển báo:
 
-    cd tools && python -m gnavtools.goi <maps-collector>/app/maps.sqlite --out <scratchpad>/bien-bao.gnav
+    curl -L -o <scratchpad>/roads.bin https://github.com/pichu124/gnavigator/releases/download/dev/roads.bin
+    cd tools && python -m gnavtools.goi <maps-collector>/app/maps.sqlite --out <scratchpad>/bien-bao.gnav --duong <scratchpad>/roads.bin --can-soat <scratchpad>/can-soat.csv
+
+`--duong` điền giới hạn tốc độ cho đường chưa có số (`tocdo.py`): chỉ quãng nằm giữa hai biển cùng số, cùng chiều, trên đường thường. Một biển lẻ không dùng, vì chỉ khớp khoảng 4/10. Các file do mắt người soát, ở `<maps-collector>/soat/`:
+
+- `toc-do.csv`: biển tốc độ đã xem ảnh. Lệnh in ra biển cần xem ở `can-soat.csv`; xem xong ghi `dùng` hoặc `bỏ` (biển phụ xe tải, giá treo theo làn, cổng, công trường, không đọc được) rồi chạy lại tới khi còn 0.
+- `toc-do-de.csv`: các đường mà số trên biển thay số của bản đồ. Chỉ thêm khi đã chắc bản đồ sai.
+- `da-go.csv`: biển, camera đã tháo (mục "Quét hằng tháng").
 
 Gói không vào repo này hay APK (đều công khai); lệnh tự từ chối ghi vào đây. Thêm loại biển: thêm vào cuối `KINDS` trong `goi.py` và `SignKind` trong `SignPack.kt`.
 

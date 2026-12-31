@@ -19,6 +19,8 @@ Có thư mục soat/ trong kho thì gói kèm giới hạn tốc độ; phải �
 from __future__ import annotations
 
 import argparse
+import csv
+import math
 import sqlite3
 import struct
 from pathlib import Path
@@ -49,22 +51,43 @@ KINDS = {k: i + 1 for i, k in enumerate([
 ])}
 
 Sign = tuple[int, int, int, int, int, int]
+Gone = dict[str, list[tuple[float, float, str]]]
+GONE_M = 15.0
 
 
-def signs(db: sqlite3.Connection) -> list[Sign]:
+def read_gone(path: Path) -> Gone:
+    """Biển, camera đã xem ảnh thấy bị tháo (soat/da-go.csv, do tim_go.py ghi): tên loại -> [(lat, lon, ngày ảnh cuối không còn thấy)]."""
+    out: Gone = {}
+    if path.exists():
+        with path.open(encoding="utf-8", newline="") as f:
+            for r in csv.DictReader(f):
+                kind = "camera" if r["loai"].startswith("camera ") else r["loai"]
+                out.setdefault(kind, []).append((float(r["lat"]), float(r["lon"]), r["den_ngay"]))
+    return out
+
+
+def is_gone(gone: Gone, kind: str, lat: float, lon: float, seen: str | None) -> bool:
+    """Thấy lại sau ngày đó thì coi như có biển mới."""
+    return any((seen or "") <= day and math.hypot((lat - a) * 111_320, (lon - o) * 111_320 * math.cos(math.radians(lat))) <= GONE_M
+               for a, o, day in gone.get(kind, ()))
+
+
+def signs(db: sqlite3.Connection, gone: Gone = {}) -> list[Sign]:
     marks = ",".join("?" * len(KINDS))
     rows = db.execute(
-        f"SELECT lat, lon, kind, speed_kmh, travel_deg, plate FROM point_full WHERE kind IN ({marks}) "
+        f"SELECT lat, lon, kind, speed_kmh, travel_deg, plate, name_vi, observed_on FROM point_full WHERE kind IN ({marks}) "
         "AND confidence_level >= ? AND travel_deg IS NOT NULL ORDER BY lat, lon, kind, travel_deg", [*KINDS, MIN_LEVEL])
     return [(round(lat * 1e6), round(lon * 1e6), KINDS[kind], kmh or 0 if kind == "speed_limit" else 0, deg % 360, PLATE if plate else 0)
-            for lat, lon, kind, kmh, deg, plate in rows if kind != "speed_limit" or (kmh or 0) >= MIN_KMH]
+            for lat, lon, kind, kmh, deg, plate, name, seen in rows
+            if (kind != "speed_limit" or (kmh or 0) >= MIN_KMH) and not is_gone(gone, name, lat, lon, seen)]
 
 
-def cameras(db: sqlite3.Connection) -> list[tuple[int, int]]:
+def cameras(db: sqlite3.Connection, gone: Gone = {}) -> list[tuple[int, int]]:
     """Chỉ camera thấy trong ảnh mà chưa có trong danh sách công bố; phần đã công bố thì app có sẵn trong roads.bin."""
-    return [(round(lat * 1e6), round(lon * 1e6)) for lat, lon in db.execute(
-        "SELECT c.lat, c.lon FROM camera c JOIN confidence f ON f.id = c.confidence_id "
-        "WHERE c.status = 'not_listed' AND f.level >= ? ORDER BY c.lat, c.lon", [MIN_LEVEL])]
+    return [(round(lat * 1e6), round(lon * 1e6)) for lat, lon, seen in db.execute(
+        "SELECT c.lat, c.lon, c.observed_on FROM camera c JOIN confidence f ON f.id = c.confidence_id "
+        "WHERE c.status = 'not_listed' AND f.level >= ? ORDER BY c.lat, c.lon", [MIN_LEVEL])
+        if not is_gone(gone, "camera", lat, lon, seen)]
 
 
 def pack(note: str, found: list[Sign], cams: list[tuple[int, int]], limits: list[tuple[int, ...]] = ()) -> bytes:
@@ -90,12 +113,15 @@ def main(argv: list[str] | None = None) -> None:
     meta = dict(db.execute("SELECT key, value FROM meta"))
     if meta.get("schema_version") != SCHEMA:
         raise SystemExit(f"Kho có cấu trúc bản {meta.get('schema_version')}, công cụ này đọc bản {SCHEMA}.")
-    found, cams = signs(db), cameras(db)
+    seen = a.kho.resolve().parents[1] / "soat"
+    gone = read_gone(seen / "da-go.csv")
+    found, cams = signs(db, gone), cameras(db, gone)
+    if gone:
+        print("bỏ vì đã tháo:", len(signs(db)) - len(found), "biển,", len(cameras(db)) - len(cams), "camera")
     note = (f"Biển báo và camera, bản {meta['data_version']}, © Mapillary (CC BY-SA 4.0), "
             "những người đóng góp OpenStreetMap (ODbL). Dùng riêng, không phát hành.")
     limits = []
     if a.duong:
-        seen = a.kho.resolve().parents[1] / "soat"
         net = tocdo.Network(tocdo.read_ways(a.duong.read_bytes()))
         use, todo = tocdo.fills(net, tocdo.read_signs(db, seen / "toc-do.csv"), tocdo.read_override(seen / "toc-do-de.csv"))
         limits = tocdo.rows(net, use)
