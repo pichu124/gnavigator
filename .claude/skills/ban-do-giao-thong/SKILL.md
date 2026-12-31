@@ -39,7 +39,7 @@ Giữ nguyên trong mọi bản, chỉ đổi khi người dùng nói:
 
 | Khi | Làm |
 |---|---|
-| Quét ảnh thêm, sửa điểm | `python scripts/them.py quet-moi.csv <kho>/ban-do-giao-thong/nguon`: giữ dòng cũ, trùng `ma` thì thay. Đừng tự ghi đè file trong `nguon/`. Rồi commit, đẩy **repo riêng tư**: máy tự dựng |
+| Quét ảnh thêm (mục "Quét hằng tháng"), sửa điểm | `python scripts/them.py quet-moi.csv <kho>/ban-do-giao-thong/nguon`: giữ dòng cũ, trùng `ma` thì thay. Đừng tự ghi đè file trong `nguon/`. Rồi commit, đẩy **repo riêng tư**: máy tự dựng |
 | Sửa cách trộn, trang bản đồ | viết test trong `tests/` trước, chạy `python -m unittest discover -s tests` trong thư mục skill, commit, đẩy **repo này**, rồi ra lệnh dựng |
 | Chỉ cần đường, camera công bố mới nhất | ra lệnh dựng |
 
@@ -50,6 +50,20 @@ Dựng thử trên máy mình (khoảng 30 giây, cần `pip install xlsxwriter`
     python scripts/xuat.py --kho kho.sqlite --duong roads.bin --thi-tran <repo này>/data/towns.csv --nguon <kho>/ban-do-giao-thong/nguon --ra <scratchpad>/ra
 
 `kho.sqlite` và `roads.bin` do `gnavtools` dựng, lệnh ở `.github/workflows/ban-do.yml` của repo riêng tư. `nguon` hoặc thư mục ra nằm trong repo này thì lệnh dừng.
+
+## Quét hằng tháng
+
+Tìm biển, camera mới trên Mapillary rồi dựng gói mới cho app. Người dùng đặt hẹn từ 31/12/2026: máy tìm và đọc, **biển nào app sẽ báo thì phải nhìn bằng mắt** rồi mới ghi. Làm hết không cần hỏi, trừ khi lệnh dừng.
+
+1. Lấy bản mới nhất của ba repo: repo này, `pichu124/traffic-sign-detector` (`<kho>`), `pichu124/maps-collector` (`<maps>`). Hai repo sau phải là riêng tư.
+2. Trong thư mục tạm: `python3 -m venv venv && venv/bin/pip install torch opencv-python-headless pillow requests xlsxwriter`.
+3. `venv/bin/python scripts/quet_moi.py quet <kho> <tạm> <maps>` (khoảng 20 phút, chạy nền), rồi `doc`, `to`. Máy tự bỏ những thứ đã xem ở `<kho>/ban-do-giao-thong/da-quet/`. Bị ngắt thì chạy lại đúng lệnh đó.
+4. Nhìn từng tờ `<tạm>/to-*.png`: ô xanh là tên loại, các ô sau nó là biển máy cho là loại đó, số ghi dưới ảnh. Mục sai hoặc không nhìn ra thì bỏ, sai tên thì đổi. Hay gặp: "hết khu đông dân cư" (có gạch chéo đỏ) máy đọc thành "khu đông dân cư"; "hầm", "đi chậm" lẫn với giao đường sắt; số trên biển tốc độ phải đọc rõ. Ảnh nhỏ thì mở `<tạm>/anh/<mã>.jpg`, mã ở `danh-sach.json`. Ghi `<tạm>/soat.json`.
+5. `quet_moi.py ghi <kho> <tạm> <maps>`, rồi `them.py` cho `bien.csv` và `tocdo.csv`. Không có biển mới thì chỉ commit sổ `da-quet` và báo một câu.
+6. Đẩy repo riêng tư, đợi Release `ban-do-…` mới, có dòng "Đếm lại, không rơi điểm nào".
+7. Cập nhật maps-collector: làm bản gọn (mục dưới), giải nén vào thư mục tên là ngày của bản đó, `python3 tools/build.py <thư mục>`, `python3 tools/check.py <thư mục>` phải đạt hết, sửa số liệu trong README, commit.
+8. Dựng gói: `python -m gnavtools.goi <maps>/app/maps.sqlite --out <tạm>/bien-bao.gnav`. So với số biển ở lần trước: ít đi thì tìm hiểu trước khi gửi. Gửi người dùng gói đó, kèm số biển mới theo loại và cách nạp (Cài đặt, Gói biển báo).
+9. Sửa tên máy đọc sai ở bước 4 không tự động dạy lại bộ nhận dạng. Nếu có dạy lại thì theo skill `bo-nhan-dang-bien-bao`.
 
 ## Bản gọn, không link Mapillary
 
