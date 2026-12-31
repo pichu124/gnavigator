@@ -41,6 +41,7 @@ class NavListener : NotificationListenerService() {
         // Android vừa chạy lại dịch vụ này giữa chuyến: đọc luôn thông báo đang có, không đợi Maps đăng lần sau.
         runCatching { activeNotifications }.getOrNull()?.forEach(::onNotificationPosted)
         if (guiding == null && WatchLink.hud.guiding) ended()
+        DriveService.checkCut(this)
     }
 
     override fun onListenerDisconnected() {
@@ -69,7 +70,7 @@ class NavListener : NotificationListenerService() {
         val maneuver = recognize(n.getLargeIcon(), update)
         parsed++
         guiding = sbn.key
-        DriveService.onGuidance(this)
+        DriveService.onGuidance(this, update.remainingM)
         // Đang dẫn đường bằng tuyến tự tính: bỏ qua chỉ dẫn của Google Maps để hai bên không lẫn nhau.
         if (Navigator.active) return
         WatchLink.start(this)

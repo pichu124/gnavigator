@@ -39,7 +39,11 @@ class Voice(context: Context) {
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String?) = Unit
                 override fun onDone(id: String?) = ended()
-                @Deprecated("Android cũ còn gọi") override fun onError(id: String?) = ended()
+                @Deprecated("Android cũ còn gọi") override fun onError(id: String?) {
+                    // Máy nhận câu rồi mới hỏng (giọng cần mạng, chưa tải xong): vẫn phải có tiếng gì đó.
+                    ended()
+                    main.post { if (!closed) beep() }
+                }
                 override fun onStop(id: String?, interrupted: Boolean) = ended()
             })
             State.READY

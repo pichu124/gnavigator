@@ -24,6 +24,9 @@ class PositionFeed(context: Context, private val onFix: (Fix) -> Unit) {
     private val other = Ear(fromGps = false)
     var mixer = FixMixer(SystemClock.elapsedRealtime()); private set
 
+    /** Công tắc Vị trí của máy; tắt thì vẫn xin được nhưng không có vị trí nào tới. */
+    val switchedOn get() = lm.isLocationEnabled
+
     /** false: thiếu quyền vị trí. */
     @SuppressLint("MissingPermission") // thiếu quyền thì báo false
     fun start(): Boolean {
