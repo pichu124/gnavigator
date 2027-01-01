@@ -116,6 +116,8 @@ Biểu tượng app phải là 65×65 (SDK cảnh báo khi dùng 70×70).
   không). Xe chạy quá nhanh để kịp rẽ thì vẽ đi thẳng: sai chỗ ở mức 95% lúc đi thẳng qua chỗ rẽ (40–80 km/h, 2,5 giây một tin) 44–66 m → 6–15 m.
 - **Đồng hồ báo mức nhìn (0.7.1):** điện thoại dồn lượt cho lớp đang xem, mỗi khối vẽ được ngay khi tới. Mô phỏng 80 km/h, đường dài, mức 450 m: số km đường
   trên màn 3,1 → 5,3 (2,5 giây một tin) và 2,9 → 4,4 (3,5 giây), phần trống gần như giữ nguyên.
+- **Bản đồ theo tuyến (điện thoại 0.8.14, đồng hồ 0.7.2):** mảnh đặt dọc tuyến sắp đi. Mô phỏng 80 km/h trong phố, có phanh ở chỗ rẽ, 3,5 giây một tin, mức 250 m:
+  màn có phần trống 7,4 → 3,4% thời gian. Camera trong 600 m mà đồng hồ chưa có: 18 → 4% (3,5 giây), 16 → 0,4% (2,5 giây).
 - **Trang đo (giữ Lên ở trang bản đồ):** số hình mỗi giây, thời gian vẽ, và so hai đường truyền: đồng hồ tự tải từ máy chủ nhỏ trên điện
   thoại (`127.0.0.1`, cách G Navigation dùng) với tin nhắn như hiện nay. Kết quả tự gửi sang phần kiểm tra của app điện thoại.
 - **Chưa đo trên đồng hồ thật:** tốc độ vẽ, pin, và màn hình tự tắt khi hạ tay.

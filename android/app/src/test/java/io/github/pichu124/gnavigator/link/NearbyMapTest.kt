@@ -1,5 +1,7 @@
 package io.github.pichu124.gnavigator.link
 
+import io.github.pichu124.gnavigator.safety.Geo
+import io.github.pichu124.gnavigator.safety.Planned
 import io.github.pichu124.gnavigator.safety.RoadData
 import io.github.pichu124.gnavigator.safety.TestRoads
 import io.github.pichu124.gnavigator.safety.TestWay
@@ -309,5 +311,58 @@ class NearbyMapTest {
         assertEquals("chưa tới hạn", false, cutAt(1_000.0, true))
         assertEquals("khối đầu còn chờ: đừng huỷ", false, cutAt(2_200.0, false))
         assertEquals(true, cutAt(2_200.0, true))
+    }
+
+    private fun route(vararg p: Pair<Double, Double>, progress: Double = 0.0, toEnd: Boolean = true) = Planned(
+        DoubleArray(p.size) { TestRoads.lat(p[it].second) }, DoubleArray(p.size) { TestRoads.lon(p[it].first) }, IntArray(p.size - 1),
+        p.toList().zipWithNext { a, b -> Geo.hypot(b.first - a.first, b.second - a.second) }.runningFold(0.0, Double::plus).toDoubleArray(), progress, toEnd)
+
+    /** Màn hình mức 450 m có nằm gọn trong mảnh không, tính như covers() của LiveMap.mc. */
+    private fun shows(c: NearbyMap.Cut, x: Double, y: Double, heading: Double): Boolean {
+        val (cx, cy) = metres(c)
+        val h = Math.toRadians(heading)
+        return maxOf(abs(x + 162 * Math.sin(h) - cx), abs(y + 162 * Math.cos(h) - cy)) + 450 <= c.layer.radiusM
+    }
+
+    @Test fun pieceFollowsTheRouteRoundTheCorner() {
+        val ways = listOf(TestWay("A", 0, 50, 2, 0.0 to 0.0, 0.0 to 9000.0))
+        fun near(r: Planned?) = NearbyMap(TestRoads.data(ways), linkMs = { 3_500 }).due(TestRoads.lat(0.0), TestRoads.lon(0.0), 0.0, 80, r).first()
+        val turning = near(route(0.0 to 0.0, 0.0 to 400.0, 8000.0 to 400.0))
+        assertTrue("chỗ xe đang đứng", shows(turning, 0.0, 0.0, 0.0))
+        assertTrue("sau khi rẽ phải", shows(turning, 1_500.0, 400.0, 90.0))
+        assertTrue("không có tuyến thì theo hướng thẳng", !shows(near(null), 1_500.0, 400.0, 90.0))
+        val (x0, y0) = metres(near(null))
+        val (x1, y1) = metres(near(route(0.0 to 0.0, 0.0 to 9000.0)))
+        assertEquals("tuyến thẳng thì y như không có tuyến", x0, x1, 120.0)
+        assertEquals(y0, y1, 120.0)
+    }
+
+    /** Google Maps dẫn: chỉ biết nét quanh chỗ rẽ sắp tới, hết nét thì coi như chạy thẳng tiếp. */
+    @Test fun shortRouteGoesOnStraight() {
+        val map = NearbyMap(TestRoads.data(listOf(TestWay("A", 0, 50, 2, 0.0 to 0.0, 0.0 to 9000.0))), linkMs = { 3_500 })
+        val c = map.due(TestRoads.lat(0.0), TestRoads.lon(0.0), 0.0, 80, route(0.0 to 0.0, 0.0 to 200.0, 300.0 to 200.0, toEnd = false)).first()
+        assertTrue(shows(c, 1_500.0, 200.0, 90.0))
+    }
+
+    @Test fun roadsAlongTheRouteAreKept() {
+        // Hai phố ngang giống hệt nhau, một cái sát quãng sắp rẽ vào, một cái ở phía trước nhưng xe không tới.
+        fun comb(x: Double, y: Double, n: Int) = (0..<60).map { TestWay("$n-$it", 0, 40, 1, x + it * 8 to y, x + it * 8 + 3 to y + 60, x + it * 8 to y + 120, roadClass = 9) }
+        val map = NearbyMap(TestRoads.data(comb(700.0, 420.0, 1) + comb(-240.0, 1_500.0, 2)), linkMs = { 3_500 })
+        val cut = map.due(TestRoads.lat(0.0), TestRoads.lon(0.0), 0.0, 80, route(0.0 to 0.0, 0.0 to 400.0, 8000.0 to 400.0)).first()
+        val kept = dots(map.messages(cut))
+        val (cx, cy) = metres(cut)
+        val along = kept.count { it.x + cx > 600 && it.y + cy < 700 }
+        assertTrue("$along trên ${kept.size}", kept.isNotEmpty() && along > kept.size * 0.9)
+    }
+
+    /** Vừa đổi mức nhìn mà mảnh thưa của lớp đó chưa gửi được khối nào: cắt ngay mảnh dày, đừng gửi mảnh thưa trước. */
+    @Test fun unsentSparsePieceIsReplacedAtOnce() {
+        var focus = 0
+        val m = NearbyMap(crowd, { true }, { 2_500 }, focus = { focus }, partial = { true }, firstWaiting = { true })
+        fun due() = m.due(TestRoads.lat(0.0), TestRoads.lon(0.0), 0.0, 80).map { it.layer.id }
+        assertEquals(listOf(0, 1), due())
+        focus = 1
+        assertEquals(listOf(1), due())
+        assertEquals(emptyList<Int>(), due())
     }
 }

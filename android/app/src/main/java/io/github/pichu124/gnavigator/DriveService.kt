@@ -166,6 +166,7 @@ class DriveService : Service() {
     private fun prepare(data: RoadData) {
         val vehicle = Roads.vehicle(this)
         engine = SafetyEngine(data, vehicle, WatchLink::offer).apply {
+            linkMs = WatchLink.relay::linkMs
             speak = { if (Voice.isOn(this@DriveService)) voice?.say(it.text) }
         }
         line?.clear(counted = false)
@@ -315,7 +316,7 @@ class DriveService : Service() {
         val e = engine ?: return
         if (!WatchLink.drawsMap) return
         if (WatchLink.takeFirstMap()) map.startOver()
-        for (cut in map.due(fix.lat, fix.lon, e.heading, e.speedKmh)) mapThread.execute {
+        for (cut in map.due(fix.lat, fix.lon, e.heading, e.speedKmh, e.planned)) mapThread.execute {
             val messages = map.messages(cut)
             handler.post { if (active) messages.forEach(WatchLink::offer) }
         }

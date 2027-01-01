@@ -319,10 +319,14 @@ class Relay(
     private fun next(): String? {
         // Cùng loại thì cái nào chờ lâu hơn đi trước: hai lớp bản đồ thay nhau, không lớp nào bị bỏ đói.
         // Lớp xa đổi rất thưa và ít khi cần gấp nên nhường hai lớp kia, nhưng không nhường mãi.
-        // Camera gửi trong vòng 2 km quanh xe nên vừa gửi xong thì chưa vội; chạy nhanh mà nó cứ đi trước thì bản đồ không kịp.
-        val freshCameras = delivered["p"]?.let { now() - it.at < CAMERAS_MS } == true
-        val order = if (now() < firstUntil) listOf(NEAR) + LOW else if (freshCameras) LOW - "p" + "p" else LOW
+        // Khối đầu của lớp đang xem là đủ để màn hết trống nên đi trước camera. Tuyến thì chỉ gửi một lần, đang chờ thì không
+        // chen trước nó, kể cả camera nếu đồng hồ đã có một danh sách.
         val watched = watchedLayer()?.let(::mapKind)
+        val order = (if (now() < firstUntil) listOf(NEAR) else emptyList()) + when {
+            pending.keys.none { it.startsWith("r:") } -> listOfNotNull(watched?.let { it + 0 }) + LOW
+            "p" in delivered -> listOf("r:") + LOW
+            else -> LOW
+        }
         val low = order.firstNotNullOfOrNull { prefix ->
             pending.entries.filter { it.key.startsWith(prefix) }.minWithOrNull(compareBy({ yields(it.key, now() - it.value.at, watched) }, { it.value.at }, { it.key }))?.key
         }
@@ -349,7 +353,6 @@ class Relay(
         val ALERTS = listOf(TURN, CAMERA, SPEED)
         val ORDER = ALERTS + listOf("c:end", "c:stop", "g", "s")
         val LOW = listOf("p", "r:", "b")
-        const val CAMERAS_MS = 25_000L
         const val NEAR = "b0:"
         const val FIRST_MS = 30_000L
         const val FAR = "b2:"

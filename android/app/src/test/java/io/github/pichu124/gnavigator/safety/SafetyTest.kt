@@ -246,6 +246,29 @@ class SafetyTest {
         assertEquals(2, (p[0]["q"] as List<*>).size)
     }
 
+    /** Đường truyền 3,5 giây một tin, 80 km/h: danh sách mất chừng nửa phút mới sang tới nơi, camera phải có từ trước đó. */
+    @Test fun camerasAreSentBeforeTheyAreNeeded() {
+        val cameras = (1..30).map { Triple(0.0, it * 300.0, 0) }
+        val e = SafetyEngine(data(listOf(TestWay("A", 0, 80, 2, 0.0 to 0.0, 0.0 to 12_000.0)), cameras), Vehicle.CAR, out::add)
+        e.linkMs = { 3_500 }
+        val sent = ArrayList<Pair<Int, List<Int>>>()
+        for (t in 0..300) {
+            out.clear()
+            e.onFix(Fix(lat(t * 22.2), lon(0.0), t * 1000L, 22.2, 0.0, 5.0))
+            @Suppress("UNCHECKED_CAST")
+            out.filter { it["k"] == "p" }.forEach { sent.add(t to it["q"] as List<Int>) }
+            val onWatch = sent.lastOrNull { it.first <= t - 25 }?.second ?: continue
+            for ((_, y) in cameras) if (y - t * 22.2 in 0.0..600.0) assertTrue("giây $t, camera ở $y", onWatch.any { Math.abs(it - lat(y) * 1e5) < 2 })
+        }
+        assertTrue("${sent.size} lần", sent.size in 2..12)
+    }
+
+    @Test fun cameraListIsNotRepeatedWhenNothingIsNew() {
+        val e = SafetyEngine(data(listOf(north), listOf(Triple(0.0, 600.0, 0))), Vehicle.CAR, out::add)
+        e.driveNorth(0.0, 0.0, 36, 130)
+        assertEquals(1, out.count { it["k"] == "p" })
+    }
+
     @Test fun demoDriveGoesOverLimitAndReachesCamera() {
         val a = TestWay("Đường Một", 1, 50, 2, 0.0 to 0.0, 0.0 to 700.0)
         val b = TestWay("Đường Một", 1, 50, 2, 0.0 to 700.0, 0.0 to 1500.0)

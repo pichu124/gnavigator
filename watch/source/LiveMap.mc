@@ -124,21 +124,25 @@ class LiveMap extends WatchUi.View {
     }
 
     // Mức càng xa dùng mảnh càng rộng, càng ít đường nhỏ. Mảnh cần dùng chưa tới, hoặc xe sắp chạy ra khỏi nó mà mảnh
-    // mới chưa tới, thì dùng tạm mảnh khác. Mảnh mới tới được vài khối thì dùng khi mảnh cũ không còn phủ hết màn.
+    // mới chưa tới, thì dùng tạm mảnh khác. Mảnh mới tới được vài khối thì dùng khi mảnh cũ không còn phủ hết màn,
+    // hoặc khi nó đã nhiều đường hơn mảnh cũ.
     private function layer() as RoadPiece? {
         var order = LAYERS[_zoom] as Array<Number>;
         var any = null;
         for (var i = 0; i < order.size(); i++) {
             var p = _session.pieces[order[i]];
-            if (p != null && covers(p)) {
+            var q = _session.coming[order[i]];
+            if (q != null && !covers(q)) {
+                q = null;
+            }
+            if (p != null && covers(p) && (q == null || q.points.size() <= p.points.size())) {
                 return p;
             }
-            var q = _session.coming[order[i]];
-            if (q != null && covers(q)) {
+            if (q != null) {
                 return q;
             }
             if (any == null) {
-                any = (p != null) ? p : q;
+                any = (p != null) ? p : _session.coming[order[i]];
             }
         }
         return any;

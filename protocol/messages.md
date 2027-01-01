@@ -67,7 +67,10 @@ Hai rung tới sát nhau thì đồng hồ rung xong kiểu trước, nghỉ m�
 
 | Khoá | Kiểu | Ý nghĩa |
 |---|---|---|
-| `q` | mảng số | tối đa 12 điểm trong 2 km: vĩ độ, kinh độ xen kẽ, đơn vị 1/100000 độ. Gửi lại sau mỗi 500 m. Chỉ có camera chắc chắn |
+| `q` | mảng số | tối đa 24 điểm trong 2 km quanh quãng xe sắp đi: vĩ độ, kinh độ xen kẽ, đơn vị 1/100000 độ, gần trước. Chỉ có camera chắc chắn |
+
+Quãng sắp đi là quãng xe chạy trong lúc gửi 8 tin, thẳng theo hướng đi. Gửi lại khi trong 700 m quanh quãng đó có camera đồng hồ chưa có, hoặc đã đi 1 km;
+không sớm hơn 250 m và không gửi lại danh sách y như cũ.
 
 ## `r` hình tuyến (điện thoại → đồng hồ)
 
@@ -105,14 +108,17 @@ Chỗ dày đường thì bỏ bớt đường nhỏ ở xa trước. Khi một 
 Mảnh phải tới trước khi xe ra khỏi mảnh cũ, nên điện thoại tính xe chạy được bao nhiêu mét trong lúc gửi một tin. Số đó càng lớn thì tâm mảnh
 càng lệch tới trước (phía sau xe vẫn đủ một màn), và mảnh sau cắt sớm hơn cột "Cắt lại sau" nếu mảnh đang có sắp không còn che hết màn.
 Từ 40 m một tin (80 km/h ở 1,8 giây, 50 km/h ở 2,9 giây; về lại khi dưới 30 m) thì lớp gần dùng cỡ 1700 m, mỗi mảnh chỉ một khối 120 điểm, và chỉ cắt
-lại khi sắp hết mảnh. Mảnh đang gửi dở không bị thay, trừ khi nó có tới cũng không còn che hết màn. Camera (`p`) vừa gửi trong 25 giây thì nhường bản đồ.
+lại khi sắp hết mảnh. Mảnh đang gửi dở không bị thay, trừ khi nó có tới cũng không còn che hết màn, hoặc là mảnh một khối chưa đi mà lớp đó vừa được xem.
+
+Có tuyến (app tự dẫn, hoặc khúc quanh chỗ rẽ khi Google Maps dẫn) thì mảnh đặt theo tuyến: gom các màn hình dọc quãng sắp đi cho tới khi khung đầy rồi lấy
+tâm khung, và giữ trước các đường gần quãng đó. Không có tuyến thì theo hướng thẳng.
 
 Chỉ gửi khi biết app đồng hồ đủ mới: đã nghe lời chào `hi`, hoặc Connect IQ báo
 từ bản 4 trở lên. Lớp `2` chỉ gửi khi lời chào gần nhất có `l` từ 3 trở lên, và nhường hai lớp kia đi trước, tối đa 2 phút.
 
 Đồng hồ báo mức nhìn (`z` trong `hi`, `pg`) thì lớp của mức đó (`0`, `1`: gần; `2`: rộng; `3`: xa) đi trước hai lớp kia (lớp rộng chờ tối đa 40 giây,
-lớp xa 2 phút), và khi đường truyền không kịp xe thì riêng nó được 3 khối thay vì 1. Với đồng hồ này, khối nào cũng vẽ riêng được (không nét nào vắt qua hai khối) và khối
-đầu giữ những đường đáng nhất, nên đồng hồ dùng ngay khối vừa tới khi mảnh cũ không còn phủ hết màn; khối đầu vẽ sau cùng để đường lớn đè lên.
+lớp xa 2 phút), khối đầu của nó đi trước camera (trừ khi đang có tuyến chờ gửi), và khi đường truyền không kịp xe thì riêng nó được 3 khối thay vì 1. Với đồng hồ này, khối nào cũng vẽ riêng được (không nét nào vắt qua hai khối) và khối
+đầu giữ những đường đáng nhất, nên đồng hồ dùng ngay khối vừa tới khi mảnh cũ không còn phủ hết màn hoặc ít đường hơn; khối đầu vẽ sau cùng để đường lớn đè lên.
 
 | Khoá | Kiểu | Ý nghĩa |
 |---|---|---|

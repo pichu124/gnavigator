@@ -212,16 +212,29 @@ class RelayTest {
         assertEquals(false, relay.mapWaiting(0))
     }
 
-    /** Chạy nhanh thì danh sách camera đổi liên tục; nó chiếm hết lượt thì mảnh bản đồ không tới kịp. */
-    @Test fun freshCamerasYieldToTheMap() {
-        fun p(n: Int) = mapOf<String, Any>("v" to 1, "k" to "p", "q" to listOf(n, n))
-        relay.offer(p(1)); relay.onComplete(true)
-        clock = 20_000
-        relay.offer(s(50)); relay.offer(b(0, 4, 0)); relay.offer(p(2)); finish()
-        assertEquals(listOf(p(1), s(50), b(0, 4, 0), p(2)), out.toList())
-        out.clear(); clock = 70_000
-        relay.offer(s(60)); relay.offer(b(0, 5, 0)); relay.offer(p(3)); finish()
-        assertEquals("đã lâu thì camera đi trước", listOf(s(60), p(3), b(0, 5, 0)), out.toList())
+    private fun p(n: Int) = mapOf<String, Any>("v" to 1, "k" to "p", "q" to listOf(n, n))
+
+    /** Một khối là đủ để màn hết trống, camera chờ thêm một lượt được; các khối sau của mảnh thì không gấp bằng. */
+    @Test fun firstChunkOfTheWatchedLayerLeads() {
+        relay.mapFocus = 1
+        relay.offer(s(50))
+        relay.offer(b(0, 4, 0)); relay.offer(p(1))
+        for (i in 0..1) relay.offer(b(1, 5, i))
+        finish()
+        assertEquals(listOf(s(50), b(1, 5, 0), p(1), b(1, 5, 1), b(0, 4, 0)), out.toList())
+        out.clear(); relay.mapHidden = true
+        relay.offer(s(60)); relay.offer(b(1, 6, 0)); relay.offer(p(2)); finish()
+        assertEquals("trang bản đồ đóng thì như cũ", listOf(s(60), p(2), b(1, 6, 0)), out.toList())
+    }
+
+    /** App đồng hồ vừa mở thì tuyến đã phải đợi mảnh gần; đừng bắt nó đợi thêm mảnh sau và danh sách camera thứ hai. */
+    @Test fun waitingRouteIsNotOvertaken() {
+        relay.mapFocus = 1
+        relay.offer(s(50)); relay.offer(b(1, 5, 0)); relay.offer(p(1)); relay.offer(r(1, 0)); finish()
+        assertEquals(listOf(s(50), p(1), r(1, 0), b(1, 5, 0)), out.toList())
+        out.clear()
+        relay.offer(s(60)); relay.offer(p(2)); relay.offer(r(2, 0)); finish()
+        assertEquals(listOf(s(60), r(2, 0), p(2)), out.toList())
     }
 
     @Test fun watchedLayerGoesFirstButNotForever() {
@@ -233,8 +246,9 @@ class RelayTest {
         assertEquals(listOf(s(50), b(1, 5, 0), b(1, 5, 1), b(0, 4, 0), b(2, 6, 0)), out.toList())
         out.clear()
         relay.offer(s(60)); relay.offer(b(0, 7, 0)); clock = 42_000
-        relay.offer(b(1, 8, 0)); finish()
-        assertEquals("chờ quá 40 giây thì được đi", listOf(s(60), b(0, 7, 0), b(1, 8, 0)), out.toList())
+        for (i in 0..1) relay.offer(b(1, 8, i))
+        finish()
+        assertEquals("chờ quá 40 giây thì đi trước các khối sau", listOf(s(60), b(1, 8, 0), b(0, 7, 0), b(1, 8, 1)), out.toList())
     }
 
     @Test fun nothingIsWatchedWhileTheMapIsClosed() {

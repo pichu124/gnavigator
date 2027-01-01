@@ -2,6 +2,7 @@ package io.github.pichu124.gnavigator.link
 
 import io.github.pichu124.gnavigator.Protocol
 import io.github.pichu124.gnavigator.safety.Geo
+import io.github.pichu124.gnavigator.safety.Planned
 import io.github.pichu124.gnavigator.safety.RoadData
 import kotlin.math.PI
 import kotlin.math.abs
@@ -51,8 +52,8 @@ class NearbyMap(
         val behindM get() = 0.64 * screenM
     }
 
-    /** Một mảnh cần cắt: lớp nào, tâm ở đâu, xe ở đâu so với tâm (mét), và nhiều nhất mấy khối (0: theo đường truyền). */
-    class Cut(val layer: Layer, val lat: Double, val lon: Double, val carE: Double = 0.0, val carN: Double = 0.0, val chunks: Int = 0)
+    /** Một mảnh cần cắt: lớp nào, tâm ở đâu, [way] vài chỗ trên quãng xe sắp đi (mét so với tâm), và nhiều nhất mấy khối (0: theo đường truyền). */
+    class Cut(val layer: Layer, val lat: Double, val lon: Double, val way: List<Pair<Double, Double>> = listOf(0.0 to 0.0), val chunks: Int = 0)
 
     private class Last(val cut: Cut, val carLat: Double, val carLon: Double)
 
@@ -64,19 +65,20 @@ class NearbyMap(
     /** App đồng hồ vừa mở, chưa có hình gì: gửi trước một mảnh gần nhỏ, sang hết rồi [due] tự cắt mảnh đủ. */
     fun startOver() { small = true }
 
-    /** Những mảnh cần cắt vì xe đã đi đủ xa; gọi mỗi khi có vị trí mới. [heading] null: chưa rõ hướng. */
-    fun due(lat: Double, lon: Double, heading: Double?, kmh: Int): List<Cut> {
+    /** Những mảnh cần cắt vì xe đã đi đủ xa; gọi mỗi khi có vị trí mới. [heading] null: chưa rõ hướng; [route] null: không biết xe rẽ đâu. */
+    fun due(lat: Double, lon: Double, heading: Double?, kmh: Int, route: Planned? = null): List<Cut> {
         // Trong lúc gửi một tin xe chạy được bao nhiêu mét: số này quyết định mảnh có tới kịp không.
         val perMessage = kmh / 3.6 * linkMs() / 1000
         rush = perMessage >= (if (rush) RUSH_END_M else RUSH_M)
         fast = rush || kmh >= (if (fast) SLOW_KMH else FAST_KMH)
         val first = small
         small = false
-        val h = (heading ?: 0.0) * PI / 180
-        fun ahead(m: Double) = Pair(lat + m * cos(h) / M_PER_DEG, lon + m * sin(h) / (M_PER_DEG * cos(lat * PI / 180)))
-        /** Chỗ cách xe [m] mét theo hướng đang đi có nằm trong mảnh không. */
-        fun covers(c: Cut, m: Double) = ahead(if (heading == null) 0.0 else m).let { (y, x) -> Geo.offset(c.lat, c.lon, y, x) }
-            .let { (x, y) -> max(abs(x), abs(y)) <= c.layer.radiusM }
+        val coming = Coming(lat, lon, heading, route)
+        /** Xe đi thêm [m] mét nữa thì màn hình có còn nằm trong mảnh không. */
+        fun covers(c: Cut, m: Double): Boolean {
+            val (x0, y0) = Geo.offset(c.lat, c.lon, lat, lon)
+            return (0..2).all { k -> coming.view(m * k / 2, c.layer).let { (x, y, half) -> max(abs(x0 + x), abs(y0 + y)) + half <= c.layer.radiusM } }
+        }
         val near = if (first) (if (fast) FAST_FIRST else NEAR_FIRST) else if (fast) NEAR_FAST else NEAR_SLOW
         return listOfNotNull(near, WIDE, if (far()) FAR else null).mapNotNull { layer ->
             val old = last[layer.id]
@@ -87,8 +89,9 @@ class NearbyMap(
                 old == null || (first && layer === near) -> true
                 // Cắt mảnh mới là huỷ mảnh đang gửi dở: chỉ làm khi mảnh đó có tới cũng không còn che hết màn, hoặc nó
                 // đã có khối đầu (vẽ được rồi) mà tới hạn cắt mảnh sau.
-                (if (partial()) firstWaiting else waiting)(layer.id) -> !covers(old.cut, layer.aheadM)
-                !covers(old.cut, layer.aheadM + run) -> true
+                (if (partial()) firstWaiting else waiting)(layer.id) ->
+                    !covers(old.cut, 0.0) || (rush && watched && old.cut.chunks == 1)
+                !covers(old.cut, run) -> true
                 waiting(layer.id) -> false
                 // Mỗi lượt gửi đều quý: mảnh còn dùng được thì để nguyên, trừ mảnh thưa ở đúng lớp đang xem.
                 rush -> watched && old.cut.chunks == 1
@@ -97,8 +100,105 @@ class NearbyMap(
             if (!now) return@mapNotNull null
             // Đẩy tâm tới trước thêm quãng đó, miễn là phía sau xe vẫn còn trong mảnh.
             val lead = if (heading == null) 0.0 else min(layer.leadM + run, max(layer.leadM, layer.radiusM - layer.behindM))
-            val (y, x) = ahead(lead)
-            Cut(layer, y, x, -lead * sin(h), -lead * cos(h), chunks).also { last[layer.id] = Last(it, lat, lon) }
+            val (x, y, way) = coming.centre(layer, lead)
+            Cut(layer, lat + y / M_PER_DEG, lon + x / (M_PER_DEG * cos(lat * PI / 180)), way, chunks).also { last[layer.id] = Last(it, lat, lon) }
+        }
+    }
+
+    /** Quãng đường xe sắp đi, mét so với xe: theo tuyến nếu biết, hết tuyến hoặc không biết thì thẳng theo hướng đi. */
+    private class Coming(lat: Double, lon: Double, private val heading: Double?, route: Planned?) {
+        private val xs = ArrayList<Double>()
+        private val ys = ArrayList<Double>()
+        private val at = ArrayList<Double>()
+        private val stops = route != null && route.toEnd
+
+        init {
+            add(0.0, 0.0)
+            if (route != null) for (i in route.at + 1 until route.lat.size) {
+                if (route.metersAt[i] - route.progressM < SETTLE_M) continue // sát xe thì hướng nối tới đó không đáng tin
+                Geo.offset(lat, lon, route.lat[i], route.lon[i]).let { (x, y) -> add(x, y) }
+                if (at.last() > MAX_M) break
+            }
+        }
+
+        private fun add(x: Double, y: Double) {
+            at.add(if (at.isEmpty()) 0.0 else at.last() + Geo.hypot(x - xs.last(), y - ys.last()))
+            xs.add(x)
+            ys.add(y)
+        }
+
+        private val onRoute = xs.size > 1
+
+        fun point(m: Double): Pair<Double, Double> {
+            if (heading == null && !onRoute) return 0.0 to 0.0
+            if (m > at.last() || !onRoute) {
+                val h = (if (onRoute) Geo.bearing(xs.last() - xs[xs.size - 2], ys.last() - ys[ys.size - 2]) else heading!!) * PI / 180
+                val over = if (onRoute && stops) 0.0 else m - at.last()
+                return xs.last() + over * sin(h) to ys.last() + over * cos(h)
+            }
+            val i = at.binarySearch(m).let { if (it < 0) -it - 2 else it }.coerceIn(0, at.size - 2)
+            val t = (m - at[i]) / (at[i + 1] - at[i]).coerceAtLeast(0.01)
+            return xs[i] + (xs[i + 1] - xs[i]) * t to ys[i] + (ys[i + 1] - ys[i]) * t
+        }
+
+        /** Hướng màn hình khi xe ở mét thứ [m]: hướng đi trong vài chục mét tới, không theo từng khúc gấp nhỏ. */
+        private fun bearing(m: Double): Double? {
+            if (!onRoute || (m == 0.0 && heading != null)) return heading
+            val (x, y) = point(m + 30)
+            val (a, b) = point(m - if (stops && m >= at.last() - 30) 30 else 0)
+            return Geo.bearing(x - a, y - b)
+        }
+
+        /**
+         * Màn hình lúc xe ở mét thứ [m]: tâm và nửa cạnh, như covers() của LiveMap.mc. Không có tuyến thì mảnh nằm dọc
+         * hướng đi, hai bên luôn đủ rộng: chỉ xét chỗ xa nhất phía trước.
+         */
+        fun view(m: Double, layer: Layer): Triple<Double, Double, Double> {
+            val (x, y) = point(m)
+            val h = (bearing(m) ?: return Triple(x, y, 0.0)) * PI / 180
+            val half = if (onRoute) layer.screenM else 0.0
+            val ahead = layer.aheadM - half
+            return Triple(x + ahead * sin(h), y + ahead * cos(h), half)
+        }
+
+        /** Tâm mảnh, và vài chỗ trên quãng xe sắp đi so với tâm đó. [lead]: tâm cách xe chừng này nếu đường thẳng. */
+        fun centre(layer: Layer, lead: Double): Triple<Double, Double, List<Pair<Double, Double>>> {
+            if (!onRoute) {
+                val (x, y) = point(lead)
+                return Triple(x, y, (0..4).map { k -> point(lead * k / 2).let { (a, b) -> a - x to b - y } })
+            }
+            // Theo tuyến: gom thêm màn hình ở từng chỗ trên tuyến cho tới khi khung đầy.
+            val size = 2 * (lead + layer.behindM)
+            var x0 = 0.0
+            var x1 = 0.0
+            var y0 = 0.0
+            var y1 = 0.0
+            val way = ArrayList<Pair<Double, Double>>()
+            val step = layer.radiusM / 8
+            var m = 0.0
+            while (m <= 4 * layer.radiusM) { // tuyến vòng vèo một chỗ thì khung không bao giờ đầy
+                val p = point(m)
+                val (a, b, half) = view(m, layer)
+                val a0 = min(x0, a - half)
+                val a1 = max(x1, a + half)
+                val b0 = min(y0, b - half)
+                val b1 = max(y1, b + half)
+                if (m > 0 && max(a1 - a0, b1 - b0) > size) break
+                x0 = a0
+                x1 = a1
+                y0 = b0
+                y1 = b1
+                way.add(p)
+                m += step
+            }
+            val x = (x0 + x1) / 2
+            val y = (y0 + y1) / 2
+            return Triple(x, y, way.map { (a, b) -> a - x to b - y })
+        }
+
+        private companion object {
+            const val SETTLE_M = 15.0
+            const val MAX_M = 25_000.0
         }
     }
 
@@ -303,10 +403,8 @@ class NearbyMap(
         return Line(line.kind, DoubleArray(at.size) { line.xs[at[it]] }, DoubleArray(at.size) { line.ys[at[it]] })
     }
 
-    /** Mét từ quãng xe sắp đi (từ chỗ xe, qua tâm mảnh, tới đầu kia) tới chỗ gần nhất của nét; lấy năm điểm trên quãng đó. */
-    private fun distance(l: Line, cut: Cut) = (0..4).minOf { k ->
-        val x = cut.carE * (1 - k / 2.0)
-        val y = cut.carN * (1 - k / 2.0)
+    /** Mét từ quãng xe sắp đi tới chỗ gần nhất của nét. */
+    private fun distance(l: Line, cut: Cut) = cut.way.minOf { (x, y) ->
         (0 until l.size - 1).minOf { toSegment(x, y, l.xs[it], l.ys[it], l.xs[it + 1], l.ys[it + 1]) }
     }
 

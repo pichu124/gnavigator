@@ -5,6 +5,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -65,6 +66,9 @@ class SafetyEngine(
     private var lastStateAt = NEVER
     private var movedAt = NEVER
     private var pointsAt: Fix? = null
+    private var points: Set<Camera> = emptySet() // những camera đã gửi lần gần nhất
+    /** Gửi một tin sang đồng hồ mất bao lâu. */
+    var linkMs: () -> Long = { 0 }
     private var shownAt: Fix? = null
 
     fun onFix(fix: Fix) {
@@ -335,18 +339,30 @@ class SafetyEngine(
     }
 
     /**
-     * Camera quanh đây cho trang bản đồ; gửi lại khi đã đi đủ xa. Bản đồ của đồng hồ chỉ có một kiểu ghim
-     * nên không gửi camera chưa chắc chắn, để không nhầm với camera thật.
+     * Camera quanh đây cho trang bản đồ, gần quãng xe sắp đi trước. Gửi lại khi sắp tới camera mà đồng hồ chưa có: đường
+     * truyền chậm thì phải gửi từ sớm. Bản đồ của đồng hồ chỉ có một kiểu ghim nên không gửi camera chưa chắc chắn, để
+     * không nhầm với camera thật.
      */
     private fun sendCamerasNearby(fix: Fix) {
         val at = pointsAt
-        if (at != null && distance(at, fix) < POINTS_MOVE_M) return
-        pointsAt = fix
+        val moved = if (at == null) Double.MAX_VALUE else distance(at, fix)
+        if (moved < POINTS_MOVE_M) return
+        val run = if (heading == null) 0.0 else min(speed * linkMs() / 1000 * POINTS_TURNS, POINTS_RADIUS_M)
+        val h = Math.toRadians(heading ?: 0.0)
         val near = data.cameras.filter { it.sure }
-            .map { c -> c to Geo.offset(fix.lat, fix.lon, c.lat, c.lon).let { (x, y) -> Geo.hypot(x, y) } }
+            .map { c ->
+                val (x, y) = Geo.offset(fix.lat, fix.lon, c.lat, c.lon)
+                val along = (x * sin(h) + y * cos(h)).coerceIn(0.0, run)
+                c to Geo.hypot(x - along * sin(h), y - along * cos(h))
+            }
             .filter { it.second <= POINTS_RADIUS_M }
             .sortedBy { it.second }
             .take(POINTS_MAX)
+        if (moved < POINTS_FAR_M && near.none { (c, m) -> m <= POINTS_SOON_M && c !in points }) return
+        val now = near.mapTo(HashSet()) { it.first }
+        if (at != null && now == points) return
+        pointsAt = fix
+        points = now
         val q = ArrayList<Int>()
         for ((c, _) in near) {
             q.add((c.lat * 1e5).roundToInt())
@@ -397,8 +413,11 @@ class SafetyEngine(
         const val STATE_EVERY_MS = 900L // GPS cho một vị trí mỗi giây, có khi sớm hơn vài chục ms
         const val STILL_M = 4.0
         val URGENT = listOf("lim", "c", "o", "rn")
-        const val POINTS_MOVE_M = 500.0
+        const val POINTS_MOVE_M = 250.0 // chưa đi được chừng này thì đừng gửi lại, để dành lượt cho bản đồ
+        const val POINTS_FAR_M = 1_000.0 // nhìn rộng thì thấy cả camera ở xa
+        const val POINTS_SOON_M = 700.0
+        const val POINTS_TURNS = 8 // từ lúc phát tới lúc sang tới nơi thường mất bằng chừng mấy tin
         const val POINTS_RADIUS_M = 2_000.0
-        const val POINTS_MAX = 12
+        const val POINTS_MAX = 24
     }
 }
