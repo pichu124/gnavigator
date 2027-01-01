@@ -73,11 +73,11 @@ Gói điền số cho đường chưa có (`gnavtools/tocdo.py`): chỉ quãng n
 
     cd <gnavigator>/tools && python -m gnavtools.goi <maps>/app/maps.sqlite --out <tạm>/thu.gnav --duong <roads.bin> --can-soat <tạm>/can-soat.csv
 
-Xem ảnh từng biển trong `can-soat.csv`, ghi vào `<maps>/soat/toc-do.csv` là `dùng` hoặc `bỏ` (biển phụ xe tải, giá treo theo làn, cổng, công trường, không đọc được), chạy lại tới khi còn 0. `toc-do-de.csv` là các đường lấy số theo biển thay số bản đồ: chỉ thêm khi chắc bản đồ sai.
+Xem ảnh từng biển trong `can-soat.csv`, ghi vào `<maps>/soat/toc-do.csv` là `dùng` hoặc `bỏ` (biển phụ xe tải, giá treo theo làn, cổng, công trường, không đọc được), chạy lại tới khi còn 0. Danh sách gồm cả biển đã xem mà trái với số bản đồ. Biển rõ số, không biển phụ, đúng đường thì thêm đường đó vào `toc-do-de.csv` để lấy theo biển; không thì ghi biển là `bỏ`. Thứ tự tin: biển thật ở hai đầu quãng đường, rồi văn bản công bố, rồi số bản đồ, rồi mức theo luật.
 
 ## Gộp và gắn lại biển khi dựng gói
 
-`goi.py` gộp các điểm cùng loại, cùng số, lệch chiều dưới 60 độ, cách nhau tới 25 m (một cột chụp từ nhiều chuyến xe). Biển dừng lại, nhường đường ghi theo đường lớn mà cạnh đó có ngõ nối vào thì đổi về chiều từ ngõ ra (`sidesigns.py`), app không vẽ. Kho vẫn giữ đủ mọi điểm. Cột `truoc_gop` trong nhật ký là số điểm trước khi gộp, `chot.py` dùng nó để phát hiện gói hụt.
+`goi.py` gộp các điểm cùng loại, cùng số, lệch chiều dưới 60 độ, cách nhau tới 40 m (một cột chụp từ nhiều chuyến xe); khác chiều mà cách dưới 25 m thì giữ để báo nhưng chỉ vẽ một. Biển dừng lại, nhường đường ghi theo đường lớn mà cạnh đó có ngõ nối vào thì đổi về chiều từ ngõ ra (`sidesigns.py`), không vẽ. Đừng làm vậy với biển cấm rẽ: đã xem ảnh, phần lớn gắn đúng đường. Kho vẫn giữ đủ mọi điểm. Cột `truoc_gop` trong nhật ký là số điểm trước khi gộp, `chot.py` dùng nó để phát hiện gói hụt.
 
 ## Nhớ
 

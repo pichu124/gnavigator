@@ -261,13 +261,15 @@ def read_signs(db: sqlite3.Connection, reviewed: Path) -> list[Sign]:
 
 
 def fills(net: Network, signs: list[Sign], override: set[tuple[str, int, int]]) -> tuple[dict[Side, Fill], list[Sign]]:
-    """(giới hạn được điền, các biển còn phải xem ảnh mới điền tiếp được)."""
+    """(giới hạn được điền, các biển còn phải xem ảnh hoặc trái với số bản đồ mà chưa ai quyết)."""
     use, todo = {}, []
     for (w, d), f in net.between(signs).items():
         old = net.ways[w].limit(d)
-        if old == f.kmh or (old and (net.ways[w].name, f.kmh, old) not in override):
+        if old == f.kmh:
             continue
-        unseen = [s for s in f.signs if not s.reviewed]
+        # Bản đồ ghi số khác: chờ người xem quyết, không lặng lẽ bỏ qua. Biển đúng thì thêm đường vào override, biển sai thì "bỏ".
+        disputed = bool(old) and (net.ways[w].name, f.kmh, old) not in override
+        unseen = [s for s in f.signs if disputed or not s.reviewed]
         if unseen:
             todo += [s for s in unseen if s not in todo]
         else:

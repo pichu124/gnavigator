@@ -56,7 +56,10 @@ enum class SignKind(val label: String, val shape: Shape, val only: Vehicle? = nu
     MOTOR_ROAD("Đường, làn dành cho ô tô", Shape.INFO, only = Vehicle.MOTORCYCLE),
     NO_MOTORCYCLE("Cấm xe máy", Shape.BAN, only = Vehicle.MOTORCYCLE),
     NO_CAR_MOTORCYCLE("Cấm ô tô và xe máy", Shape.BAN),
-    DEAD_END("Có đường cụt", Shape.INFO);
+    DEAD_END("Có đường cụt", Shape.INFO),
+    ACCIDENTS("Đoạn hay xảy ra tai nạn", Shape.DANGER),
+    ROLLOVER("Đoạn xe dễ bị lật", Shape.DANGER),
+    TWO_WAY_CROSS("Giao với đường hai chiều", Shape.DANGER);
 
     /**
      * Có vẽ trên bản đồ không. Biển cấm rẽ phủ kín các nút lớn, biển nguy hiểm trùng hình với chỗ hay phạt tốc độ:
@@ -79,11 +82,10 @@ enum class SignKind(val label: String, val shape: Shape, val only: Vehicle? = nu
 }
 
 /** [travel]: chiều xe đi mà biển nhắm tới (độ, 0 = bắc). [conditional]: có biển phụ (giờ, loại xe) mà app không đọc được.
- * [sideRoad]: biển dừng, nhường đường ở đầu ngõ, chỉ của xe từ ngõ ra. */
+ * [hidden]: không vẽ trên bản đồ, vì là biển đầu ngõ (chỉ của xe từ ngõ ra) hoặc chỗ đó đã vẽ một biển y hệt; vẫn báo khi sắp tới. */
 class RoadSign(val lat: Double, val lon: Double, val kind: SignKind, val kmh: Int, val travel: Double, val conditional: Boolean,
-               val sideRoad: Boolean = false) {
-    /** Biển đầu ngõ không vẽ: nhìn từ đường lớn thì tưởng của mình. Xe từ ngõ ra vẫn được báo khi sắp tới. */
-    val onMap get() = kind.onMap && !sideRoad
+               val hidden: Boolean = false) {
+    val onMap get() = kind.onMap && !hidden
     fun appliesTo(v: Vehicle) = kind.only == null || kind.only == v
     fun sameAs(o: RoadSign) = kind == o.kind && kmh == o.kmh
     fun metersTo(o: RoadSign) = Geo.offset(lat, lon, o.lat, o.lon).let { (x, y) -> Geo.hypot(x, y) }

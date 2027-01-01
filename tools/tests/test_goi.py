@@ -97,9 +97,20 @@ def test_mot_cot_chup_tu_hai_chuyen_la_mot_bien():
     a = (21_000_000, 105_800_000, stop, 0, 50, 0)
     gan = (21_000_150, 105_800_000, stop, 0, 90, goi.PLATE)  # 17 m, lệch 40 độ
     assert goi.merged([a, gan]) == [(*a[:5], goi.PLATE)]
-    for khac in ((21_000_300, 105_800_000, stop, 0, 50, 0), (21_000_100, 105_800_000, stop, 0, 230, 0), (21_000_100, 105_800_000, kmh, 50, 50, 0)):
+    for khac in ((21_000_400, 105_800_000, stop, 0, 50, 0), (21_000_100, 105_800_000, stop, 0, 230, 0), (21_000_100, 105_800_000, kmh, 50, 50, 0)):
         assert goi.merged([a, khac]) == [a, khac], "xa hơn, ngược chiều, hoặc khác loại thì là biển khác"
     assert len(goi.merged([(*a[:2], kmh, 50, 50, 0), (*a[:2], kmh, 60, 50, 0)])) == 2
+
+
+def test_ghi_khac_chieu_thi_giu_de_bao_nhung_chi_ve_mot():
+    kmh = goi.KINDS["speed_limit"]
+    a, nguoc, xa = (21_000_000, 105_800_000, kmh, 30, 50, 0), (21_000_150, 105_800_000, kmh, 30, 230, goi.PLATE), (21_000_300, 105_800_000, kmh, 30, 230, 0)
+    assert goi.one_mark([a, nguoc]) == [a, (*nguoc[:5], goi.PLATE | goi.HIDE)]
+    assert goi.one_mark([a, xa]) == [a, xa]
+    khac_so = (*nguoc[:3], 50, 230, 0)
+    assert goi.one_mark([a, khac_so]) == [a, khac_so]
+    an = (*a[:5], goi.HIDE)  # biển đầu ngõ đã ẩn thì không che biển của đường lớn
+    assert goi.one_mark([an, nguoc]) == [an, nguoc]
 
 
 def test_bien_dung_lai_dau_ngo_la_cua_xe_tu_ngo_ra():

@@ -8,7 +8,7 @@ quyết định dùng trên máy mình (31/12/2026). Repo và APK đều công k
 Định dạng (số nguyên big-endian; đọc bằng android/app/.../safety/SignPack.kt):
     "GNSG", u16 phiên bản, chuỗi ghi chú nguồn (u16 độ dài byte + UTF-8)
     u32 số biển, mỗi biển: i32 lat, i32 lon (độ x 1e6), u8 loại (KINDS), u8 km/h (0: không có số),
-        u16 chiều xe đi mà biển nhắm tới (độ, 0 = bắc), u8 cờ (1: có biển phụ kèm điều kiện; 2: biển của đường nhánh, app không vẽ)
+        u16 chiều xe đi mà biển nhắm tới (độ, 0 = bắc), u8 cờ (1: có biển phụ kèm điều kiện; 2: app không vẽ, vì là biển của đường nhánh hoặc chỗ đó đã vẽ một biển y hệt)
     u32 số camera, mỗi camera: i32 lat, i32 lon
     u32 số đường có giới hạn suy từ biển (tocdo.py), mỗi đường: i32 lat, lon điểm đầu, i32 lat, lon điểm cuối, u16 số điểm
         (để app nhận ra đường trong roads.bin), u8 km/h theo chiều vẽ, u8 km/h chiều ngược (0: không đổi). App trước 0.8.5 bỏ qua phần này.
@@ -33,9 +33,12 @@ VERSION = 1
 SCHEMA = "2"  # schema_version của maps.sqlite
 MIN_LEVEL = 2
 MIN_KMH = 20  # biển 5, 10, 15 phần lớn ở cổng cơ quan, bãi xe, không phải của đường đang chạy
-PLATE, SIDE = 1, 2
-SAME_M = 25.0  # cùng một cột chụp từ hai chuyến xe thì vị trí thường lệch 10-20 m
+PLATE, HIDE = 1, 2
+# Cùng một cột chụp từ hai chuyến xe thường lệch 10-20 m, có khi tới 40 m. Hai cột thật giống hệt nhau, cùng chiều, trong tầm đó
+# gộp cũng không mất cảnh báo: app vốn chỉ báo một lần cho các biển giống nhau trong 80 m (SAME_SIGN_M).
+SAME_M = 40.0
 SAME_TURN = 60
+SAME_SPOT_M = 25.0  # khác chiều thì giữ cả hai để báo cho xe từng chiều, nhưng chỉ vẽ một
 
 # Mã loại, trùng với SignKind trong SignPack.kt; chỉ thêm vào cuối. Không lấy biển có ở khắp nơi (chỗ sang đường, giao nhau),
 # biển chỉ dành cho xe tải, và biển chiều cao, tải trọng vì kho không có số.
@@ -50,6 +53,7 @@ KINDS = {k: i + 1 for i, k in enumerate([
     "animals", "cyclists", "only_left", "only_right", "only_straight",
     "only_left_or_right", "only_straight_or_left", "only_straight_or_right", "no_straight_or_turn", "motor_road",
     "no_motorcycle", "no_car_motorcycle", "dead_end",
+    "accident_area", "rollover_risk", "two_way_crossing",
 ])}
 
 Sign = tuple[int, int, int, int, int, int]
@@ -85,9 +89,9 @@ def signs(db: sqlite3.Connection, gone: Gone = {}, net: sidesigns.Junctions | No
             continue
         at, flags = (round(lat * 1e6), round(lon * 1e6)), PLATE if plate else 0
         if net and kind in ("stop", "give_way") and (own := net.side_road(at, deg)) is not None:
-            deg, flags = round(own), flags | SIDE
+            deg, flags = round(own), flags | HIDE
         out.append((*at, KINDS[kind], kmh or 0 if kind == "speed_limit" else 0, deg % 360, flags))
-    return sorted(merged(out) if merge else out)
+    return sorted(one_mark(merged(out)) if merge else out)
 
 
 def merged(found: list[Sign]) -> list[Sign]:
@@ -104,6 +108,22 @@ def merged(found: list[Sign]) -> list[Sign]:
         else:
             kept[twin] = (*kept[twin][:5], kept[twin][5] | s[5])
     return kept
+
+
+def one_mark(found: list[Sign]) -> list[Sign]:
+    """Chỗ có nhiều biển cùng loại, cùng số (ghi khác chiều nhau) thì chỉ một biển được vẽ."""
+    out: list[Sign] = []
+    drawn: dict[tuple[int, int], list[Sign]] = {}
+    for s in found:
+        r, c = s[0] // 500, s[1] // 500
+        if not s[5] & HIDE:
+            if any(o[2:4] == s[2:4] and tocdo.metres(o[:2], s[:2]) <= SAME_SPOT_M
+                   for a in (-1, 0, 1) for b in (-1, 0, 1) for o in drawn.get((r + a, c + b), ())):
+                s = (*s[:5], s[5] | HIDE)
+            else:
+                drawn.setdefault((r, c), []).append(s)
+        out.append(s)
+    return out
 
 
 def cameras(db: sqlite3.Connection, gone: Gone = {}) -> list[tuple[int, int]]:
@@ -146,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
     found, cams = signs(db, gone, junctions), cameras(db, gone)
     if gone:
         print("bỏ vì đã tháo:", len(signs(db, merge=False)) - every, "biển,", len(cameras(db)) - len(cams), "camera")
-    print(f"gộp {every - len(found)} điểm trùng; {sum(bool(s[5] & SIDE) for s in found)} biển dừng, nhường đường là của đường nhánh")
+    print(f"gộp {every - len(found)} điểm trùng; {sum(bool(s[5] & HIDE) for s in found)} biển không vẽ vì của đường nhánh hoặc trùng chỗ")
     note = (f"Biển báo và camera, bản {meta['data_version']}, © Mapillary (CC BY-SA 4.0), "
             "những người đóng góp OpenStreetMap (ODbL). Dùng riêng, không phát hành.")
     limits = []

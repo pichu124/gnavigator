@@ -53,7 +53,7 @@ class SignPackTest {
         val stop = listOf(SignKind.STOP.ordinal + 1)
         assertTrue(SignPack.parse(bytes(stop, flags = 0)).signs[0].onMap)
         val side = SignPack.parse(bytes(stop, flags = 2)).signs[0]
-        assertTrue(side.sideRoad && !side.onMap && !side.conditional)
+        assertTrue(side.hidden && !side.onMap && !side.conditional)
     }
 
     private fun limited(kmh: Int, forward: Boolean = true, points: Int = 0): Pair<RoadData, SignLimit> {
@@ -140,7 +140,7 @@ class SignPackTest {
         val py = listOf("tools", "../tools", "../../tools").map { File(it, "gnavtools/goi.py") }.first { it.exists() }.readText()
         val names = Regex("\"([a-z_]+)\"").findAll(py.substringAfter("KINDS = {").substringBefore("])}")).map { it.groupValues[1] }.toList()
         assertEquals(SignKind.entries.size, names.size)
-        for ((name, kind) in listOf("no_left_or_u_turn_car" to SignKind.CAR_NO_LEFT_U, "give_way" to SignKind.GIVE_WAY, "no_motorcycle" to SignKind.NO_MOTORCYCLE, "dead_end" to SignKind.DEAD_END))
+        for ((name, kind) in listOf("no_left_or_u_turn_car" to SignKind.CAR_NO_LEFT_U, "give_way" to SignKind.GIVE_WAY, "no_motorcycle" to SignKind.NO_MOTORCYCLE, "dead_end" to SignKind.DEAD_END, "two_way_crossing" to SignKind.TWO_WAY_CROSS))
             assertEquals(kind.ordinal, names.indexOf(name))
     }
 

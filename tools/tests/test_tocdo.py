@@ -85,6 +85,13 @@ def test_dong_cho_goi():
     assert rows(net, use) == [(*p[0], *p[-1], 3, 0, 60)]
 
 
+def test_bien_trai_so_ban_do_thi_phai_co_nguoi_quyet():
+    ways, signs = [way(0, 1000, limits=(80, 80, 80, 80, 2, 2))], [sign(100), sign(900)]
+    use, todo = got(ways, signs)
+    assert use == {} and len(todo) == 2, "biển đã xem ảnh rồi vẫn phải hỏi, không lặng lẽ giữ 80"
+    assert got(ways, signs, {("Đường A", 60, 80)}) == ({(0, 1): 60}, [])
+
+
 def test_doc_ket_qua_soat(tmp_path):
     db = sqlite3.connect(":memory:")
     db.executescript("""
