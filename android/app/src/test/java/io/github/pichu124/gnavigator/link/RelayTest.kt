@@ -212,6 +212,18 @@ class RelayTest {
         assertEquals(false, relay.mapWaiting(0))
     }
 
+    /** Chạy nhanh thì danh sách camera đổi liên tục; nó chiếm hết lượt thì mảnh bản đồ không tới kịp. */
+    @Test fun freshCamerasYieldToTheMap() {
+        fun p(n: Int) = mapOf<String, Any>("v" to 1, "k" to "p", "q" to listOf(n, n))
+        relay.offer(p(1)); relay.onComplete(true)
+        clock = 20_000
+        relay.offer(s(50)); relay.offer(b(0, 4, 0)); relay.offer(p(2)); finish()
+        assertEquals(listOf(p(1), s(50), b(0, 4, 0), p(2)), out.toList())
+        out.clear(); clock = 70_000
+        relay.offer(s(60)); relay.offer(b(0, 5, 0)); relay.offer(p(3)); finish()
+        assertEquals("đã lâu thì camera đi trước", listOf(s(60), p(3), b(0, 5, 0)), out.toList())
+    }
+
     @Test fun newMapPieceReplacesOnlyItsOwnLayer() {
         relay.offer(s(50))
         for (i in 0..2) relay.offer(b(0, 1, i))

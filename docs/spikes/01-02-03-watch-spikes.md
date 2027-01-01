@@ -104,7 +104,15 @@ Biểu tượng app phải là 65×65 (SDK cảnh báo khi dùng 70×70).
   làm số hiện xa hơn thật khoảng 95 m ở 50 km/h. Lúc mở app hiện màn chờ, dữ liệu mẫu chỉ chạy khi bấm nút. Đứt kết nối thì báo ngay,
   rung một lần, làm mờ chỉ dẫn cũ. Giữa chuyến phải bấm Back hai lần mới thoát. Vượt tốc độ: cả vành đỏ và hiện tốc độ. Vòng xuyến vẽ
   đúng lối ra. Đã thử bằng trình thông dịch chạy thẳng mã `.mc` (793 kiểu tin hỏng, 12.000 tin ngẫu nhiên), chưa thử trên đồng hồ thật.
-  Hai chỗ rẽ cùng kiểu, cùng tên, cách nhau không quá 40 m thì chỗ thứ hai vẫn không rung riêng.
+  Hai chỗ rẽ cùng kiểu, cùng tên sát nhau: từ bản 0.7.0 mỗi chỗ rẽ có số riêng (`st`) nên chỗ thứ hai cũng rung; riêng khi Google Maps dẫn thì dưới khoảng 50 m vẫn có thể không tách được.
+- **Đồng hồ 0.7.0, bản đồ mượt hơn:** trước đó trang bản đồ vẽ lại mọi con đường hai lần mỗi giây và hướng chỉ đổi khi có tin. Nay
+  `MapPaint.mc` vẽ sẵn bản đồ vào tấm ảnh lớn hơn màn (800, 720 hoặc 640 điểm, tuỳ bộ nhớ), mỗi khung hình chỉ xoay và trượt tấm ảnh;
+  `Glide.mc` đẩy xe dọc theo tuyến giữa hai tin và trượt dần về chỗ đúng khi tin tới. Mô phỏng (tin 2,5 giây, 80 km/h, có tuyến): sai chỗ
+  ở mức 95% giảm từ 38 m xuống 6 m, sai hướng từ 90 độ xuống 6 độ. Số hình mỗi giây thật phải đo trên đồng hồ.
+- **Bản đồ trống khi chạy nhanh (điện thoại 0.8.12):** mảnh cắt sớm và lệch tới trước theo quãng xe chạy trong lúc gửi một tin. Mô phỏng 80 km/h, mức
+  250 m: đường dài 4,8 → 0,3% thời gian có phần trống (2,5 giây một tin), 22 → 2,6% (3,5 giây); trong phố 15 → 2,4% và 45 → 11%.
+- **Trang đo (giữ Lên ở trang bản đồ):** số hình mỗi giây, thời gian vẽ, và so hai đường truyền: đồng hồ tự tải từ máy chủ nhỏ trên điện
+  thoại (`127.0.0.1`, cách G Navigation dùng) với tin nhắn như hiện nay. Kết quả tự gửi sang phần kiểm tra của app điện thoại.
 - **Chưa đo trên đồng hồ thật:** tốc độ vẽ, pin, và màn hình tự tắt khi hạ tay.
 
 ## Thử dẫn đường thật (khi có cáp)

@@ -55,6 +55,34 @@ class RouteGuideTest {
         assertEquals("L", g.nextStep().code)
     }
 
+    /** Tìm lại đường mà chỗ rẽ ngay trước mặt vẫn là chỗ cũ thì giữ số, để đồng hồ không rung sát lần nữa. */
+    @Test fun aNewRouteKeepsTheNumberOfTheTurnRightAhead() {
+        val s = session(go(crossing, 100.0 to 0.0, 500.0 to 400.0))
+        s.onFix(fix(450.0, 0.0, 1, 10.0, 90.0))
+        val old = guidance().last()
+        s.setRoute(go(crossing, 460.0 to 0.0, 500.0 to 400.0))
+        assertEquals("L", guidance().last()["m"])
+        assertEquals(old["st"], guidance().last()["st"])
+        // Chỗ sau đó thì là số mới, lớn hơn.
+        for (y in 0..60 step 10) s.onFix(fix(500.0, y.toDouble(), 10 + y, 10.0, 0.0))
+        assertEquals("D", guidance().last()["m"])
+        assertTrue((guidance().last()["st"] as Int) > (old["st"] as Int))
+    }
+
+    @Test fun aFarTurnOrAnotherPlaceGetsANewNumber() {
+        val s = session(go(crossing, 100.0 to 0.0, 500.0 to 400.0))
+        val old = guidance().last()["st"]
+        s.setRoute(go(crossing, 100.0 to 0.0, 500.0 to 400.0)) // còn 400 m, chưa rung sát được
+        assertTrue(old != guidance().last()["st"])
+        val other = way("Dọc 2", 600.0 to 0.0, 600.0 to 500.0)
+        val a = go(crossing, 400.0 to 0.0, 500.0 to 400.0)
+        s.setRoute(a)
+        val first = guidance().last()["st"]
+        s.setRoute(go(listOf(way("Ngang", 0.0 to 0.0, 600.0 to 0.0, 1000.0 to 0.0), other), 450.0 to 0.0, 600.0 to 400.0))
+        assertEquals("L", guidance().last()["m"])
+        assertTrue(first != guidance().last()["st"])
+    }
+
     @Test fun leavingTheRouteIsToldOnceUntilThereIsANewRoute() {
         val r = go(crossing, 0.0 to 0.0, 500.0 to 490.0)
         val s = session(r)

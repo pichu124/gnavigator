@@ -6,6 +6,7 @@ class NavState {
     var maneuver as String = "?";     // m
     var stepM as Number = -1;         // d: mét tới bước kế tiếp; -1 = đang tới
     var road as String = "";          // n
+    var stepNo as Number = -1;        // st: số của chỗ rẽ này; -1: điện thoại không cho
     var exitTurn as Number = 90;      // ra: vòng xuyến ra hướng nào so với hướng vào, độ, dương là bên phải
     var etaMin as Number = -1;        // e: giờ đến, phút trong ngày
     var remainM as Number = -1;       // rm: quãng còn lại (m)
@@ -40,6 +41,7 @@ class NavState {
             road = newRoad;
             stepM = d;
             exitTurn = number(msg, "ra", 90);
+            stepNo = number(msg, "st", -1);
         }
         etaMin = number(msg, "e", etaMin);
         remainM = number(msg, "rm", remainM);

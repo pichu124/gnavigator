@@ -18,6 +18,7 @@ chậm vẫn đủ lượt cho cả chỉ đường lẫn vị trí.
 | `e` | số | giờ đến, tính bằng phút trong ngày (0–1439); có thể thiếu, khi đó đồng hồ không hiện (không giữ số cũ) |
 | `rm` | số | quãng còn lại (m); có thể thiếu, như `e`. Đang lệch tuyến thì cả hai là -1: không hiện |
 | `rs` | số | thời gian còn lại (giây); có thể thiếu |
+| `st` | số | số của chỗ rẽ: mỗi chỗ một số, không lặp lại. Nhờ nó đồng hồ phân biệt hai chỗ rẽ cùng kiểu, cùng tên sát nhau, và không rung hai lần cho một chỗ. Google Maps dẫn thì điện thoại tự đoán khi nào sang chỗ mới (`TurnAlerts`). Không có ở điện thoại từ 0.8.11 trở về trước và khi đang tìm lại đường |
 | `ra` | số | chỉ có với `m` = `O`, khi app tự dẫn: hướng ra khỏi vòng xuyến so với hướng vào, độ, -180..180, dương là bên phải, `0` thẳng, `180` ngoặt phải ngay lối đầu, `-180` đi gần hết vòng để quay đầu. Không có (Google Maps dẫn) thì là ra bên phải |
 
 Xe vào vòng từ phía dưới hình, đi ngược chiều kim đồng hồ (`link/Ring.kt`). Góc đo trên đoạn đường cách vòng 20–60 m, vì sát vòng đường thường toè ra
@@ -55,6 +56,7 @@ khoảng 1 giây một lần khi xe chạy (đứng yên thì thưa hơn). Phía
 |---|---|---|
 | `p` | chữ 1 ký tự | kiểu rung: `L` `R` `U` `O` `D` `?` như trường `m` của `g`; `K` camera phía trước; `V` đang vượt tốc độ |
 | `t` | số | chỉ có khi báo rẽ hoặc tới nơi: `0` báo sớm, `1` báo sát. Đồng hồ mới tự rung mốc sát từ `g` gần nhất, nên cần biết để không rung hai lần cho một bước; đồng hồ cũ bỏ qua |
+| `st` | số | đi cùng `t`: báo cho chỗ rẽ nào, như `st` của `g` |
 
 Rẽ báo hai lần: còn 300 m và còn 50 m, chạy nhanh thì sớm hơn (20 giây và 4,5 giây trước chỗ rẽ); điểm đến chỉ báo lúc tới (`TurnAlerts`). `V` khi vượt từ 5 km/h trong 2 giây,
 nhắc lại sau 15 giây. `K` khi còn 300 m, chỉ với camera đo tốc độ hoặc khi đang vượt; chỗ hay phạt tốc độ thì ngay khi vừa thấy (500 m) vì vị trí chỉ gần đúng.
@@ -92,13 +94,20 @@ Các con đường quanh xe, để đồng hồ (từ 0.4.0) tự vẽ bản đ�
 
 | Lớp | Nửa cạnh | Cắt lại sau | Đường nhỏ nhất | Tối đa |
 |---|---|---|---|---|
-| `0` gửi đầu tiên khi app đồng hồ vừa mở | 900 m | mảnh này sang hết | ngõ | 120 điểm (một khối) |
+| `0` gửi đầu tiên khi app đồng hồ vừa mở | như hai dòng dưới | mảnh này sang hết | như hai dòng dưới | 120 điểm (một khối) |
 | `0` gần, dưới 60 km/h | 900 m | 300 m | ngõ | 600 điểm |
 | `0` gần, từ 60 km/h (về lại khi dưới 45) | 1700 m | 700 m | đường khu dân cư | 480 điểm |
 | `1` rộng | 2900 m | 1200 m | đường huyện, đường phố chính | 480 điểm |
 | `2` xa (đồng hồ từ 0.5.0) | 8000 m | 2500 m | tỉnh lộ, trục đường chính | 360 điểm |
 
-Chỗ dày đường thì bỏ bớt đường nhỏ ở xa trước. Khi một thông điệp mất hơn 1 giây để gửi thì mỗi mảnh chỉ còn tối đa 240 điểm. Chỉ gửi khi biết app đồng hồ đủ mới: đã nghe lời chào `hi`, hoặc Connect IQ báo
+Chỗ dày đường thì bỏ bớt đường nhỏ ở xa trước. Khi một thông điệp mất hơn 1 giây để gửi thì mỗi mảnh chỉ còn tối đa 240 điểm.
+
+Mảnh phải tới trước khi xe ra khỏi mảnh cũ, nên điện thoại tính xe chạy được bao nhiêu mét trong lúc gửi một tin. Số đó càng lớn thì tâm mảnh
+càng lệch tới trước (phía sau xe vẫn đủ một màn), và mảnh sau cắt sớm hơn cột "Cắt lại sau" nếu mảnh đang có sắp không còn che hết màn.
+Từ 40 m một tin (80 km/h ở 1,8 giây, 50 km/h ở 2,9 giây; về lại khi dưới 30 m) thì lớp gần dùng cỡ 1700 m, mỗi mảnh chỉ một khối 120 điểm, và chỉ cắt
+lại khi sắp hết mảnh. Mảnh đang gửi dở không bị thay, trừ khi nó có tới cũng không còn che hết màn. Camera (`p`) vừa gửi trong 25 giây thì nhường bản đồ.
+
+Chỉ gửi khi biết app đồng hồ đủ mới: đã nghe lời chào `hi`, hoặc Connect IQ báo
 từ bản 4 trở lên. Lớp `2` chỉ gửi khi lời chào gần nhất có `l` từ 3 trở lên, và nhường hai lớp kia đi trước, tối đa 2 phút.
 
 | Khoá | Kiểu | Ý nghĩa |
@@ -129,6 +138,13 @@ Chưa từng nhận `pg` (đồng hồ cũ) thì coi như đang mở.
 App đồng hồ sắp thoát, từ đây không rung được; mở lại thì nó gửi `hi`. Điện thoại coi là app đồng hồ không mở.
 Tin này có thể rớt, và app đồng hồ chỉ bị app khác che thì không có tin nào (Forerunner 965 không báo cho app biết), nên không nhận `bye` chưa có nghĩa là đồng hồ đang rung được. Sau 3 giây chưa thấy quay lại mà đang
 trong chuyến thì đọc "Đồng hồ đã thoát, không còn rung", nếu giọng đọc đang bật.
+
+## `try`, `t`, `tr` đo đường truyền (trang đo của app đồng hồ)
+
+Đồng hồ gửi `try` với `i` = 0; điện thoại trả `t` với `u` là địa chỉ máy chủ nhỏ trên chính điện thoại (`http://127.0.0.1:…/mã ngẫu nhiên`,
+`link/SpeedTest.kt`, tự đóng sau 60 giây không ai hỏi). Đồng hồ tải địa chỉ đó 5 lần, rồi gửi `try` với `i` = 1–5, mỗi lần điện thoại trả `t` cùng `i`
+và `q` là khối 120 số giống hệt. So thời gian hai cách. Xong thì gửi `tr`, khoá `x` là kết quả bằng chữ, để hiện trong phần kiểm tra của app điện thoại.
+Đang dẫn đường hoặc đang cảnh báo thì không đo: điện thoại không trả lời.
 
 ## Gọi app đồng hồ mở
 

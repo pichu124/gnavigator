@@ -8,8 +8,11 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 
-/** Bám theo tuyến: đang ở mét thứ mấy, bước kế tiếp, còn bao xa, có đi lệch không. */
-class RouteGuide(val route: Route) {
+/**
+ * Bám theo tuyến: đang ở mét thứ mấy, bước kế tiếp, còn bao xa, có đi lệch không.
+ * [before]: tuyến đang theo dở, khi vừa tìm lại đường; chỗ rẽ trước mặt vẫn là chỗ đó thì giữ số cũ, để đồng hồ không rung lại.
+ */
+class RouteGuide(val route: Route, before: RouteGuide? = null) {
     var progressM = 0.0; private set
     var offRoute = false; private set
     /** Đã tới nơi: hai vị trí liên tiếp ở cuối tuyến, và chưa đi xa khỏi đó. */
@@ -18,6 +21,12 @@ class RouteGuide(val route: Route) {
     class Spot(val m: Double, val offM: Double)
     /** Chỗ vẽ xe trên tuyến theo vị trí gần nhất; null khi xe ở xa tuyến tới mức không nên kéo về. */
     var spot: Spot? = null; private set
+    private val firstStep = RouteIds.take(route.steps.size)
+    private val kept = before?.let { old ->
+        val was = old.nextStep()
+        // Chỉ xét chỗ rẽ đầu tiên, ngay trước mặt: lỡ chỗ rẽ rồi vòng lại thì tới nơi phải rung lần nữa.
+        route.steps.firstOrNull { it.code !in QUIET }?.takeIf { it.code == was.code && it.atM <= KEEP_M && apart(it, old, was) <= SAME_PLACE_M }?.let { it to old.number(was) }
+    }
     private var misses = 0
     private var passedM = 0.0 // đã đi qua tới mét nào; GPS trôi lùi vài mét thì giữ nguyên
 
@@ -88,6 +97,15 @@ class RouteGuide(val route: Route) {
         return route.seconds - at
     }
 
+    /** Số của chỗ rẽ gửi sang đồng hồ (khoá `st`). */
+    private fun number(step: Step): Int = kept?.takeIf { it.first === step }?.second ?: (firstStep + route.steps.indexOfFirst { it === step })
+
+    private fun apart(step: Step, old: RouteGuide, was: Step): Double {
+        val a = route.indexAt(step.atM)
+        val b = old.route.indexAt(was.atM)
+        return Geo.offset(route.lat[a], route.lon[a], old.route.lat[b], old.route.lon[b]).let { (x, y) -> Geo.hypot(x, y) }
+    }
+
     /** Thông điệp g, cùng dạng với chỉ dẫn đọc từ Google Maps. */
     fun message(nowSecondsOfDay: Int): Map<String, Any> {
         val step = nextStep()
@@ -97,6 +115,7 @@ class RouteGuide(val route: Route) {
             "v" to Protocol.VERSION, "k" to "g", "m" to step.code,
             "d" to if (arrived) -1 else round(step.atM - progressM),
             "n" to step.name + soonAfter(step),
+            "st" to number(step),
             "e" to ((nowSecondsOfDay + seconds) / 60).roundToInt() % 1440,
             "rm" to (left / 100).roundToInt() * 100,
             "rs" to (seconds / 60).roundToInt() * 60,
@@ -124,6 +143,9 @@ class RouteGuide(val route: Route) {
         private const val AWAY_M = 80.0
         private const val BACK_M = 30.0
         private const val SOON_M = 80.0
+        private const val KEEP_M = 300.0
+        private const val SAME_PLACE_M = 25.0
+        private val QUIET = setOf("S", "M", "C") // không rung
         private val TURNS = setOf("L", "R", "U")
         private val THEN = mapOf("L" to "rẽ trái", "R" to "rẽ phải", "U" to "quay đầu", "O" to "vòng xuyến", "D" to "tới nơi")
 

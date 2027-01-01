@@ -1,4 +1,4 @@
-Camera phạt nguội ở nút giao có đường lớn chạy song song (Tam Trinh, Lĩnh Nam…) không còn bị bỏ sót
-Lối chui, đường nhánh cạnh cao tốc không còn bị báo máy đo tốc độ của cao tốc
-Bấm Dừng giữa chừng rồi bắt đầu chuyến mới trên Google Maps thì cảnh báo lại tự bật, kể cả khi đi ngay
-Đồng hồ Garmin: chỉ dẫn và cảnh báo tới đúng lúc hơn, vòng xuyến vẽ đúng hướng ra. Cài thêm bản đồng hồ 0.6.0 để có đủ
+Bản đồ trên đồng hồ Garmin trượt và xoay mượt hơn, vào cua không giật. Cần cài bản đồng hồ 0.7.0
+Chạy nhanh trên đường dài, bản đồ trên đồng hồ ít bị trống hơn
+Hai chỗ rẽ sát nhau: đồng hồ rung riêng từng chỗ; dừng đèn đỏ bớt rung thừa
+Đồng hồ có trang đo: ở trang bản đồ, giữ nút Lên

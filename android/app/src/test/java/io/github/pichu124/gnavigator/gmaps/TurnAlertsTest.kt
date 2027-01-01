@@ -59,4 +59,53 @@ class TurnAlertsTest {
         step("L", 200); step("L", 45)
         for (d in listOf(20, 5, 30, 0, 38, 12, 45, 20, 50, 8, 40, 3)) assertNull("$d", step("L", d))
     }
+
+    private fun numbered(st: Int, d: Int) = alerts.onGuidance(mapOf("m" to "L", "d" to d, "n" to "đường nhỏ", "st" to st))
+
+    /** Tuyến tự tính biết rõ từng chỗ rẽ, nên sát nhau mấy cũng báo đủ, dù số mét không hề nhảy lên. */
+    @Test fun numberedStepsAreToldApartAtAnyDistance() {
+        for (gap in listOf(10, 20, 40)) {
+            alerts.reset()
+            assertEquals(1, numbered(gap, 30)?.get("t"))
+            assertNull(numbered(gap, 20))
+            val second = numbered(gap + 1, gap)
+            assertEquals("cách $gap m", 1, second?.get("t"))
+            assertEquals("rung mang số của chỗ rẽ", gap + 1, second?.get("st"))
+        }
+    }
+
+    @Test fun flippingBackToANumberedStepIsSilent() {
+        numbered(1, 30); numbered(2, 30)
+        assertNull(numbered(1, 20)); assertNull(numbered(2, 30))
+    }
+
+    /** Google Maps không đánh số: tự đánh, mỗi chỗ rẽ một số, GPS nhiễu không đổi số. */
+    @Test fun stepsWithoutNumbersGetOne() {
+        fun number(m: String, d: Int): Int { step(m, d); return alerts.number }
+        val first = number("L", 200)
+        assertEquals(first, number("L", 20))
+        val next = number("R", 300)
+        assert(next != first)
+        assertEquals("nhảy về chỗ cũ", first, number("L", 15))
+        val a = alerts.onGuidance(mapOf("m" to "U", "d" to 30, "n" to "Phố Thử"))
+        assertEquals(alerts.number, a?.get("st"))
+    }
+
+    /** Đèn đỏ, chỗ rẽ sau cách 60 m, GPS nhiễu: Google Maps nhảy sang bước sau rồi quay lại nhiều lần. */
+    @Test fun stoppedAtALightWithAnotherTurnCloseByBuzzesOnce() {
+        val t = TurnAlerts()
+        fun g(m: String, n: String, d: Int) = mapOf<String, Any>("k" to "g", "m" to m, "n" to n, "d" to d)
+        t.onGuidance(g("R", "A", 40), 8.0)
+        val number = t.number
+        val extra = ArrayList<Any?>()
+        repeat(6) {
+            t.onGuidance(g("L", "B", 50), 0.0, stopped = true)?.let { a -> extra.add(a["p"]) }
+            t.onGuidance(g("R", "A", 10), 0.0, stopped = true)?.let { a -> extra.add(a["p"]) }
+            org.junit.Assert.assertEquals(number, t.number)
+        }
+        org.junit.Assert.assertEquals(listOf<Any?>("L"), extra)
+        // Đang chạy mà gặp lại đúng kiểu, đúng tên thì là chỗ mới.
+        t.onGuidance(g("L", "B", 20), 8.0)
+        org.junit.Assert.assertNotNull(t.onGuidance(g("R", "A", 40), 8.0))
+    }
 }

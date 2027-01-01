@@ -176,4 +176,75 @@ class NearbyMapTest {
         assertEquals(listOf(NearbyMap.NEAR_SLOW), at(30.0).map { it.layer })
         assertEquals(emptyList<Any>(), at(40.0))
     }
+
+    private val road = TestRoads.data(listOf(TestWay("A", 0, 50, 2, 0.0 to 0.0, 0.0 to 100.0)))
+
+    private fun metres(c: NearbyMap.Cut) = Pair((c.lon - TestRoads.lon(0.0)) / (TestRoads.lon(1.0) - TestRoads.lon(0.0)),
+        (c.lat - TestRoads.lat(0.0)) / (TestRoads.lat(1.0) - TestRoads.lat(0.0)))
+
+    /** 80 km/h, 2,5 giây một tin, mảnh cắt xong 24 giây sau mới tới: màn hình luôn nằm trong mảnh, mà cắt càng ít càng tốt. */
+    @Test fun slowLinkAtSpeedCutsFewPiecesAndStillCoversTheScreen() {
+        val v = 80 / 3.6
+        var ready = -1
+        var coming: NearbyMap.Cut? = null
+        var shown: NearbyMap.Cut? = null
+        var cuts = 0
+        val map = NearbyMap(road, { it != 0 || coming != null }, { 2_500 })
+        for (t in 0..600) {
+            if (t == ready) { shown = coming; coming = null }
+            map.due(TestRoads.lat(t * v), TestRoads.lon(0.0), 0.0, 80).firstOrNull { it.layer.id == 0 }?.let { coming = it; ready = t + 24; cuts++ }
+            val at = shown?.let { metres(it).second } ?: continue
+            assertTrue("giây $t hết mảnh phía trước", t * v + 612 <= at + NearbyMap.NEAR_FAST.radiusM)
+            assertTrue("giây $t hở phía sau", t * v - 160 >= at - NearbyMap.NEAR_FAST.radiusM)
+        }
+        assertTrue("$cuts lần cắt trong 13 km", cuts in 5..10)
+    }
+
+    /** Mảnh đang gửi dở còn dùng được thì đừng huỷ. */
+    @Test fun halfSentPieceIsKeptWhileItStillCoversTheScreen() {
+        val map = NearbyMap(road, { true }, { 2_500 })
+        fun near(y: Double, heading: Double = 0.0) = map.due(TestRoads.lat(y), TestRoads.lon(0.0), heading, 80).count { it.layer.id == 0 }
+        assertEquals(1, near(0.0))
+        assertEquals(0, near(2_200.0))
+        assertEquals("xe sắp ra khỏi cả mảnh đang gửi", 1, near(2_600.0))
+    }
+
+    @Test fun turningBackGetsANewPieceAtOnce() {
+        val map = NearbyMap(road, { false }, { 2_500 })
+        fun near(y: Double, heading: Double) = map.due(TestRoads.lat(y), TestRoads.lon(0.0), heading, 80).count { it.layer.id == 0 }
+        assertEquals(1, near(0.0, 0.0))
+        assertEquals(0, near(100.0, 0.0))
+        assertEquals(1, near(100.0, 180.0))
+    }
+
+    /** Xe chạy được 40 m trở lên trong lúc gửi một tin: mỗi mảnh gọn trong một khối, kẻo khối sau tới thì đã qua chỗ đó. */
+    @Test fun pieceFitsOneChunkWhenTheCarOutrunsTheLink() {
+        val ways = (0 until 400).map { TestWay("N$it", 0, 50, 2, it * 2.0 - 400 to -300.0, it * 2.0 - 400 to 300.0) }
+        fun chunks(kmh: Int, ms: Long) = NearbyMap(TestRoads.data(ways), linkMs = { ms })
+            .let { m -> m.messages(m.due(TestRoads.lat(0.0), TestRoads.lon(0.0), 0.0, kmh).first()).size }
+        assertEquals(1, chunks(80, 2_500))
+        assertEquals(1, chunks(50, 3_500))
+        assertEquals(2, chunks(40, 2_500))
+        assertEquals(4, chunks(80, 900))
+    }
+
+    /** Tâm mảnh ở xa phía trước, nhưng đường quanh xe vẫn phải được giữ khi bỏ bớt điểm. */
+    @Test fun crowdedPieceKeepsTheRoadsAlongTheWay() {
+        val grid = (-80..80).flatMap { y -> (-16..15).map { k -> TestWay("$y $k", 0, 40, 1, k * 100.0 + 2 to y * 20.0, k * 100.0 + 98 to y * 20.0, roadClass = 11) } }
+        val map = NearbyMap(TestRoads.data(grid), linkMs = { 2_500 })
+        val cut = map.due(TestRoads.lat(-1_300.0), TestRoads.lon(0.0), 0.0, 80).first()
+        val car = -1_300 - metres(cut).second
+        val d = dots(map.messages(cut))
+        assertTrue(d.any { abs(it.x) <= 100 && abs(it.y - car) <= 60 })
+        assertTrue("không tốn điểm cho đường ở hai bên", d.all { abs(it.x) <= 600 })
+    }
+
+    @Test fun watchOpenedAtSpeedGetsAWideFirstPiece() {
+        val map = NearbyMap(road, { false }, { 2_500 })
+        map.startOver()
+        val first = map.due(TestRoads.lat(0.0), TestRoads.lon(0.0), 0.0, 80).first()
+        assertEquals(NearbyMap.NEAR_FAST.radiusM, first.layer.radiusM, 0.0)
+        assertEquals("đường chậm: mảnh đầu dùng luôn tới khi gần hết", emptyList<Any>(),
+            map.due(TestRoads.lat(50.0), TestRoads.lon(0.0), 0.0, 80).map { it.layer.id })
+    }
 }

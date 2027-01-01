@@ -552,6 +552,7 @@ class MainActivity : Activity() {
             appendLine("Đồng hồ: ${WatchLink.deviceName ?: "-"} (${WatchLink.deviceState})")
             appendLine("App gnavigator trên đồng hồ: ${WatchLink.watchApp}, " + if (WatchLink.appOpen) "đang mở" else "chưa thấy mở")
             appendLine("Gọi app đồng hồ mở: ${WatchLink.openReply}")
+            WatchLink.speedReport?.let { appendLine("Đo trên đồng hồ: $it") }
             appendLine()
             appendLine("Bước dẫn đường đọc được: ${NavListener.parsed}")
             appendLine("Đang tìm lại đường: ${NavListener.rerouting}")

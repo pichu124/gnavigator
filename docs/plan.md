@@ -162,7 +162,7 @@ App chạy như một dịch vụ tiền cảnh có thông báo thường trực
 | Thành phần | Trách nhiệm |
 |---|---|
 | Màn dẫn đường | Tự vẽ: mũi tên lớn, khoảng cách bằng số lớn, tên đường có dấu, giờ đến; biển giới hạn tốc độ và biểu tượng camera ở góc |
-| Trang bản đồ | `LiveMap` tự vẽ các con đường quanh xe, chạy theo xe, bốn mức nhìn từ 250 m tới 5 km; có điểm camera gần đó và đường tuyến nếu nguồn cho phép |
+| Trang bản đồ | `LiveMap` tự vẽ các con đường quanh xe, trượt và xoay đều theo xe (vẽ sẵn vào một tấm ảnh), bốn mức nhìn từ 250 m tới 5 km; có điểm camera gần đó và đường tuyến nếu nguồn cho phép |
 | Cảnh báo | Lớp phủ cho camera, quá tốc độ, đường cấm, mất kết nối |
 | Rung | Mỗi sự kiện một kiểu rung |
 | Nút đánh dấu | Một lần bấm để lưu camera; chọn nhanh giá trị biển tốc độ |

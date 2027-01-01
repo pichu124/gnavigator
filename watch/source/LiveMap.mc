@@ -1,3 +1,4 @@
+import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
@@ -10,32 +11,35 @@ import Toybox.WatchUi;
 // đứng yên cả chuyến) và không cần GPS của đồng hồ.
 //
 // Điện thoại gửi vị trí mỗi giây (thông điệp s) và các con đường quanh xe theo từng mảnh (thông điệp b).
-// Hướng đang đi luôn quay lên trên, xe ở phần dưới màn hình. Giữa hai vị trí, xe được đẩy tới theo tốc độ
-// và hướng vừa biết nên bản đồ trôi đều.
+// Hướng đang đi luôn quay lên trên, xe ở phần dưới màn hình. Giữa hai vị trí, xe được đẩy tới dọc theo tuyến (Glide).
+// Đường và tuyến vẽ sẵn vào một tấm ảnh lớn, mỗi khung hình chỉ xoay và trượt tấm ảnh đó (MapPaint).
 class LiveMap extends WatchUi.View {
-    const TICK_MS = 500;
+    const TICK_MS = 100;
+    const SLOW_TICKS = 5;                   // việc không gấp thì làm mỗi nửa giây
+    const STILL_TICKS = 10;                 // xe đứng yên thì vẽ thưa cho đỡ pin
     const HALF_SIZES_M = [250, 450, 1500, 5000];  // số mét từ tâm ra mép màn, đổi bằng nút Start
     const CAR_Y = 0.68;                     // chỗ đặt xe, tính từ mép trên
-    const MAX_AHEAD_MS = 5000;              // không đoán xa hơn, lỡ xe đã dừng
-    const SLOW_DRAW_MS = 200;               // vẽ lâu hơn chừng này thì vẽ thưa lại một nửa
+    const SLOW_DRAW_MS = 60;                // vẽ lâu hơn chừng này thì bỏ cách nội suy đẹp
     const ARRIVING_MS = 10000;              // vừa nhận dữ liệu bản đồ thì cứ đợi tiếp, chưa phải hỏi lại
     const WALK_KMH = 6;
     const RIDE_KMH = 14;
     const HOLD_MS = 60000;
-    const M_PER_UNIT = 1.1132;              // 1/100000 độ vĩ bằng bấy nhiêu mét
-    const ROUTE_COLOR = 0x2E8BFF;
-    // Theo cấp đường: 0 cao tốc và quốc lộ, 1 đường chính, 2–3 nhỏ dần, 4 phố, 5 ngõ.
-    const COLORS = [0xF0A830, 0xD9C36A, 0xB4B8BE, 0x9298A0, 0x7C838F, 0x5C636E];
-    const WIDTHS = [[13, 11, 9, 7, 5, 3], [10, 8, 7, 5, 3, 2], [7, 5, 4, 2, 1, 1], [5, 4, 3, 2, 1, 1]];
     const LAYERS = [[0, 1, 2], [0, 1, 2], [1, 0, 2], [2, 1, 0]]; // mỗi mức dùng lớp nào, chưa có thì lớp nào thay
+    const SMOOTH_KEY = "smooth";
 
+    var meter as FrameMeter;                // cho trang đo
+    var smooth as Boolean = true;           // tắt được ở trang đo, phòng khi đồng hồ vẽ sai
+    var paint as MapPaint?;
     private var _session as Session;
     private var _timer as Timer.Timer?;
     private var _zoom as Number = 0;
-    private var _heading as Float = 0.0;    // hướng đang vẽ, quay dần tới hướng thật
+    private var _glide as Glide;
     private var _rodeMs as Number?;         // lần cuối thấy đang chạy xe
-    private var _drawMs as Number = 0;      // lần vẽ vừa rồi mất bao lâu
-    private var _skip as Boolean = false;
+    private var _ticks as Number = 0;
+    private var _drawnAt as Number = 0;
+    private var _piece as RoadPiece?;
+    private var _busy as Boolean = false;   // tấm ảnh sau còn vẽ dở
+    private var _fine as Boolean = true;
 
     // Phép chiếu của lần vẽ này: màn = (east * _a - north * _b + _tx, _ty - east * _b - north * _a)
     private var _a as Float = 1.0;
@@ -46,11 +50,17 @@ class LiveMap extends WatchUi.View {
     function initialize(session as Session) {
         View.initialize();
         _session = session;
+        _glide = new Glide(session);
+        meter = new FrameMeter();
+        var v = Application.Storage.getValue(SMOOTH_KEY);
+        if (v instanceof Boolean) {
+            smooth = v;
+        }
     }
 
     function onShow() as Void {
         _session.mapOpen = true;
-        _heading = _session.heading.toFloat();
+        _glide.reset();
         _session.tellPage();
         var t = new Timer.Timer();
         t.start(method(:onTick), TICK_MS, true);
@@ -68,23 +78,40 @@ class LiveMap extends WatchUi.View {
     }
 
     function onTick() as Void {
-        _session.tick();
-        var arriving = _session.hasPosition && _session.mapRxMs != 0 && System.getTimer() - _session.mapRxMs < ARRIVING_MS;
-        if (_session.live && !arriving && (!_session.hasPosition || layer() == null || waitingFar())) {
-            _session.askAgain(); // chưa đủ dữ liệu để vẽ và cũng không có gì đang tới: nhờ điện thoại gửi lại
+        _ticks++;
+        if (_ticks % SLOW_TICKS == 0) {
+            _session.tick();
+            _piece = layer();
+            var arriving = _session.hasPosition && _session.mapRxMs != 0 && System.getTimer() - _session.mapRxMs < ARRIVING_MS;
+            if (_session.live && !arriving && (!_session.hasPosition || _piece == null || waitingFar())) {
+                _session.askAgain(); // chưa đủ dữ liệu để vẽ và cũng không có gì đang tới: nhờ điện thoại gửi lại
+            }
         }
         if (!Screen.on()) {
             return;
         }
-        _skip = !_skip && _drawMs > SLOW_DRAW_MS;
-        if (_skip) {
+        var wait = smooth ? 0 : SLOW_TICKS * TICK_MS;
+        // Vẽ chậm thì chừa ít nhất chừng ấy thời gian cho việc khác: nhận tin, rung, nút bấm.
+        if (2 * meter.lastMs > wait) {
+            wait = 2 * meter.lastMs;
+        }
+        if (System.getTimer() - _drawnAt < wait) {
             return;
         }
-        WatchUi.requestUpdate();
+        if (_glide.moving || _busy || _ticks % STILL_TICKS == 0) {
+            WatchUi.requestUpdate();
+        }
+    }
+
+    function setSmooth(on as Boolean) as Void {
+        smooth = on;
+        Application.Storage.setValue(SMOOTH_KEY, on);
+        meter.reset();
     }
 
     function cycleZoom() as Void {
         _zoom = (_zoom + 1) % HALF_SIZES_M.size();
+        _piece = layer();
         WatchUi.requestUpdate();
     }
 
@@ -109,10 +136,14 @@ class LiveMap extends WatchUi.View {
         return any;
     }
 
+    // Xe nằm dưới giữa màn nên phía trước nhìn xa hơn phía sau: xét theo tâm màn, không theo chỗ xe.
     private function covers(p as RoadPiece) as Boolean {
-        var n = ((_session.lat - p.lat) * M_PER_UNIT).abs();
-        var e = ((_session.lon - p.lon) * M_PER_UNIT * Math.cos(Math.toRadians(_session.lat / 100000.0))).abs();
-        return ((e > n) ? e : n) + (HALF_SIZES_M[_zoom] as Number) <= p.radius;
+        var half = HALF_SIZES_M[_zoom] as Number;
+        var lead = (CAR_Y * 2 - 1) * half;
+        var c = Math.toRadians(_session.heading);
+        var n = ((_session.lat - p.lat) * Geometry.M_PER_UNIT + lead * Math.cos(c)).abs();
+        var e = ((_session.lon - p.lon) * Geometry.perLon(_session.lat) + lead * Math.sin(c)).abs();
+        return ((e > n) ? e : n) + half <= p.radius;
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
@@ -128,7 +159,10 @@ class LiveMap extends WatchUi.View {
             drawHelp(dc); // chưa có gì thật để hiện
             return;
         }
-        var piece = layer();
+        if (_piece == null) {
+            _piece = layer();
+        }
+        var piece = _piece;
         var note = "";
         if (!_session.hasPosition) {
             drawHelp(dc);
@@ -142,7 +176,11 @@ class LiveMap extends WatchUi.View {
             }
         }
         MapFrame.draw(dc, _session, note);
-        _drawMs = System.getTimer() - start;
+        _drawnAt = System.getTimer();
+        meter.frame(start, _drawnAt, _glide.moving);
+        if (meter.count >= 20 && meter.average() > SLOW_DRAW_MS) { // một khung chậm lẻ thì bỏ qua
+            _fine = false;
+        }
     }
 
     private function drawHelp(dc as Graphics.Dc) as Void {
@@ -158,103 +196,65 @@ class LiveMap extends WatchUi.View {
     }
 
     private function drawMap(dc as Graphics.Dc, piece as RoadPiece?) as Void {
-        turnToward(facing());
-        var angle = Math.toRadians(_heading);
-        var scale = _w / 2.0 / HALF_SIZES_M[_zoom];
+        _glide.step(compass());
+        var angle = Math.toRadians(_glide.heading);
+        var scale = (_w / 2.0 / HALF_SIZES_M[_zoom]).toFloat();
         _a = (Math.cos(angle) * scale).toFloat();
         _b = (Math.sin(angle) * scale).toFloat();
+        var s = _session;
+        var perLon = Geometry.perLon(s.lat);
+        var east = _glide.east;
+        var north = _glide.north;
 
-        // Xe đã đi thêm bao nhiêu mét kể từ vị trí vừa nhận.
-        var ahead = System.getTimer() - _session.positionMs;
-        if (ahead > MAX_AHEAD_MS) {
-            ahead = MAX_AHEAD_MS;
+        var p = paint;
+        if (smooth && p == null) {
+            p = new MapPaint(_w);
+            paint = p;
         }
-        var run = (_session.headingKnown && _session.runKmh > 0) ? _session.runKmh * ahead / 3600.0 : 0.0;
-        var course = Math.toRadians(_session.heading);
-        var east = (run * Math.sin(course)).toFloat();
-        var north = (run * Math.cos(course)).toFloat();
-        var perLon = (M_PER_UNIT * Math.cos(Math.toRadians(_session.lat / 100000.0))).toFloat();
-
-        if (piece != null) {
-            drawRoads(dc, piece, (_session.lon - piece.lon) * perLon + east, (_session.lat - piece.lat) * M_PER_UNIT + north);
+        _busy = smooth && p != null && p.work(_zoom, scale, piece, s.route, s.lat, s.lon, east, north, s.heading, _glide.moving);
+        if (smooth && p != null && p.ready()) {
+            dc.setClip(0, (_h * MapFrame.TOP).toNumber(), _w, (_h * (MapFrame.BOTTOM - MapFrame.TOP)).toNumber() + 1);
+            p.show(dc, s.lat, s.lon, east, north, _a, _b, _w / 2, (_h * CAR_Y).toFloat(), _fine);
+            dc.clearClip();
+        } else {
+            drawDirect(dc, piece, perLon, east, north);
         }
-        drawRoute(dc, perLon, east, north);
         drawCameras(dc, perLon, east, north);
         drawCar(dc);
     }
 
-    // Đang chạy thì theo hướng xe. Đứng yên hoặc đi bộ thì theo la bàn đồng hồ, trừ lúc vừa chạy xe xong
+    // Không có tấm ảnh vẽ sẵn: vẽ từng nét lên màn, thưa và giật hơn.
+    private function drawDirect(dc as Graphics.Dc, piece as RoadPiece?, perLon as Float, east as Float, north as Float) as Void {
+        var s = _session;
+        var never = System.getTimer() + 2000;
+        var cx = _w / 2;
+        var cy = (_h * CAR_Y).toFloat();
+        if (piece != null) {
+            var e = (s.lon - piece.lon) * perLon + east; // xe cách gốc của mảnh
+            var n = (s.lat - piece.lat) * Geometry.M_PER_UNIT + north;
+            Strokes.roads(dc, piece.points, _zoom, _a * piece.unit, _b * piece.unit, (cx - e * _a + n * _b).toFloat(), (cy + e * _b + n * _a).toFloat(),
+                0, _h * MapFrame.TOP, _w, _h * MapFrame.BOTTOM, 0, never);
+        }
+        Strokes.route(dc, s.route, _zoom, s.lat, s.lon, perLon, _a, _b, cx - east * _a + north * _b, cy + east * _b + north * _a, _w, _h, 0, never);
+    }
+
+    // Đang chạy thì theo hướng xe (null). Đứng yên hoặc đi bộ thì theo la bàn đồng hồ, trừ lúc vừa chạy xe xong
     // (dừng đèn đỏ): tay trên lái không chỉ hướng xe.
-    private function facing() as Number {
+    private function compass() as Number? {
         var now = System.getTimer();
         var kmh = _session.state.speedKmh;
         if (_session.gpsLost() && _session.headingKnown) {
-            return _session.heading; // trong hầm dài vẫn đang chạy xe: đừng quay theo cổ tay
+            return null; // trong hầm dài vẫn đang chạy xe: đừng quay theo cổ tay
         }
         if (kmh >= RIDE_KMH) {
             _rodeMs = now;
         }
         var rode = _rodeMs;
         if (kmh >= WALK_KMH || (rode != null && now - rode < HOLD_MS)) {
-            return _session.heading;
+            return null;
         }
         var h = Sensor.getInfo().heading;
-        return (h == null) ? _session.heading : (Math.toDegrees(h).toNumber() + 360) % 360;
-    }
-
-    // Quay dần để khúc cua không giật; lệch quá nhiều (vừa quay đầu) thì quay luôn.
-    private function turnToward(target as Number) as Void {
-        var d = target - _heading;
-        while (d > 180) {
-            d -= 360;
-        }
-        while (d < -180) {
-            d += 360;
-        }
-        _heading += (d > 120 || d < -120) ? d : d * 0.6;
-    }
-
-    // (carE, carN): vị trí xe tính bằng mét so với gốc của mảnh. Mỗi số là một điểm, xem protocol/messages.md.
-    private function drawRoads(dc as Graphics.Dc, piece as RoadPiece, carE as Float, carN as Float) as Void {
-        var q = piece.points;
-        var widths = WIDTHS[_zoom] as Array<Number>;
-        var a = _a * piece.unit; // từ đơn vị của mảnh ra điểm ảnh
-        var b = _b * piece.unit;
-        var tx = _w / 2 - carE * _a + carN * _b;
-        var ty = _h * CAR_Y + carE * _b + carN * _a;
-        var left = 0;
-        var top = _h * MapFrame.TOP;
-        var right = _w;
-        var bottom = _h * MapFrame.BOTTOM;
-        var kind = -1;
-        var joint = 0;          // bán kính chấm tròn che khe hở ở chỗ gấp khúc của nét dày
-        var px = 0.0;
-        var py = 0.0;
-        for (var i = 0; i < q.size(); i++) {
-            var v = q[i];
-            var e = (v & 0x1FFF) - 4096;
-            var n = ((v >> 13) & 0x1FFF) - 4096;
-            var x = e * a - n * b + tx;
-            var y = ty - e * b - n * a;
-            if ((v & 0x20000000) != 0) {
-                var k = (v >> 26) & 7;
-                if (k != kind && k < COLORS.size()) {
-                    kind = k;
-                    var width = widths[k];
-                    joint = (width >= 7) ? width / 2 : 0;
-                    dc.setPenWidth(width);
-                    dc.setColor(COLORS[k] as Number, Graphics.COLOR_TRANSPARENT);
-                }
-            } else if (!((x < left && px < left) || (x > right && px > right) || (y < top && py < top) || (y > bottom && py > bottom))) {
-                dc.drawLine(px, py, x, y);
-                if (joint > 0) {
-                    dc.fillCircle(x, y, joint);
-                }
-            }
-            px = x;
-            py = y;
-        }
-        dc.setPenWidth(1);
+        return (h == null) ? null : (Math.toDegrees(h).toNumber() + 360) % 360;
     }
 
     private function screenX(e as Float, n as Float) as Float {
@@ -265,33 +265,11 @@ class LiveMap extends WatchUi.View {
         return _h * CAR_Y - e * _b - n * _a;
     }
 
-    // Tuyến tự tính, hoặc khúc qua góc rẽ sắp tới khi Google Maps dẫn.
-    private function drawRoute(dc as Graphics.Dc, perLon as Float, east as Float, north as Float) as Void {
-        var r = _session.route;
-        dc.setPenWidth((_zoom >= 2) ? 7 : 10);
-        dc.setColor(ROUTE_COLOR, Graphics.COLOR_TRANSPARENT);
-        var px = 0.0;
-        var py = 0.0;
-        for (var i = 0; i + 1 < r.size(); i += 2) {
-            var e = (r[i + 1] - _session.lon) * perLon - east;
-            var n = (r[i] - _session.lat) * M_PER_UNIT - north;
-            var x = screenX(e, n);
-            var y = screenY(e, n);
-            if (i > 0 && !((x < 0 && px < 0) || (x > _w && px > _w) || (y < 0 && py < 0) || (y > _h && py > _h))) {
-                dc.drawLine(px, py, x, y);
-                dc.fillCircle(x, y, (_zoom >= 2) ? 3 : 5);
-            }
-            px = x;
-            py = y;
-        }
-        dc.setPenWidth(1);
-    }
-
     private function drawCameras(dc as Graphics.Dc, perLon as Float, east as Float, north as Float) as Void {
         var q = _session.cameras;
         for (var i = 0; i + 1 < q.size(); i += 2) {
             var e = (q[i + 1] - _session.lon) * perLon - east;
-            var n = (q[i] - _session.lat) * M_PER_UNIT - north;
+            var n = (q[i] - _session.lat) * Geometry.M_PER_UNIT - north;
             var x = screenX(e, n);
             var y = screenY(e, n);
             if (x > 0 && x < _w && y > 0 && y < _h) {
@@ -328,7 +306,55 @@ class LiveMap extends WatchUi.View {
     }
 }
 
-// Xuống, Lên, Back: màn mũi tên. Start: đổi mức phóng.
+// Đo độ mượt: mấy khung hình một giây, mỗi khung vẽ mất bao lâu.
+class FrameMeter {
+    const GAP_MS = 2000;               // xa hơn thế là vừa dừng lại, không phải vẽ chậm
+
+    var lastMs as Number = 0;
+    var worstMs as Number = 0;
+    var count as Number = 0;
+    private var _sum as Number = 0;
+    private var _gaps as Number = 0;   // chỉ tính lúc bản đồ đang chạy, đứng yên thì cố ý vẽ thưa
+    private var _gapSum as Number = 0;
+    private var _before as Number = 0;
+    private var _moving as Boolean = false;
+
+    function reset() as Void {
+        lastMs = 0;
+        worstMs = 0;
+        count = 0;
+        _sum = 0;
+        _gaps = 0;
+        _gapSum = 0;
+        _moving = false;
+    }
+
+    function frame(start as Number, end as Number, moving as Boolean) as Void {
+        lastMs = end - start;
+        count++;
+        _sum += lastMs;
+        if (lastMs > worstMs) {
+            worstMs = lastMs;
+        }
+        if (_moving && moving && start - _before < GAP_MS) {
+            _gaps++;
+            _gapSum += start - _before;
+        }
+        _before = start;
+        _moving = moving;
+    }
+
+    function average() as Number {
+        return (count == 0) ? 0 : _sum / count;
+    }
+
+    // 0: chưa chạy lần nào để đo.
+    function perSecond() as Float {
+        return (_gapSum == 0) ? 0.0 : _gaps * 1000.0 / _gapSum;
+    }
+}
+
+// Xuống, Lên, Back: màn mũi tên. Start: đổi mức phóng. Giữ Lên: trang đo.
 class LiveMapDelegate extends WatchUi.BehaviorDelegate {
     private var _view as LiveMap;
 
@@ -349,6 +375,11 @@ class LiveMapDelegate extends WatchUi.BehaviorDelegate {
 
     function onBack() as Boolean {
         Pages.showNav();
+        return true;
+    }
+
+    function onMenu() as Boolean {
+        Pages.showMeasure();
         return true;
     }
 

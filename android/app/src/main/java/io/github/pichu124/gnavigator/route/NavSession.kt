@@ -32,7 +32,7 @@ class NavSession(
     fun setRoute(route: Route?) {
         rerouting = false
         if (route == null || finished) return
-        guide = RouteGuide(route)
+        guide = RouteGuide(route, guide)
         lostTold = false
         arrivedAt = -1
         alerts.reset()

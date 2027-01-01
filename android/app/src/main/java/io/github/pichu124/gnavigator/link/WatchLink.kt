@@ -8,6 +8,7 @@ import android.os.SystemClock
 import com.garmin.android.connectiq.ConnectIQ
 import com.garmin.android.connectiq.IQApp
 import com.garmin.android.connectiq.IQDevice
+import io.github.pichu124.gnavigator.DriveService
 import io.github.pichu124.gnavigator.Navigator
 import io.github.pichu124.gnavigator.Protocol
 
@@ -38,6 +39,8 @@ object WatchLink {
     @Volatile var drawsFar = false; private set
     /** App đồng hồ vẽ được vòng xuyến theo góc ra (`x` trong lời chào); chưa thì gửi mũi tên thường. */
     @Volatile private var drawsRing = false
+    /** Kết quả trang đo của đồng hồ gửi sang, để nằm trong phần kiểm tra và báo cáo. */
+    @Volatile var speedReport: String? = null; private set
     private val watchOpen = WatchApp { SystemClock.elapsedRealtime() }
     /** Đã nghe app trên đồng hồ trong chuyến này, và nó chưa báo thoát. Chỉ nối Bluetooth thì chưa tính. */
     val appOpen get() = connected && watchOpen.open
@@ -95,6 +98,7 @@ object WatchLink {
             if (prefs!!.getBoolean(DRAWS_MAP, false)) drawsMap = true
             drawsFar = prefs!!.getBoolean(DRAWS_FAR, false)
             drawsRing = prefs!!.getBoolean(DRAWS_RING, false)
+            speedReport = prefs!!.getString(SPEED_REPORT, null)
         }
         home = context.applicationContext
         val now = SystemClock.elapsedRealtime()
@@ -211,11 +215,30 @@ object WatchLink {
                 rememberOpen()
                 return
             }
+            "try" -> number("i")?.let(::answerTest)
+            "tr" -> (msg["x"] as? String)?.let {
+                speedReport = it.take(300)
+                prefs?.edit()?.putString(SPEED_REPORT, speedReport)?.apply()
+            }
             else -> return
         }
         watchOpen.heard()
         rememberOpen()
     }
+
+    /**
+     * Trang đo của đồng hồ. Gửi thẳng, không qua [relay], để đo đúng một tin; vì vậy đang đi thì thôi.
+     */
+    private fun answerTest(i: Int) {
+        val c = ciq ?: return
+        val d = device ?: return
+        if (!ready || Navigator.active || DriveService.running || hud.guiding) return
+        handler.post {
+            runCatching { c.sendMessage(d, app, HashMap(speedTest.reply(i))) { _, _, _ -> } }.onFailure { lastError = it.message }
+        }
+    }
+
+    private val speedTest = SpeedTest()
 
     fun takeFirstMap() = wantsFirstMap.also { wantsFirstMap = false }
 
@@ -332,6 +355,7 @@ object WatchLink {
     private const val DRAWS_FAR = "draws_far"
     private const val DRAWS_RING = "draws_ring"
     private const val OPEN = "open"
+    private const val SPEED_REPORT = "speed_report"
     private const val FIRST_MAP_EVERY_MS = 60_000L
     private const val FIRST_WITH_MAP = 4 // Connect IQ đếm số lần tải lên: 0.3.0 là bản 3
 

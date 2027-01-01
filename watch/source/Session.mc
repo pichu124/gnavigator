@@ -131,6 +131,8 @@ class Session {
     const SAME_BUZZ_MS = 10000;
     const NEW_STEP_JUMP_M = 80;
     const NEW_STEP_M = 40;
+    const OLD_NUMBER_MS = 6000;   // số mét cũ hơn thế thì lần rung chỉ là đoán
+    const WRONG_BY_M = 20;
     const LONG_SILENCE_MS = 25000; // im chừng này mới rung báo, vì đường truyền chậm có lúc im hơn 15 giây
     const CUT_AGAIN_MS = 60000;
     const PHONE_FIRST_MS = 5000;
@@ -159,6 +161,7 @@ class Session {
     private var _pieceBoxes as Array<ChunkBox> = [new ChunkBox(), new ChunkBox(), new ChunkBox()] as Array<ChunkBox>;
 
     var mapRxMs as Number = 0;       // lần cuối nhận camera, tuyến hoặc bản đồ
+    var speedTest as SpeedTest?;     // trang đo đang mở
     var mapOpen as Boolean = false;  // trang bản đồ tự chọn lúc vẽ lại
     private var _lastRxMs as Number = 0;
     private var _startMs as Number;
@@ -176,6 +179,10 @@ class Session {
     private var _toldCut as Boolean = false;
     private var _cutMs as Number?;
     private var _byPhone as Boolean = false;  // rung gần nhất là theo lệnh điện thoại
+    private var _stepNo as Number = -1;       // số của bước đang hiện
+    private var _doneNo as Number = -1;       // số của chỗ rẽ đã rung sát
+    private var _doneNo2 as Number = -1;      // chỗ rung ngay trước đó: GPS nhiễu làm bước nhảy tới rồi lùi
+    private var _guessed as Boolean = false;  // lần rung đó đoán theo tốc độ cũ, lúc mất GPS
     private var _stepCode as String = "";     // bước thật gần nhất, không kể lúc lệch tuyến
     private var _stepRoad as String = "";
 
@@ -306,7 +313,10 @@ class Session {
             return;
         }
         _nearDone = true;
-        if (_byPhone && state.maneuver.equals(_buzzCode) && now - _buzzMs < PHONE_FIRST_MS) {
+        if (state.stepNo >= 0) {
+            setDone(state.stepNo);
+            _guessed = gpsLost() || now - _stepMs > OLD_NUMBER_MS;
+        } else if (_byPhone && state.maneuver.equals(_buzzCode) && now - _buzzMs < PHONE_FIRST_MS) {
             return; // điện thoại đã báo trước cả khi chỉ dẫn của bước này tới
         }
         _byPhone = false;
@@ -315,16 +325,37 @@ class Session {
         Alerts.enqueue(state.maneuver);
     }
 
+    private function setDone(no as Number) as Void {
+        if (no != _doneNo) {
+            _doneNo2 = _doneNo;
+            _doneNo = no;
+        }
+    }
+
     private function alerted(code as String) as Boolean {
         return !(code.equals("S") || code.equals("M") || code.equals("C"));
     }
 
     // Lệnh rung từ điện thoại. t = 1: báo sát chỗ rẽ; 0: báo sớm; -1: camera, tốc độ, hoặc app điện thoại cũ.
-    private function onAlert(code as String, t as Number, now as Number) as Void {
+    private function onAlert(code as String, t as Number, st as Number, now as Number) as Void {
         if (now - _startMs < MAILBOX_MS) {
             return;
         }
         var turn = Alerts.isTurn(code);
+        if (turn && st >= 0) { // biết rõ là chỗ rẽ nào
+            if (st < _stepNo || st == _doneNo2 || (st == _doneNo && !_guessed)) { // đã qua, hoặc đã rung
+                return;
+            }
+            if (t == 1) {
+                setDone(st);
+                _guessed = false;
+                if (st == _stepNo) {
+                    _nearDone = true;
+                }
+            }
+            Alerts.enqueue(code);
+            return;
+        }
         if (turn && code.equals(_buzzCode) && now - _buzzMs < SAME_BUZZ_MS) {
             return; // đồng hồ vừa tự rung cho chỗ rẽ này
         }
@@ -348,12 +379,21 @@ class Session {
         state.apply(data);
         var same = true;
         if (!state.noStep()) {
-            var newKey = !_stepCode.equals(state.maneuver) || !_stepRoad.equals(state.road);
+            var no = state.stepNo;
+            var newKey = (no >= 0) ? no != _stepNo : !_stepCode.equals(state.maneuver) || !_stepRoad.equals(state.road);
             same = !newKey && state.stepM == oldM;
-            // Hai chỗ rẽ sát nhau cùng kiểu, cùng tên: vừa hết chỗ trước mà số mét lại tăng là chỗ mới.
-            if (newKey || (!same && state.stepM > ((before < 10) ? NEW_STEP_M : before + NEW_STEP_JUMP_M))) {
+            if (no >= 0) {
+                // Rung theo số đoán mà số mới đo cho thấy còn xa hơn hẳn: tới nơi phải rung lại.
+                if (no == _doneNo && _guessed && !same && state.stepM > before + WRONG_BY_M) {
+                    _doneNo = -1;
+                    _guessed = false;
+                }
+                _nearDone = no == _doneNo || no == _doneNo2;
+            } else if (newKey || (!same && state.stepM > ((before < 10) ? NEW_STEP_M : before + NEW_STEP_JUMP_M))) {
+                // Hai chỗ rẽ sát nhau cùng kiểu, cùng tên: vừa hết chỗ trước mà số mét lại tăng là chỗ mới.
                 _nearDone = false;
             }
+            _stepNo = no;
             _stepCode = state.maneuver;
             _stepRoad = state.road;
         }
@@ -380,6 +420,13 @@ class Session {
         }
         var k = data.get("k");
         if (!(k instanceof String)) {
+            return;
+        }
+        if (k.equals("t")) { // trả lời cho trang đo, không phải tin của chuyến đi
+            var test = speedTest;
+            if (test != null) {
+                test.onReply(data);
+            }
             return;
         }
         if (!live) {
@@ -420,7 +467,8 @@ class Session {
             var p = data.get("p");
             if (p instanceof String) {
                 var t = data.get("t");
-                onAlert(p, (t instanceof Number) ? t : -1, now);
+                var st = data.get("st");
+                onAlert(p, (t instanceof Number) ? t : -1, (st instanceof Number) ? st : -1, now);
             }
         } else if (k.equals("p")) {
             var q = data.get("q");
