@@ -106,6 +106,13 @@ class NavNotificationTest {
         assertEquals(false, NavNotification.isRerouting(nav("700${nb}m", "Đường Thử", "3 min · 700${nb}m · 4:52 PM ETA")))
     }
 
+    @Test fun startingIsANewTripAndReroutingIsNot() {
+        assertEquals(true, NavNotification.isStarting(nav("Starting navigation…", null, null)))
+        assertEquals(false, NavNotification.isStarting(nav("", "Rerouting...", "")))
+        assertEquals(false, NavNotification.isStarting(nav("700${nb}m", "Starting navigation", "3 min · 700${nb}m · 4:52 PM ETA")))
+        assertEquals(false, NavNotification.isStarting(NotificationFields("other.app", null, true, "Starting navigation…", null, null)))
+    }
+
     @Test fun maneuverFromIcon() {
         assertEquals(Maneuver.RIGHT, Maneuver.fromIconHash("b4c26271a8972dbf"))
         assertEquals(Maneuver.LEFT, Maneuver.fromIconHash("d8706296ba78780d"))

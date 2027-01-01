@@ -198,16 +198,34 @@ class SafetyEngine(
     /**
      * Camera cách đường mình khá xa mà gần hẳn một đường khác chạy song song cùng chiều (cao tốc cạnh đường gom) là của
      * đường đó. Trong [CAMERA_OURS_M] mét thì luôn coi là của mình, vì toạ độ camera và đường đều lệch. Đường trên cao,
-     * hầm không giành: camera ở nút dưới đất hay nằm ngay dưới cầu vượt.
+     * hầm không giành: camera ở nút dưới đất hay nằm ngay dưới cầu vượt. Camera đèn đỏ ở nút giao là của cả nút.
+     * Máy đo tốc độ ghi đúng trên tim đường cao tốc là của cao tốc, nên đường nhánh, lối chui sát bên cũng không nhận.
      */
     private fun ofOtherRoad(c: Camera, sideM: Double, heading: Double): Boolean {
-        if (sideM <= CAMERA_OURS_M) return false
+        if (c.isSpeed && sideM > HIGHWAY_CAMERA_SIDE_M && onHighway(c)) return true
+        if (sideM <= CAMERA_OURS_M || (!c.isSpeed && atJunction(c, heading))) return false
         var other = false
         data.forEachNear(c.lat, c.lon, sideM - CAMERA_NEARER_M) { way, _, b ->
             val turn = Geo.angle(b, heading).let { if (data.isOneway(way)) it else minOf(it, 180 - it) }
             if (turn <= CAMERA_PARALLEL && data.layer(way) == 0 && !data.isMinor(way) && !data.isAlley(way)) other = true
         }
         return other
+    }
+
+    private fun onHighway(c: Camera): Boolean {
+        var on = false
+        data.forEachNear(c.lat, c.lon, HIGHWAY_CAMERA_ON_M) { way, _, _ -> if (data.isHighway(way)) on = true }
+        return on
+    }
+
+    /** Có đường khác cắt ngang [heading] ngay chỗ camera. */
+    private fun atJunction(c: Camera, heading: Double): Boolean {
+        var cross = false
+        data.forEachNear(c.lat, c.lon, CAMERA_SIDE_M) { way, _, b ->
+            val turn = Geo.angle(b, heading).let { minOf(it, 180 - it) }
+            if (turn >= CROSSING && data.layer(way) == 0 && !data.isLink(way) && !data.isMinor(way) && !data.isAlley(way)) cross = true
+        }
+        return cross
     }
 
     /** Gọi sau [updateCamera], vì dùng chung con đường phía trước. Không rõ đang ở đường nào thì không báo. */
@@ -358,6 +376,9 @@ class SafetyEngine(
         const val CAMERA_OURS_M = 25.0
         const val CAMERA_NEARER_M = 20.0
         const val CAMERA_PARALLEL = 25.0
+        const val CROSSING = 50.0
+        const val HIGHWAY_CAMERA_ON_M = 3.0
+        const val HIGHWAY_CAMERA_SIDE_M = 12.0
         const val CAMERA_TURN = 60.0
         const val CAMERA_ALERT_M = 300.0
         const val CAMERA_ALERT_S = 15.0

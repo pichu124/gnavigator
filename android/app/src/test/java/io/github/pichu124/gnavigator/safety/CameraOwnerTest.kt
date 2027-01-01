@@ -10,8 +10,9 @@ class CameraOwnerTest {
     private val out = ArrayList<Map<String, Any>>()
     private var t = 0L
     private val own = way("Đường gom", 0.0)
-    private fun way(name: String, x: Double, flags: Int = 1, north: Boolean = true) =
-        if (north) TestWay(name, flags, 50, 2, x to 0.0, x to 3000.0) else TestWay(name, flags, 50, 2, x to 3000.0, x to 0.0)
+    private fun way(name: String, x: Double, flags: Int = 1, north: Boolean = true, roadClass: Int = 6) =
+        if (north) TestWay(name, flags, 50, 2, x to 0.0, x to 3000.0, roadClass = roadClass)
+        else TestWay(name, flags, 50, 2, x to 3000.0, x to 0.0, roadClass = roadClass)
     private fun alerts() = out.filter { it["k"] == "a" }.map { it["p"] }
     private fun states() = out.filter { it["k"] == "s" }
 
@@ -21,8 +22,8 @@ class CameraOwnerTest {
     }
 
     /** Mét tới camera ở (cx, 1000) khi xe ở y = 750 trên đường gom. */
-    private fun seen(cx: Double, vararg others: TestWay, v: Vehicle = Vehicle.MOTORCYCLE): Int {
-        val e = SafetyEngine(TestRoads.data(listOf(own) + others, listOf(Triple(cx, 1000.0, 1))), v, out::add)
+    private fun seen(cx: Double, vararg others: TestWay, v: Vehicle = Vehicle.MOTORCYCLE, kind: Int = 1): Int {
+        val e = SafetyEngine(TestRoads.data(listOf(own) + others, listOf(Triple(cx, 1000.0, kind))), v, out::add)
         for (i in 0..5) e.at(700.0 + i * 10, 36.0)
         return e.cameraM
     }
@@ -30,6 +31,20 @@ class CameraOwnerTest {
     @Test fun cameraOfTheHighwayIsNotForTheServiceRoad() {
         assertEquals("cao tốc cấm xe máy ngay chỗ camera", -1, seen(33.0, way("Cao tốc", 33.0, flags = 1 or 2)))
         assertTrue("rung", alerts().isEmpty())
+    }
+
+    /** Lối chui, đường nhánh chạy sát cao tốc: máy đo ghi đúng trên tim cao tốc thì vẫn không phải của mình. */
+    @Test fun cameraOnTheHighwayIsNotForTheRampBesideIt() {
+        val highway = way("Cao tốc", 20.0, flags = 1 or 2, roadClass = 0)
+        assertEquals(-1, seen(20.0, highway))
+        assertTrue("lệch ít thì vẫn báo, kẻo sót", seen(10.0, way("Cao tốc", 10.0, roadClass = 0)) > 0)
+    }
+
+    /** Camera đèn đỏ ở nút nằm gần đường song song hơn vẫn là của cả nút; giữa hai nút thì của đường kia. */
+    @Test fun junctionCameraIsForBothRoads() {
+        val cross = TestWay("Phố Ngang", 0, 50, 2, -200.0 to 1000.0, 500.0 to 1000.0)
+        assertTrue(seen(33.0, way("Đường chính", 33.0), cross, kind = 0) > 0)
+        assertEquals(-1, seen(33.0, way("Đường chính", 33.0), kind = 0))
     }
 
     @Test fun nearCameraIsAlwaysKept() = assertTrue("toạ độ lệch chừng này là thường", seen(22.0, way("Cao tốc", 24.0)) > 0)

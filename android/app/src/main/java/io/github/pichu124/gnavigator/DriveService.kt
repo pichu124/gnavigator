@@ -569,15 +569,22 @@ class DriveService : Service() {
          */
         fun onGuidance(c: Context, remainM: Int? = null) {
             // Vừa xong một chuyến đã bấm Dừng mà đi tiếp chuyến khác ngay: đừng coi là vẫn chuyến cũ.
-            if (gone && NewTrip.isNew(leftM, remainM)) {
-                tried = false
-                declined = false
-            }
+            if (gone && NewTrip.isNew(leftM, remainM)) forgetStop()
             gone = false
             if (remainM != null) leftM = remainM
             guided = true
             main.removeCallbacks(leave)
             startIfAllowed(c)
+        }
+
+        /** Google Maps báo bắt đầu một chuyến. Chuyến cũ còn đang dẫn thì thôi: có thể chỉ là thông báo đăng lại. */
+        fun onTripStarting() {
+            if (gone) forgetStop()
+        }
+
+        private fun forgetStop() {
+            tried = false
+            declined = false
         }
 
         private fun startIfAllowed(c: Context) {

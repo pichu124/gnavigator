@@ -61,6 +61,7 @@ class NavListener : NotificationListenerService() {
             text = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
             subText = ex.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
         )
+        if (NavNotification.isStarting(fields)) return DriveService.onTripStarting()
         if (NavNotification.isRerouting(fields)) {
             rerouting++
             if (!Navigator.active) DriveService.line?.clear()

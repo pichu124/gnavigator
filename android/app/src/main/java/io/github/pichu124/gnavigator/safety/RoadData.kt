@@ -127,6 +127,7 @@ class RoadData private constructor(
 
     /** Cấp đường, 0 (cao tốc) tới 13 (đường nội bộ); xem CLASSES trong roadsdb.py. */
     fun roadClass(way: Int) = wayClass[way].toInt()
+    fun isHighway(way: Int) = roadClass(way) == 0
     fun isLink(way: Int) = roadClass(way).let { it < 10 && it % 2 == 1 }
     fun layer(way: Int) = wayLayer[way].toInt()
     /** Đường có đèn ngay tại điểm này không; toạ độ phải lấy đúng từ [latE6], [lonE6]. */

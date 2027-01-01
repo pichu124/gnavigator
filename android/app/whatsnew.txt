@@ -1,8 +1,3 @@
-Mất GPS (hầm, tắt Vị trí) thì điện thoại và đồng hồ báo rõ, không giữ tốc độ và camera cũ nữa
-Máy đóng app giữa chuyến thì cảnh báo tự chạy lại; không được thì có thông báo để chạm bật lại
-Hai lần rẽ sát nhau được báo đủ cả hai, không còn bị báo nhầm thành quay đầu
-Đồng hồ ưu tiên rung báo rẽ, không bị rung camera hay tốc độ đè mất
-Đi đường gom không còn bị báo camera của cao tốc bên cạnh; dừng đèn đỏ thì camera, biển không nhấp nháy
-Chỉ dẫn dài vẫn thấy đủ "rồi rẽ trái"; xoay ngang màn hình không còn nút đè lên biển tốc độ; bảng dưới không che kết quả tìm
-Tới nơi thì báo đã tới; xe đã đi khỏi chỗ tính tuyến thì tự tính lại trước khi bắt đầu
-Bật cảnh báo mà xe đứng yên 30 phút thì tự tắt cho đỡ pin
+Camera phạt nguội ở nút giao có đường lớn chạy song song (Tam Trinh, Lĩnh Nam…) không còn bị bỏ sót
+Lối chui, đường nhánh cạnh cao tốc không còn bị báo máy đo tốc độ của cao tốc
+Bấm Dừng giữa chừng rồi bắt đầu chuyến mới trên Google Maps thì cảnh báo lại tự bật, kể cả khi đi ngay

@@ -51,6 +51,8 @@ object NavNotification {
     private val TOWARD = Regex("""(?:^|\s+)(?:toward|towards|hướng về|về phía)\s+""", RegexOption.IGNORE_CASE)
     private val REROUTING = Regex("""^(?:rerouting|đang định tuyến lại|đang tìm lại đường)""", RegexOption.IGNORE_CASE)
 
+    private val STARTING = Regex("""^(?:starting navigation|(?:đang )?bắt đầu (?:dẫn đường|chỉ đường|điều hướng))""", RegexOption.IGNORE_CASE)
+
     /**
      * Trả về bản cập nhật dẫn đường, hoặc null nếu không phải thông báo dẫn đường đang chạy
      * (ví dụ "Starting navigation…", báo kẹt xe, hỏi đánh giá, thông báo tài khoản).
@@ -86,6 +88,13 @@ object NavNotification {
             etaMinuteOfDay = eta,
         )
     }
+
+    /**
+     * Maps vừa bắt đầu một chuyến ("Starting navigation…"). Bản ghi thật: bắt đầu 3 lần thì có đúng 3 thông báo này,
+     * đổi tuyến thì không có. Câu tiếng Việt là đoán, chưa có bản ghi.
+     */
+    fun isStarting(n: NotificationFields): Boolean =
+        n.pkg == MAPS_PACKAGE && n.title?.let { STARTING.containsMatchIn(clean(it)) } == true
 
     /** Maps đang tìm lại đường (dòng chữ "Rerouting...", tiêu đề và dòng phụ rỗng). */
     fun isRerouting(n: NotificationFields): Boolean =
