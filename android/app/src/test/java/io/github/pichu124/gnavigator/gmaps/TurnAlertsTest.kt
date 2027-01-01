@@ -123,7 +123,7 @@ class TurnAlertsTest {
 
     /** Chưa quay, hoặc quay ngược chiều (đường cong), thì số mét tăng chỉ là nhiễu. */
     @Test fun noiseWithoutTheRightTurnIsStillTheSameStep() {
-        for (h in listOf(355.0, 20.0, 280.0)) {
+        for (h in listOf(355.0, 10.0, 280.0)) {
             alerts.reset()
             fun at(d: Int, h: Double?) = alerts.onGuidance(mapOf("m" to "R", "d" to d, "n" to ""), 5.0, heading = h)
             at(100, 350.0); at(40, 350.0); at(10, 350.0)
@@ -137,5 +137,16 @@ class TurnAlertsTest {
         assertNull(at("L", 0.0))
         assertEquals("L", at("L", 4.0))
         assertEquals("D", at("D", 0.0))
+    }
+
+    /** Nhận ra chỗ thứ hai khi xe mới quay một phần; phần quay còn lại không được tính thành chỗ thứ ba. */
+    @Test fun theRestOfTheFirstTurnIsNotAThirdTurn() {
+        fun at(d: Int, h: Double) = alerts.onGuidance(mapOf("m" to "L", "d" to d, "n" to ""), 5.0, heading = h)
+        at(100, 10.0); at(40, 10.0); at(0, 10.0)
+        assertEquals("L", at(20, 340.0)?.get("p"))
+        val second = alerts.number
+        assertNull(at(10, 285.0)); assertNull(at(20, 280.0)); assertNull(at(0, 280.0))
+        assertEquals(second, alerts.number)
+        assertEquals("quay thêm lần nữa thì mới là chỗ thứ ba", "L", at(20, 190.0)?.get("p"))
     }
 }
