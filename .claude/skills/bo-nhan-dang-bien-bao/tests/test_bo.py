@@ -146,6 +146,10 @@ class Bo(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "thiếu ảnh"):
             bo.sua_nhan(self.goi, "tocdo", {"77": "đúng"}, None)
 
+    def test_khong_ro_khong_thanh_mot_loai_bien(self):
+        self.assertIsNone(bo.ten_nhan("ten", "không rõ"))
+        self.assertEqual(bo.ten_nhan("ten", "ngã ba"), "ngã ba")
+
     def test_nhan_la_thi_noi_ro_nhan_nao_duoc_dung(self):
         with self.assertRaisesRegex(SystemExit, "tải trọng"):
             bo.sua_nhan(self.goi, "tocdo", {"1000": "taxi"})

@@ -70,6 +70,7 @@ Sau bước 4:
 - **Số trên biển tròn đỏ.** "10t", "2,5t", "H30" là tải trọng, không phải tốc độ. Tốc độ ở Việt Nam tối đa 120.
 - **Báo độ đúng trên ảnh đã dạy.** Chỉ dùng số đo trên ảnh để riêng. `de_rieng()` chọn theo mã nên những ảnh đó không đổi qua các phiên bản.
 - **Mẫu soát bị lệch.** Lấy ngẫu nhiên trong toàn bộ loại, đừng chỉ xem những cái đã có sẵn ảnh.
+- **Ba loại giao nhau đặt tên theo hình vẽ, không theo nhánh ở bên nào:** nét đều nhau hình T, Y hay nhánh ngang là "ngã ba"; mũi tên đậm đi thẳng có nhánh nhỏ một bên là "giao với đường nhánh"; dấu cộng, hoặc mũi tên đậm có nhánh cắt cả hai bên, là "giao nhau (có loại đường ưu tiên)".
 - **Đoán nhãn từ ảnh mờ.** Lấy thêm 2, 3 ảnh khác của cùng vật và một ảnh rộng thấy cả cột rồi mới đặt nhãn; vẫn không rõ thì ghi `không rõ`.
 - **Đặt nhãn hàng loạt bị lệch ô.** Ghi nhãn theo số in dưới từng ảnh, không ghi thành một chuỗi chữ. Xong thì gom ảnh theo nhãn (`to`) và xem lại.
 - **Camera.** Máy chỉ biết kiểu dáng, không biết camera có phạt hay không. Hay nhầm nhất là tấm pin mặt trời, đèn đường và loa.

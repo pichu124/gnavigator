@@ -57,6 +57,8 @@ def de_rieng(ma):
 def ten_nhan(bo, v):
     """Giá trị trong file nhãn đổi ra tên lớp; None nếu nhãn không dùng để dạy (ví dụ "không rõ")."""
     b = doan.BO[bo]
+    if v == "không rõ" and v not in (b.nhan or ()):
+        return None
     if b.nhan:
         return b.lop[b.nhan.index(v)] if v in b.nhan else None
     return v if b.lop is None or v in b.lop else None
