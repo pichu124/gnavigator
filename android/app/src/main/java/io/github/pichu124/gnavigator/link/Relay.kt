@@ -31,6 +31,9 @@ class Relay(
     @Volatile private var linkMs = 500L // một thông điệp mất chừng bao lâu để sang tới nơi
     private var positionAt = 0L // vị trí trong "s" hiện tại có từ lúc nào; nhắc lại thì vẫn là vị trí cũ
     private var passedOver = 0
+    /** Đồng hồ đang mở trang khác, không phải bản đồ: bản đồ, tuyến, camera chỉ còn 1 trên 4 lượt thay vì 1 trên 2. */
+    @Volatile var mapHidden = false
+    private var firstUntil = Long.MIN_VALUE // tới lúc này thì mảnh gần đi trước camera và tuyến, xem hello
     private var lastSendAt = Long.MIN_VALUE / 2
     private var lastStateAt = Long.MIN_VALUE / 2 // lần gửi g hoặc s gần nhất
     private val retries = HashMap<String, Int>()
@@ -68,6 +71,7 @@ class Relay(
             if (msg["x"] == "end") {
                 forget("g")
                 forgetAll("r:")
+                if (pending[TURN]?.let { early(it.msg) } == true) pending.remove(TURN)
             } else {
                 forget("s")
                 forget("p")
@@ -78,7 +82,12 @@ class Relay(
             if (type == "r" && msg["i"] == 0) forgetAll("r:")
             if (type == "b" && msg["i"] == 0) forgetAll(mapKind(msg["l"]))
             // Lệnh hết dẫn đường là thứ duy nhất xoá tuyến cũ trên đồng hồ; bỏ nó thì phải nhắc xoá bằng cách khác.
-            if (type == "g" && current.remove("c:end") != null && "r:0" !in current) current["r:0"] = NO_ROUTE
+            // App điện thoại vừa chạy lại cũng vậy: đồng hồ có thể còn vẽ tuyến của lần chạy trước.
+            if (type == "g") {
+                current.remove("c:end")
+                if ("g" !in current && "r:0" !in current) current["r:0"] = NO_ROUTE
+                if (pending[TURN]?.let { early(it.msg) && !sameTurn(it.msg["p"], msg["m"]) } == true) pending.remove(TURN)
+            }
             if (type == "s") {
                 current.remove("c:stop")
                 // App vừa khởi động lại giữa chuyến: đồng hồ có thể còn giữ chỉ dẫn cũ.
@@ -128,6 +137,7 @@ class Relay(
             t.n++
             t.sum += ms
             t.max = maxOf(t.max, ms)
+            if (kind.startsWith(NEAR) && pending.keys.none { it.startsWith(NEAR) }) firstUntil = Long.MIN_VALUE
             linkWorks()
         } else {
             failed++
@@ -204,6 +214,13 @@ class Relay(
         dispatchNext()
     }
 
+    /** App đồng hồ vừa chào: như [resend], và mảnh gần đi trước camera, tuyến để trang bản đồ có hình sớm. */
+    @Synchronized
+    fun hello() {
+        firstUntil = now() + FIRST_MS
+        resend()
+    }
+
     /** Mảnh bản đồ của lớp này còn khối nào chưa sang không. */
     @Synchronized
     fun mapWaiting(layer: Int) = mapKind(layer).let { k -> inFlight?.startsWith(k) == true || pending.keys.any { it.startsWith(k) } }
@@ -244,9 +261,10 @@ class Relay(
             when {
                 // Có rung đang chờ thì không đợi nữa; trả lời kia vẫn có thể còn tới.
                 doubt != null && hasAlert() -> { giveUpDoubt(); owed++ }
-                doubt != null && now() - doubt >= (2 * linkMs).coerceIn(1_000, 3_000) -> { giveUpDoubt(); owed = 0 }
+                // Đợi cho đủ: gửi tiếp khi tin này còn đang đi thì các tin chồng lên nhau, đường truyền chậm càng chậm.
+                doubt != null && now() - doubt >= STUCK_MS -> { giveUpDoubt(); owed = 0 }
                 // Có máy không gọi lại sau khi gửi; quá hạn thì coi như mất, để không kẹt mãi.
-                now() - lastSendAt > STUCK_MS -> { owed++; finish(false) }
+                doubt == null && now() - lastSendAt > STUCK_MS -> { owed++; finish(false) }
                 else -> return
             }
         }
@@ -271,7 +289,13 @@ class Relay(
         send(msg)
     }
 
-    private fun dropOldAlerts() = pending.entries.removeAll { it.key in ALERTS && now() - it.value.at > ALERT_TTL_MS }
+    private fun dropOldAlerts() = pending.entries.removeAll { it.key in ALERTS && now() - it.value.at > if (early(it.value.msg)) EARLY_TTL_MS else ALERT_TTL_MS }
+
+    /** Báo sớm một chỗ rẽ (300 m, 20 giây): trễ chục giây vẫn có ích, khác với báo sát. */
+    private fun early(alert: Map<String, Any>) = alert["t"] == 0
+
+    /** Lần báo sớm [p] có còn đúng với chỉ dẫn [m] không. Đồng hồ cũ nhận vòng xuyến bằng mũi tên L, S, U. */
+    private fun sameTurn(p: Any?, m: Any?) = p == m || (p == "O" && (m == "L" || m == "S" || m == "U"))
 
     private fun hasAlert(): Boolean {
         dropOldAlerts()
@@ -281,15 +305,16 @@ class Relay(
     /**
      * Khi đang chạy, "g" và "s" đổi liên tục và có thể chiếm hết đường truyền; sau mỗi lần như vậy thì
      * nhường một lượt cho camera quanh đây, một khối hình tuyến ("r:0", "r:1"…) hoặc một khối bản đồ ("b0:0"…).
+     * Đồng hồ không mở trang bản đồ thì sau ba lần mới nhường.
      */
     private fun next(): String? {
         // Cùng loại thì cái nào chờ lâu hơn đi trước: hai lớp bản đồ thay nhau, không lớp nào bị bỏ đói.
         // Lớp xa đổi rất thưa và ít khi cần gấp nên nhường hai lớp kia, nhưng không nhường mãi.
-        val low = LOW.firstNotNullOfOrNull { prefix ->
+        val low = (if (now() < firstUntil) listOf(NEAR) + LOW else LOW).firstNotNullOfOrNull { prefix ->
             pending.entries.filter { it.key.startsWith(prefix) }.minWithOrNull(compareBy({ it.key.startsWith(FAR) && now() - it.value.at < FAR_WAIT_MS }, { it.value.at }, { it.key }))?.key
         }
         val high = ORDER.firstOrNull { it in pending }
-        val yields = high == null || (low != null && passedOver >= 1 && (high == "g" || high == "s"))
+        val yields = high == null || (low != null && passedOver >= (if (mapHidden) 3 else 1) && (high == "g" || high == "s"))
         if (low != null && yields) {
             passedOver = 0
             return low
@@ -305,9 +330,12 @@ class Relay(
         val ALERTS = listOf(TURN, CAMERA, SPEED)
         val ORDER = ALERTS + listOf("c:end", "c:stop", "g", "s")
         val LOW = listOf("p", "r:", "b")
+        const val NEAR = "b0:"
+        const val FIRST_MS = 30_000L
         const val FAR = "b2:"
         const val FAR_WAIT_MS = 120_000L
         const val ALERT_TTL_MS = 4_000L
+        const val EARLY_TTL_MS = 12_000L
         const val STUCK_MS = 10_000L
         const val MAX_RETRIES = 5
         const val MAX_AGE_MS = 6_000L // đồng hồ chỉ đẩy xe tới 5 giây; đứng đèn đỏ lâu thì vị trí vẫn đúng

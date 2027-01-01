@@ -1,3 +1,4 @@
 Camera phạt nguội ở nút giao có đường lớn chạy song song (Tam Trinh, Lĩnh Nam…) không còn bị bỏ sót
 Lối chui, đường nhánh cạnh cao tốc không còn bị báo máy đo tốc độ của cao tốc
 Bấm Dừng giữa chừng rồi bắt đầu chuyến mới trên Google Maps thì cảnh báo lại tự bật, kể cả khi đi ngay
+Đồng hồ Garmin: chỉ dẫn và cảnh báo tới đúng lúc hơn, vòng xuyến vẽ đúng hướng ra. Cài thêm bản đồng hồ 0.6.0 để có đủ

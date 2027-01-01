@@ -21,4 +21,9 @@ class HudSpeechTest {
         hud.apply(mapOf("k" to "s", "lim" to 60, "kmh" to 40, "cam" to 200))
         assertEquals("Đi lệch tuyến, đang tìm lại đường. Mất GPS", HudSpeech.of(hud, true, true))
     }
+
+    @Test fun readsTheWholePhraseForARoundaboutNext() {
+        hud.apply(mapOf("k" to "g", "m" to "R", "d" to 180, "n" to "Phố Huế, rồi vòng xuyến"))
+        assertEquals("Rẽ phải, sau 180 m, Phố Huế, rồi vào vòng xuyến", HudSpeech.of(hud, false, false))
+    }
 }

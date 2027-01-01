@@ -100,6 +100,11 @@ Biểu tượng app phải là 65×65 (SDK cảnh báo khi dùng 70×70).
 - **Chạy thật ngày 25/12 (đồng hồ 0.4.0):** bản đồ tự vẽ trôi đều theo xe. Trang bản đồ Garmin chỉ vẽ được nửa màn hình. Cả chuyến
   trung bình hơn 2,5 giây một thông điệp, chậm hơn mức đã giả lập, nên điện thoại 0.5.7 gửi mảnh gọn hơn khi đường truyền chậm.
 - **Đồng hồ 0.5.0:** bỏ trang bản đồ Garmin (và quyền GPS trên đồng hồ), thêm mức nhìn rộng 5 km (lớp `2`, điện thoại từ 0.5.8).
+- **Đồng hồ 0.6.0 (sau đợt soát của bốn vai):** tự trừ số mét tới chỗ rẽ giữa hai tin và tự rung khi sát chỗ rẽ, vì tin chậm 2,5 giây
+  làm số hiện xa hơn thật khoảng 95 m ở 50 km/h. Lúc mở app hiện màn chờ, dữ liệu mẫu chỉ chạy khi bấm nút. Đứt kết nối thì báo ngay,
+  rung một lần, làm mờ chỉ dẫn cũ. Giữa chuyến phải bấm Back hai lần mới thoát. Vượt tốc độ: cả vành đỏ và hiện tốc độ. Vòng xuyến vẽ
+  đúng lối ra. Đã thử bằng trình thông dịch chạy thẳng mã `.mc` (793 kiểu tin hỏng, 12.000 tin ngẫu nhiên), chưa thử trên đồng hồ thật.
+  Hai chỗ rẽ cùng kiểu, cùng tên, cách nhau không quá 40 m thì chỗ thứ hai vẫn không rung riêng.
 - **Chưa đo trên đồng hồ thật:** tốc độ vẽ, pin, và màn hình tự tắt khi hạ tay.
 
 ## Thử dẫn đường thật (khi có cáp)

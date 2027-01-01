@@ -100,7 +100,7 @@ class RouteGuide(val route: Route) {
             "e" to ((nowSecondsOfDay + seconds) / 60).roundToInt() % 1440,
             "rm" to (left / 100).roundToInt() * 100,
             "rs" to (seconds / 60).roundToInt() * 60,
-        )
+        ) + (step.outDeg?.let { mapOf("ra" to it) } ?: emptyMap())
     }
 
     /** Chỗ rẽ kế tiếp ở ngay sau chỗ rẽ này thì phải nói trước, vì rẽ xong mới báo là không kịp. */
@@ -125,7 +125,7 @@ class RouteGuide(val route: Route) {
         private const val BACK_M = 30.0
         private const val SOON_M = 80.0
         private val TURNS = setOf("L", "R", "U")
-        private val THEN = mapOf("L" to "rẽ trái", "R" to "rẽ phải", "U" to "quay đầu", "O" to "vào vòng xuyến", "D" to "tới nơi")
+        private val THEN = mapOf("L" to "rẽ trái", "R" to "rẽ phải", "U" to "quay đầu", "O" to "vòng xuyến", "D" to "tới nơi")
 
         /** Hình tuyến từ mét [fromM] tới [toM] gửi sang đồng hồ, chia khối; xem protocol/messages.md, thông điệp r. */
         fun shapeMessages(route: Route, id: Int, fromM: Double = 0.0, toM: Double = route.lengthM): List<Map<String, Any>> {

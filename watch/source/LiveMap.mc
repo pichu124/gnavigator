@@ -18,14 +18,14 @@ class LiveMap extends WatchUi.View {
     const CAR_Y = 0.68;                     // chỗ đặt xe, tính từ mép trên
     const MAX_AHEAD_MS = 5000;              // không đoán xa hơn, lỡ xe đã dừng
     const SLOW_DRAW_MS = 200;               // vẽ lâu hơn chừng này thì vẽ thưa lại một nửa
-    const HELLO_EVERY_MS = 10000;
+    const ARRIVING_MS = 10000;              // vừa nhận dữ liệu bản đồ thì cứ đợi tiếp, chưa phải hỏi lại
     const WALK_KMH = 6;
     const RIDE_KMH = 14;
     const HOLD_MS = 60000;
     const M_PER_UNIT = 1.1132;              // 1/100000 độ vĩ bằng bấy nhiêu mét
     const ROUTE_COLOR = 0x2E8BFF;
     // Theo cấp đường: 0 cao tốc và quốc lộ, 1 đường chính, 2–3 nhỏ dần, 4 phố, 5 ngõ.
-    const COLORS = [0xF0A830, 0xD9C36A, 0xB4B8BE, 0x9298A0, 0x656B75, 0x444951];
+    const COLORS = [0xF0A830, 0xD9C36A, 0xB4B8BE, 0x9298A0, 0x7C838F, 0x5C636E];
     const WIDTHS = [[13, 11, 9, 7, 5, 3], [10, 8, 7, 5, 3, 2], [7, 5, 4, 2, 1, 1], [5, 4, 3, 2, 1, 1]];
     const LAYERS = [[0, 1, 2], [0, 1, 2], [1, 0, 2], [2, 1, 0]]; // mỗi mức dùng lớp nào, chưa có thì lớp nào thay
 
@@ -34,7 +34,6 @@ class LiveMap extends WatchUi.View {
     private var _zoom as Number = 0;
     private var _heading as Float = 0.0;    // hướng đang vẽ, quay dần tới hướng thật
     private var _rodeMs as Number?;         // lần cuối thấy đang chạy xe
-    private var _helloMs as Number = 0;
     private var _drawMs as Number = 0;      // lần vẽ vừa rồi mất bao lâu
     private var _skip as Boolean = false;
 
@@ -52,7 +51,7 @@ class LiveMap extends WatchUi.View {
     function onShow() as Void {
         _session.mapOpen = true;
         _heading = _session.heading.toFloat();
-        _helloMs = System.getTimer() - HELLO_EVERY_MS;
+        _session.tellPage();
         var t = new Timer.Timer();
         t.start(method(:onTick), TICK_MS, true);
         _timer = t;
@@ -60,6 +59,7 @@ class LiveMap extends WatchUi.View {
 
     function onHide() as Void {
         _session.mapOpen = false;
+        _session.tellPage();
         var t = _timer;
         if (t != null) {
             t.stop();
@@ -68,11 +68,13 @@ class LiveMap extends WatchUi.View {
     }
 
     function onTick() as Void {
-        var now = System.getTimer();
-        var arriving = _session.hasPosition && _session.mapRxMs != 0 && now - _session.mapRxMs < HELLO_EVERY_MS;
-        if ((!_session.hasPosition || layer() == null) && !arriving && now - _helloMs >= HELLO_EVERY_MS) {
-            _helloMs = now;
-            _session.sayHello(); // chưa đủ dữ liệu để vẽ và cũng không có gì đang tới: nhờ điện thoại gửi lại
+        _session.tick();
+        var arriving = _session.hasPosition && _session.mapRxMs != 0 && System.getTimer() - _session.mapRxMs < ARRIVING_MS;
+        if (_session.live && !arriving && (!_session.hasPosition || layer() == null || waitingFar())) {
+            _session.askAgain(); // chưa đủ dữ liệu để vẽ và cũng không có gì đang tới: nhờ điện thoại gửi lại
+        }
+        if (!Screen.on()) {
+            return;
         }
         _skip = !_skip && _drawMs > SLOW_DRAW_MS;
         if (_skip) {
@@ -86,16 +88,31 @@ class LiveMap extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    // Mức càng xa dùng mảnh càng rộng, càng ít đường nhỏ; mảnh cần dùng chưa tới thì dùng tạm mảnh khác.
+    private function waitingFar() as Boolean {
+        return _zoom == 3 && _session.pieces[2] == null;
+    }
+
+    // Mức càng xa dùng mảnh càng rộng, càng ít đường nhỏ. Mảnh cần dùng chưa tới, hoặc xe sắp chạy ra khỏi nó mà mảnh
+    // mới chưa tới, thì dùng tạm mảnh khác.
     private function layer() as RoadPiece? {
         var order = LAYERS[_zoom] as Array<Number>;
+        var any = null;
         for (var i = 0; i < order.size(); i++) {
             var p = _session.pieces[order[i]];
-            if (p != null) {
+            if (p != null && covers(p)) {
                 return p;
             }
+            if (any == null) {
+                any = p;
+            }
         }
-        return null;
+        return any;
+    }
+
+    private function covers(p as RoadPiece) as Boolean {
+        var n = ((_session.lat - p.lat) * M_PER_UNIT).abs();
+        var e = ((_session.lon - p.lon) * M_PER_UNIT * Math.cos(Math.toRadians(_session.lat / 100000.0))).abs();
+        return ((e > n) ? e : n) + (HALF_SIZES_M[_zoom] as Number) <= p.radius;
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
@@ -117,10 +134,10 @@ class LiveMap extends WatchUi.View {
             drawHelp(dc);
         } else {
             drawMap(dc, piece);
-            if (piece == null || (_zoom == 3 && _session.pieces[2] == null)) {
+            if (piece == null || waitingFar()) {
                 note = "Đang nhận bản đồ";
             }
-            if (_session.guiding && _session.gpsLost() && _session.silentSeconds() == 0) {
+            if (_session.guiding && _session.gpsLost() && !_session.stale()) {
                 note = "Mất GPS"; // không dẫn đường thì dải trên đã nói
             }
         }
@@ -130,8 +147,8 @@ class LiveMap extends WatchUi.View {
 
     private function drawHelp(dc as Graphics.Dc) as Void {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        var lines = (_session.live || System.getDeviceSettings().phoneConnected) ? ["Chưa có vị trí.", "Mở gnavigator", "trên điện thoại."]
-            : ["Chưa nối được", "với điện thoại."];
+        var lines = !_session.connected() ? ["Chưa nối được", "với điện thoại."]
+            : (_session.travelling() ? ["Điện thoại", "đang chờ GPS."] : ["Chưa có vị trí.", "Mở gnavigator", "trên điện thoại."]);
         var lineH = dc.getFontHeight(Graphics.FONT_TINY);
         var y = _h * 0.52 - lineH * (lines.size() - 1) / 2;
         for (var i = 0; i < lines.size(); i++) {
@@ -279,8 +296,10 @@ class LiveMap extends WatchUi.View {
             var y = screenY(e, n);
             if (x > 0 && x < _w && y > 0 && y < _h) {
                 if (_zoom == 3) { // nhìn rộng thì các camera nằm sát nhau, dấu to sẽ che hết đường
+                    dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+                    dc.fillCircle(x, y, 6);
                     dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
-                    dc.fillCircle(x, y, 3);
+                    dc.fillCircle(x, y, 4);
                     continue;
                 }
                 dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
@@ -333,7 +352,11 @@ class LiveMapDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    function onSelect() as Boolean {
+    // Bắt phím chứ không dùng onSelect: chạm màn cũng gọi onSelect, mà tay áo hay giọt mưa chạm là đổi mức nhìn.
+    function onKey(event as WatchUi.KeyEvent) as Boolean {
+        if (event.getKey() != WatchUi.KEY_ENTER) {
+            return false;
+        }
         _view.cycleZoom();
         return true;
     }

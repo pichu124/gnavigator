@@ -3,17 +3,17 @@ import Toybox.Lang;
 
 // Biển giới hạn tốc độ và biểu tượng camera, dùng chung cho màn mũi tên và trang bản đồ.
 module Signs {
-    // Biển giới hạn: viền đỏ nền trắng; đang vượt: nền đỏ chữ trắng; giá trị mặc định theo luật: viền xám.
-    function speed(dc as Graphics.Dc, state as NavState, x as Number, y as Number, r as Number) as Void {
+    // Biển giới hạn: viền đỏ nền trắng; đang vượt: nền đỏ chữ trắng; chưa xác nhận: viền xám, mảnh.
+    function speed(dc as Graphics.Dc, state as NavState, over as Boolean, x as Number, y as Number, r as Number) as Void {
         if (state.limit <= 0) {
             return;
         }
-        var ring = state.limitConfirmed ? Graphics.COLOR_RED : Graphics.COLOR_DK_GRAY;
-        dc.setColor(state.over ? Graphics.COLOR_RED : ring, Graphics.COLOR_TRANSPARENT);
+        var ring = state.limitConfirmed ? Graphics.COLOR_RED : 0x8A8A8A;
+        dc.setColor(over ? Graphics.COLOR_RED : ring, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(x, y, r);
-        dc.setColor(state.over ? Graphics.COLOR_RED : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(x, y, r - (r / 5) - 1);
-        dc.setColor(state.over ? Graphics.COLOR_WHITE : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(over ? Graphics.COLOR_RED : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(x, y, r - ((state.limitConfirmed || over) ? r / 5 + 1 : 3));
+        dc.setColor(over ? Graphics.COLOR_WHITE : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
         var font = (state.limit >= 100) ? Graphics.FONT_XTINY : Graphics.FONT_TINY;
         dc.drawText(x, y, font, state.limit.toString(),
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -44,9 +44,10 @@ module Signs {
             dc.drawText(x, y - (6 * s).toNumber(), Graphics.FONT_XTINY, "?",
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
+        // Cỡ nhỏ nhất thì không liếc được khi đang lái, nên bỏ chữ "m" để lấy chỗ cho số.
         var d = Format.distance(meters);
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y + (22 * s).toNumber(), Graphics.FONT_XTINY, d[0] + " " + d[1],
+        dc.drawText(x, y + (26 * s).toNumber(), d[1].equals("m") ? Graphics.FONT_TINY : Graphics.FONT_XTINY, d[1].equals("m") ? d[0] : d[0] + d[1],
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 }

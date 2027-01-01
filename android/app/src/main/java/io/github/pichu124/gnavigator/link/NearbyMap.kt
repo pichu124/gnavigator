@@ -45,14 +45,20 @@ class NearbyMap(
 
     private val last = HashMap<Int, Last>()
     private var fast = false
+    private var small = false
+
+    /** App đồng hồ vừa mở, chưa có hình gì: gửi trước một mảnh gần nhỏ, sang hết rồi [due] tự cắt mảnh đủ. */
+    fun startOver() { small = true }
 
     /** Những mảnh cần cắt vì xe đã đi đủ xa; gọi mỗi khi có vị trí mới. [heading] null: chưa rõ hướng. */
     fun due(lat: Double, lon: Double, heading: Double?, kmh: Int): List<Cut> {
         fast = kmh >= (if (fast) SLOW_KMH else FAST_KMH)
-        return listOfNotNull(if (fast) NEAR_FAST else NEAR_SLOW, WIDE, if (far()) FAR else null).filter { layer ->
+        val first = small
+        small = false
+        return listOfNotNull(if (first) NEAR_FIRST else if (fast) NEAR_FAST else NEAR_SLOW, WIDE, if (far()) FAR else null).filter { layer ->
             val old = last[layer.id]
             val moved = if (old == null) 0.0 else Geo.offset(old.lat, old.lon, lat, lon).let { (x, y) -> Geo.hypot(x, y) }
-            val now = old == null || moved >= TOO_FAR * layer.moveM ||
+            val now = old == null || layer === NEAR_FIRST || moved >= TOO_FAR * layer.moveM ||
                 ((moved >= layer.moveM || old.layer !== layer) && !waiting(layer.id))
             if (now) last[layer.id] = Last(layer, lat, lon)
             now
@@ -260,6 +266,8 @@ class NearbyMap(
         val NEAR_FAST = Layer(0, radiusM = 1_700.0, moveM = 700.0, leadM = 800.0, toleranceM = 6.0, maxPoints = 480, lowest = 11)
         val WIDE = Layer(1, radiusM = 2_900.0, moveM = 1_200.0, leadM = 700.0, toleranceM = 12.0, maxPoints = 480, lowest = 9)
         val FAR = Layer(2, radiusM = 8_000.0, moveM = 2_500.0, leadM = 1_800.0, toleranceM = 30.0, maxPoints = 360, lowest = 6, unitM = 2)
+        /** Mảnh gần gọn trong một khối, xem [startOver]. */
+        val NEAR_FIRST = Layer(0, radiusM = 900.0, moveM = 300.0, leadM = 350.0, toleranceM = 6.0, maxPoints = CHUNK, lowest = 13)
         private const val FAST_KMH = 60
         private const val SLOW_KMH = 45
         private val WEIGHT = doubleArrayOf(0.2, 0.3, 0.5, 0.7, 1.0, 3.0)

@@ -352,6 +352,7 @@ class MainActivity : Activity() {
         WatchLink.deviceName == null -> Triple(false, "Garmin Connect chưa có đồng hồ nào. Mở Garmin Connect và ghép đồng hồ.", "Mở")
         !WatchLink.connected -> Triple(false, "${WatchLink.deviceName} đang mất kết nối", "Tìm lại")
         WatchLink.watchApp == "chưa cài" -> Triple(false, "${WatchLink.deviceName} đã nối nhưng chưa cài gnavigator", "Tìm lại")
+        !WatchLink.appOpen -> Triple(true, "${WatchLink.deviceName} đã nối, chưa mở app trên đồng hồ", "")
         else -> Triple(true, "${WatchLink.deviceName} đã nối", "")
     }
 
@@ -549,7 +550,8 @@ class MainActivity : Activity() {
             appendLine("Garmin Connect: " + if (garminConnectInstalled()) "có" else "không thấy")
             appendLine("Connect IQ: ${WatchLink.sdkState}" + if (WatchLink.silent) ", không trả lời, đã gọi ${WatchLink.tries} lần" else "")
             appendLine("Đồng hồ: ${WatchLink.deviceName ?: "-"} (${WatchLink.deviceState})")
-            appendLine("App gnavigator trên đồng hồ: ${WatchLink.watchApp}")
+            appendLine("App gnavigator trên đồng hồ: ${WatchLink.watchApp}, " + if (WatchLink.appOpen) "đang mở" else "chưa thấy mở")
+            appendLine("Gọi app đồng hồ mở: ${WatchLink.openReply}")
             appendLine()
             appendLine("Bước dẫn đường đọc được: ${NavListener.parsed}")
             appendLine("Đang tìm lại đường: ${NavListener.rerouting}")

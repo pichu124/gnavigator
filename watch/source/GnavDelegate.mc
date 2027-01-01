@@ -1,7 +1,8 @@
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-// Xuống: bản đồ chạy theo xe. Chỉ ở chế độ mẫu: Lên sang bước sau, Start tạm dừng/chạy tiếp.
+// Xuống: bản đồ chạy theo xe. Back giữa chuyến phải bấm hai lần mới thoát. Chưa nối được điện thoại thì Lên hoặc Start
+// mở dữ liệu mẫu; đang xem mẫu: Lên sang bước sau, Start tạm dừng/chạy tiếp.
 class GnavDelegate extends WatchUi.BehaviorDelegate {
     private var _view as GnavView;
 
@@ -23,5 +24,9 @@ class GnavDelegate extends WatchUi.BehaviorDelegate {
     function onSelect() as Boolean {
         _view.togglePause();
         return true;
+    }
+
+    function onBack() as Boolean {
+        return !_view.mayLeave();
     }
 }

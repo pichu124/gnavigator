@@ -23,6 +23,8 @@ object WatchLink {
     @Volatile var deviceName: String? = null; private set
     @Volatile var deviceState = "-"; private set
     @Volatile var watchApp = "-"; private set
+    /** Lần gọi mở app đồng hồ gần nhất được trả lời thế nào. */
+    @Volatile var openReply = "chưa gọi"; private set
     @Volatile var lastError: String? = null; private set
     @Volatile var lastSentAt = 0L; private set
     @Volatile var lastMessage: Map<String, Any>? = null; private set
@@ -34,6 +36,16 @@ object WatchLink {
     @Volatile var drawsMap = false; private set
     /** App đồng hồ có mức nhìn rộng 5 km (từ 0.5.0) không; nó tự báo trong lời chào. */
     @Volatile var drawsFar = false; private set
+    /** App đồng hồ vẽ được vòng xuyến theo góc ra (`x` trong lời chào); chưa thì gửi mũi tên thường. */
+    @Volatile private var drawsRing = false
+    private val watchOpen = WatchApp { SystemClock.elapsedRealtime() }
+    /** Đã nghe app trên đồng hồ trong chuyến này, và nó chưa báo thoát. Chỉ nối Bluetooth thì chưa tính. */
+    val appOpen get() = connected && watchOpen.open
+    /** App đồng hồ vừa mở, cần mảnh bản đồ nhỏ trước; DriveService lấy rồi tự tắt. */
+    @Volatile private var wantsFirstMap = false
+    private var firstMapAt = Long.MIN_VALUE / 2
+    /** App đồng hồ báo đã thoát mà chưa quay lại. Gọi ở luồng chính. */
+    var onLeft: (() -> Unit)? = null
     private var prefs: SharedPreferences? = null
     @Volatile private var askedAt = 0L
 
@@ -82,6 +94,7 @@ object WatchLink {
             prefs = context.applicationContext.getSharedPreferences("watch", Context.MODE_PRIVATE)
             if (prefs!!.getBoolean(DRAWS_MAP, false)) drawsMap = true
             drawsFar = prefs!!.getBoolean(DRAWS_FAR, false)
+            drawsRing = prefs!!.getBoolean(DRAWS_RING, false)
         }
         home = context.applicationContext
         val now = SystemClock.elapsedRealtime()
@@ -163,21 +176,85 @@ object WatchLink {
                     if (st == IQDevice.IQDeviceStatus.CONNECTED) {
                         relay.reset()
                         askWatchApp()
+                        askToOpen()
                     }
                 }
                 // App đồng hồ (từ 0.4.0) chào khi vừa mở: gửi lại từ đầu, vì những gì gửi lúc nó chưa mở có thể đã mất.
-                c.registerForAppEvents(d, app) { _, _, data, _ ->
-                    val hello = data?.firstOrNull() as? Map<*, *>
-                    if (hello?.get("k") == "hi") {
-                        canDrawMap()
-                        canDrawFar(((hello["l"] as? Number)?.toInt() ?: 2) >= 3)
-                        relay.resend()
-                    }
-                }
+                c.registerForAppEvents(d, app) { _, _, data, _ -> (data?.firstOrNull() as? Map<*, *>)?.let(::onWatch) }
+                askToOpen()
             }
         } catch (e: Exception) {
             lastError = "${e.javaClass.simpleName}: ${e.message}"
         }
+    }
+
+    private fun onWatch(msg: Map<*, *>) {
+        fun number(key: String) = (msg[key] as? Number)?.toInt()
+        when (msg["k"]) {
+            "hi" -> {
+                canDrawMap()
+                canDrawFar((number("l") ?: 2) >= 3)
+                canDrawRing((number("x") ?: 0) >= 1)
+                number("m")?.let { relay.mapHidden = it == 0 }
+                // Đang mở mà chào lại là vì còn thiếu bản đồ: lại cắt mảnh nhỏ thì chỉ làm chậm mảnh đủ.
+                val now = SystemClock.elapsedRealtime()
+                if (!watchOpen.open && now - firstMapAt >= FIRST_MAP_EVERY_MS) {
+                    firstMapAt = now
+                    wantsFirstMap = true
+                    relay.hello()
+                } else relay.resend()
+            }
+            "pg" -> relay.mapHidden = number("m") == 0
+            "bye" -> {
+                watchOpen.bye()
+                handler.postDelayed({ if (watchOpen.leftForGood()) onLeft?.invoke() }, WatchApp.LEFT_MS)
+                rememberOpen()
+                return
+            }
+            else -> return
+        }
+        watchOpen.heard()
+        rememberOpen()
+    }
+
+    fun takeFirstMap() = wantsFirstMap.also { wantsFirstMap = false }
+
+    /** Bắt đầu một chuyến thật: gọi app trên đồng hồ mở, một lần. Đồng hồ hiện câu hỏi, người đeo bấm mới mở. */
+    fun tripStarted() {
+        watchOpen.tripStarted()
+        askToOpen()
+    }
+
+    /** Cảnh báo chạy tiếp sau khi máy đóng app. [guided]: đang giữa một chuyến có chỉ đường, đã gọi mở từ đầu chuyến rồi. */
+    fun tripResumed(guided: Boolean) = watchOpen.tripResumed(prefs?.getBoolean(OPEN, false) == true, guided)
+
+    fun tripEnded() = watchOpen.tripEnded()
+
+    private fun rememberOpen() {
+        prefs?.edit()?.putBoolean(OPEN, watchOpen.open)?.apply()
+    }
+
+    private fun askToOpen() {
+        val c = ciq ?: return
+        val d = device ?: return
+        if (!connected || !watchOpen.shouldAsk()) return
+        try {
+            c.openApplication(d, app) { _, _, st ->
+                openReply = st.name
+                if (st == ConnectIQ.IQOpenApplicationStatus.APP_IS_ALREADY_RUNNING) {
+                    watchOpen.heard()
+                    rememberOpen()
+                }
+            }
+        } catch (e: Exception) {
+            openReply = e.javaClass.simpleName
+        }
+    }
+
+    private fun canDrawRing(can: Boolean) {
+        if (drawsRing == can) return
+        drawsRing = can
+        prefs?.edit()?.putBoolean(DRAWS_RING, can)?.apply()
     }
 
     private fun canDrawMap() {
@@ -224,7 +301,7 @@ object WatchLink {
 
     fun offer(msg: Map<String, Any>) {
         hud.apply(msg)
-        relay.offer(msg)
+        relay.offer(if (drawsRing) msg else Ring.forOldWatch(msg))
     }
 
     /**
@@ -253,6 +330,9 @@ object WatchLink {
     private const val ASK_EVERY_MS = 10 * 60_000L
     private const val DRAWS_MAP = "draws_map"
     private const val DRAWS_FAR = "draws_far"
+    private const val DRAWS_RING = "draws_ring"
+    private const val OPEN = "open"
+    private const val FIRST_MAP_EVERY_MS = 60_000L
     private const val FIRST_WITH_MAP = 4 // Connect IQ đếm số lần tải lên: 0.3.0 là bản 3
 
     private fun sample(): Map<String, Any> = mapOf(

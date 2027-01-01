@@ -689,7 +689,8 @@ class HomeActivity : Activity() {
         put(watchText, when {
             loadFailed -> "Không mở được bản đồ"
             Roads.data == null -> "Đang mở bản đồ…"
-            WatchLink.connected -> "Đồng hồ đã nối"
+            WatchLink.appOpen -> "Đồng hồ đã nối"
+            WatchLink.connected -> "Đồng hồ đã nối, chưa mở app trên đồng hồ"
             else -> "Chưa nối đồng hồ, xem trong Cài đặt"
         })
     }

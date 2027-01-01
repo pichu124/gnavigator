@@ -7,11 +7,11 @@ module Format {
         if (m < 0) {
             return ["", ""];
         }
-        if (m < 1000) {
+        if (m < 995) { // 995 trở lên làm tròn thành 1,0 km, như trên điện thoại
             var r = ((m + 5) / 10) * 10;
             return [r.toString(), "m"];
         }
-        if (m < 10000) {
+        if (m < 9950) {
             var tenths = (m + 50) / 100;
             return [(tenths / 10).toString() + "," + (tenths % 10).toString(), "km"];
         }

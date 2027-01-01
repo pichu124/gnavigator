@@ -178,4 +178,18 @@ class RouteGuideTest {
         assertEquals(listOf("L" to "Ngõ 323 Đường Xuân Đỉnh", "L" to "Phố Nguyễn Xuân Khoát", "D" to "x"), steps(21.066413, 105.792543, 21.065903, 105.7923635))
         assertEquals(listOf("L" to "Đường Thụy Khuê", "L" to "Phố Đồng Cổ"), steps(21.0453035, 105.8131795, 21.046506, 105.811622).take(2))
     }
+
+    /** Dừng đèn đỏ ngay trước chỗ rẽ, GPS nhảy tới nhảy lui cả chục mét: không được rung lại. */
+    @Test fun noisyGpsWhileStoppedBeforeTheTurnDoesNotBuzzAgain() {
+        var n = 0
+        for (sd in listOf(6, 10)) for (seed in 0..100) {
+            val s = session(go(listOf(way("Ngang", 0.0 to 0.0, 500.0 to 0.0, 1000.0 to 0.0), way("Dọc", 500.0 to 0.0, 500.0 to 500.0)), 100.0 to 0.0, 500.0 to 490.0)!!)
+            for (i in 0..39) s.onFix(fix(100.0 + i * 10, 0.0, i, 10.0, 90.0))
+            out.clear()
+            val r = java.util.Random(seed.toLong())
+            for (i in 0..120) s.onFix(fix(494 + r.nextGaussian() * sd, r.nextGaussian() * sd, 41 + i, 0.3, null, 15.0))
+            n += buzzes()
+        }
+        assertEquals(0, n)
+    }
 }

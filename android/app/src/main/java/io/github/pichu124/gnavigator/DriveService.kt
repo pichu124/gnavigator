@@ -112,6 +112,7 @@ class DriveService : Service() {
         state = "đang nạp dữ liệu đường"
         WatchLink.start(this)
         voice = Voice(this)
+        WatchLink.onLeft = { if (!Companion.isDemo && Voice.isOn(this)) voice?.say("Đồng hồ đã thoát, không còn rung") }
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gnav:drive").apply { acquire(WAKE_LOCK_MAX_MS) }
         Roads.load(this, onFail = ::roadsFailed) { data ->
@@ -199,6 +200,7 @@ class DriveService : Service() {
     private fun requestLocation() {
         if (feed.start()) {
             state = "đang chạy"
+            if (cameBack) WatchLink.tripResumed(auto) else if (auto) WatchLink.tripStarted()
             tripFrom = "${if (auto) "tự bật" else "bật bằng tay"} từ ${clock()}"
             WatchLink.relay.resetTimes()
             handler.post(keeper)
@@ -311,6 +313,7 @@ class DriveService : Service() {
         val map = nearby ?: return
         val e = engine ?: return
         if (!WatchLink.drawsMap) return
+        if (WatchLink.takeFirstMap()) map.startOver()
         for (cut in map.due(fix.lat, fix.lon, e.heading, e.speedKmh)) mapThread.execute {
             val messages = map.messages(cut)
             handler.post { if (active) messages.forEach(WatchLink::offer) }
@@ -325,6 +328,8 @@ class DriveService : Service() {
             isDemo = false
             Navigator.stop(this) // dịch vụ bị dừng thì không còn vị trí để dẫn đường
             endTrip()
+            WatchLink.tripEnded()
+            WatchLink.onLeft = null
             feed.stop()
             handler.removeCallbacksAndMessages(null)
             demo = null
@@ -572,6 +577,8 @@ class DriveService : Service() {
             if (gone && NewTrip.isNew(leftM, remainM)) forgetStop()
             gone = false
             if (remainM != null) leftM = remainM
+            // Cảnh báo đã bật bằng tay từ trước: đây mới là lúc chuyến bắt đầu. Chưa bật thì lúc tự bật sẽ gọi.
+            if (!guided && running && !isDemo) WatchLink.tripStarted()
             guided = true
             main.removeCallbacks(leave)
             startIfAllowed(c)
@@ -623,6 +630,7 @@ class DriveService : Service() {
                 app.getSystemService(NotificationManager::class.java).cancel(REMINDER_ID)
                 // Đang đi tuyến riêng của app thì để tuyến đó dừng dịch vụ khi xong.
                 if (running && auto) if (Navigator.active) Navigator.ownService() else stop(app)
+                if (!Navigator.active) WatchLink.tripEnded()
             }
             main.postDelayed(leave, LEAVE_MS)
         }

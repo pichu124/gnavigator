@@ -114,6 +114,26 @@ class RouterTest {
         assertEquals("Lối ra 2: Bắc", r.steps[0].name)
     }
 
+    /** Vào từ nam rồi ra các hướng. Đường đôi toè ra sát vòng: nhìn gần thì tưởng vào và ra đều lệch phải. */
+    private fun ringExit(to: Pair<Double, Double>): Map<String, Any> {
+        val ring = way("", 0.0 to -20.0, 14.0 to -14.0, 20.0 to 0.0, 14.0 to 14.0, 0.0 to 20.0, -14.0 to 14.0, -20.0 to 0.0, -14.0 to -14.0, 0.0 to -20.0, flags = 1 or 32)
+        val ways = listOf(ring,
+            way("Nam", 0.0 to -500.0, 0.0 to -35.0, 14.0 to -14.0, flags = 1), way("Nam", -14.0 to -14.0, -40.0 to -35.0, -40.0 to -500.0, flags = 1),
+            way("Đông", 14.0 to 14.0, 35.0 to 5.0, 500.0 to 5.0), way("Bắc", -14.0 to 14.0, 5.0 to 35.0, 5.0 to 500.0), way("Tây", -20.0 to 0.0, -500.0 to 0.0))
+        out.clear()
+        session().setRoute(route(ways, 0.0 to -300.0, to, heading = 0.0)!!)
+        return ofType("g").last()
+    }
+
+    @Test fun roundaboutTellsWhichWayItLeaves() {
+        for ((to, want) in listOf((300.0 to 5.0) to 90, (5.0 to 300.0) to 0, (-300.0 to 0.0) to -90, (-40.0 to -300.0) to -180)) {
+            val g = ringExit(to)
+            assertEquals("O", g["m"])
+            val ra = g["ra"] as Int
+            assertTrue("ra $ra, cần $want", ra in -180..180 && kotlin.math.abs(ra - want) <= 15)
+        }
+    }
+
     @Test fun crossingMedianTwiceIsOneUTurn() {
         val up = way("Đại lộ", 15.0 to 0.0, 15.0 to 500.0, 15.0 to 1000.0, flags = 1)
         val down = way("Đại lộ", 0.0 to 1000.0, 0.0 to 500.0, 0.0 to 0.0, flags = 1)
@@ -222,6 +242,10 @@ class RouterTest {
         s.setRoute(route(listOf(east, north), 100.0 to 0.0, 500.0 to 490.0)!!)
         assertEquals("chỗ rẽ sau còn xa thì thôi", "Dọc", ofType("g").last()["n"])
         out.clear()
+        val ring = way("", 500.0 to 60.0, 520.0 to 80.0, 500.0 to 100.0, 480.0 to 80.0, 500.0 to 60.0, flags = 1 or 32)
+        s.setRoute(route(listOf(east, a, ring, way("Phố C", 500.0 to 100.0, 500.0 to 400.0)), 100.0 to 0.0, 500.0 to 300.0)!!)
+        assertEquals("câu ngắn cho vừa mặt đồng hồ", "Phố A, rồi vòng xuyến", ofType("g").last()["n"])
+        out.clear()
         s.setRoute(route(listOf(east, north), 100.0 to 0.0, 500.0 to 60.0)!!)
         assertEquals("ngay sau đó là nơi đến", "Dọc, rồi tới nơi", ofType("g").last()["n"])
     }
@@ -249,7 +273,16 @@ class RouterTest {
         val before = ofType("r").size
         s.setRoute(route(listOf(east, north, detour), 600.0 to 0.0, 500.0 to 490.0, heading = 90.0))
         assertTrue(ofType("r").size > before)
-        assertEquals(2, ofType("r").last()["id"])
+        assertTrue(ofType("r").last()["id"] != ofType("r").first()["id"])
+    }
+
+    /** Đồng hồ ghép khối theo số hiệu: hai chuyến trùng số thì nửa tuyến cũ dính vào tuyến mới. */
+    @Test fun routeNumbersNeverRepeatBetweenTrips() {
+        val r = route(listOf(east, north), 0.0 to 0.0, 500.0 to 490.0)!!
+        repeat(3) { session().setRoute(r) }
+        val ids = ofType("r").map { it["id"] as Int }
+        assertEquals(3, ids.toSet().size)
+        assertTrue("$ids phải khác cả lần chạy app trước, và vừa số 32 bit của đồng hồ", ids.all { it > 100_000_000 })
     }
 
     @Test fun standingStillWithDriftingGpsDoesNotReroute() {

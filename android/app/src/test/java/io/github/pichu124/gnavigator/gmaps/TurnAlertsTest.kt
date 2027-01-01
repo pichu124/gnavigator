@@ -37,4 +37,26 @@ class TurnAlertsTest {
         assertNull(step("D", 200))
         assertEquals("D", step("D", 40))
     }
+
+    /** Đồng hồ tự rung mốc sát, nên phải biết lần nào là báo sớm. */
+    @Test fun saysWhetherItIsTheEarlyOrTheCloseOne() {
+        fun t(m: String, d: Int) = alerts.onGuidance(mapOf("m" to m, "d" to d, "n" to "Phố Thử"))?.get("t")
+        assertEquals(listOf(0, 1), listOf(t("R", 290), t("R", 45)))
+        assertEquals(1, t("D", 30))
+    }
+
+    /** Hai ngõ không tên sát nhau, cùng rẽ trái: qua chỗ đầu thì số mét chỉ nhảy lên vài chục. */
+    @Test fun secondOfTwoCloseIdenticalTurnsIsAlerted() {
+        for (gap in listOf(45, 60, 90)) {
+            alerts.reset()
+            assertEquals("L", step("L", 30))
+            assertNull(step("L", 5))
+            assertEquals("cách $gap m", "L", step("L", gap))
+        }
+    }
+
+    @Test fun noisyGpsWhileWaitingAtTheTurnIsSilent() {
+        step("L", 200); step("L", 45)
+        for (d in listOf(20, 5, 30, 0, 38, 12, 45, 20, 50, 8, 40, 3)) assertNull("$d", step("L", d))
+    }
 }

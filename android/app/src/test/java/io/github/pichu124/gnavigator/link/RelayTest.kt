@@ -13,6 +13,9 @@ class RelayTest {
     private val turn = mapOf<String, Any>("k" to "a", "p" to "R")
     private fun cmd(x: String) = mapOf<String, Any>("k" to "c", "x" to x)
 
+    /** Những gì đã gửi, không kể tin xoá tuyến cũ đi kèm chỉ dẫn đầu tiên. */
+    private fun sentButBlankRoute() = out.filter { !(it["k"] == "r" && it["id"] == 0) }
+
     @Test fun skipsDuplicateUntilKeepAlive() {
         relay.offer(g(300)); relay.onComplete(true)
         clock = 5_000
@@ -64,12 +67,15 @@ class RelayTest {
 
     @Test fun keepAliveRepeatsStateAndStopsAfterEnd() {
         relay.offer(g(300)); relay.onComplete(true)
+        relay.keepAlive(); relay.onComplete(true) // xoá tuyến cũ
+        out.clear()
+        relay.offer(g(301)); relay.onComplete(true)
         clock = 9_000
         relay.keepAlive()
         assertEquals(1, out.size)
         clock = 10_000
         relay.keepAlive(); relay.onComplete(true)
-        assertEquals(listOf(g(300), g(300)), out)
+        assertEquals(listOf(g(301), g(301)), out)
         relay.offer(cmd("end")); relay.onComplete(true)
         clock = 30_000
         relay.keepAlive()
@@ -97,7 +103,7 @@ class RelayTest {
         relay.offer(s(50)); relay.onComplete(true)
         out.clear()
         relay.reset(); relay.onComplete(true)
-        assertEquals(listOf(s(50) + g(300)), out)
+        assertEquals(listOf(s(50) + g(300)), sentButBlankRoute())
     }
 
     @Test fun lostMergedMessageLosesBoth() {
@@ -238,7 +244,7 @@ class RelayTest {
         relay.resend()
         finish()
         assertEquals(turn, out.first())
-        assertEquals(setOf(turn, s(50) + g(300), b(0, 1, 0)), out.toSet())
+        assertEquals(setOf(turn, s(50) + g(300), b(0, 1, 0)), sentButBlankRoute().toSet())
     }
 
     @Test fun positionSaysHowOldItWillBe() {
@@ -440,7 +446,7 @@ class RelayTest {
         for (next in listOf(cmd("stop"), r(1, 0), b(0, 1, 0))) {
             out.clear(); clock = 0
             val relay = Relay(send = { out.add(it) }, now = { clock }, keepAliveMs = 10_000)
-            relay.offer(g(300))
+            relay.offer(r(9, 9))
             relay.offer(next)
             clock = 11_000; relay.keepAlive()
             assertEquals(next, out.last())
@@ -479,6 +485,88 @@ class RelayTest {
         relay.offer(g(300)); relay.onComplete(false)
         for (d in 290 downTo 100 step 10) { clock += 1000; relay.offer(g(d)); relay.onComplete(false) }
         relay.reset(); relay.onComplete(true)
-        assertEquals(g(100), out.last())
+        assertEquals(g(100), sentButBlankRoute().last())
+    }
+
+    /** Một trả lời lạ rất có thể là của tin đã bỏ: gửi tiếp ngay thì hai tin chồng nhau trên đường truyền chậm. */
+    @Test fun doubtfulReplyDoesNotPileUpMessages() {
+        lateReply(r(1, 0))
+        relay.offer(s(60))
+        for (t in 12..20) { clock = t * 1_000L; relay.keepAlive() }
+        assertEquals("chưa biết tin trước tới chưa", r(1, 0), out.last())
+        clock = 21_500; relay.keepAlive()
+        assertEquals("đợi 10 giây rồi thôi", 60, out.last()["lim"])
+    }
+
+    @Test fun firstGuidanceWithoutARouteClearsWhateverTheWatchStillDraws() {
+        relay.offer(g(300)); finish()
+        clock = 2_000; relay.keepAlive(); finish()
+        assertEquals("app vừa chạy lại: đồng hồ có thể còn tuyến cũ", listOf(emptyList<Int>()), out.filter { it["k"] == "r" }.map { it["q"] })
+        relay.offer(r(5, 0)); finish(); out.clear()
+        relay.offer(g(200)); finish()
+        clock = 4_000; relay.keepAlive(); finish()
+        assertEquals("có tuyến rồi thì không xoá", 0, out.count { it["k"] == "r" })
+    }
+
+    private fun turn(p: String, close: Int) = a(p) + ("t" to close)
+
+    @Test fun earlyTurnAlertMayWaitLongerThanACloseOne() {
+        for ((close, sent) in listOf(0 to 1, 1 to 0)) {
+            out.clear(); clock = 0
+            val relay = Relay(send = { out.add(it) }, now = { clock }, keepAliveMs = 10_000)
+            relay.offer(g(300)); relay.offer(turn("R", close))
+            clock = 9_000; relay.onComplete(true)
+            assertEquals("t = $close", sent, alerts().size)
+        }
+    }
+
+    @Test fun earlyTurnAlertDiesWithItsTurn() {
+        relay.offer(g(300)); relay.offer(turn("R", 0))
+        relay.offer(g(290))
+        relay.offer(g(0) + ("m" to "?")) // đi lệch
+        finish()
+        assertEquals(emptyList<Any>(), alerts())
+        relay.offer(s(50)); relay.offer(turn("R", 0)); relay.offer(cmd("end")); finish()
+        assertEquals(emptyList<Any>(), alerts())
+        relay.offer(s(51)); relay.offer(turn("O", 0)); relay.offer(g(300) + ("m" to "L")); finish()
+        assertEquals("đồng hồ cũ: vòng xuyến gửi bằng mũi tên trái", listOf("O"), alerts())
+    }
+
+    /** Trang bản đồ đang đóng: bản đồ vẫn tới, nhưng chỉ dẫn và vị trí được nhiều lượt hơn. */
+    @Test fun hiddenMapGetsOneTurnInFour() {
+        relay.mapHidden = true
+        for (n in 0 until 40) {
+            relay.offer(g(1000 - n)); relay.offer(b(0, n / 10, n % 10))
+            relay.onComplete(true)
+        }
+        assertEquals(10, out.count { it["k"] == "b" }, 1)
+        relay.mapHidden = false
+        out.clear()
+        for (n in 40 until 80) {
+            relay.offer(g(1000 - n)); relay.offer(b(0, n / 10, n % 10))
+            relay.onComplete(true)
+        }
+        assertEquals(20, out.count { it["k"] == "b" }, 1)
+    }
+
+    private fun assertEquals(want: Int, got: Int, by: Int) = assertEquals("$got, cần $want", true, got in want - by..want + by)
+
+    /** App đồng hồ vừa mở: mảnh gần đi trước tuyến dài, rồi mọi thứ về thứ tự cũ. */
+    @Test fun nearMapComesFirstAfterAGreeting() {
+        relay.offer(s(50))
+        for (i in 0..3) relay.offer(r(1, i))
+        relay.offer(b(1, 5, 0)); relay.offer(b(0, 4, 0)); relay.offer(b(0, 4, 1))
+        relay.hello()
+        finish()
+        assertEquals(listOf("b0", "b0", "r", "r", "r", "r", "b1"), out.filter { it["k"] in setOf("r", "b") }.map { "${it["k"]}${it["l"] ?: ""}" })
+        out.clear()
+        relay.offer(s(51)); relay.offer(r(2, 0)); relay.offer(b(0, 6, 0)); finish()
+        assertEquals(listOf("s", "r", "b"), out.map { it["k"] })
+    }
+
+    @Test fun nearMapThatNeverArrivesDoesNotHoldTheRouteForever() {
+        relay.offer(s(50)); relay.offer(r(1, 0)); relay.offer(b(0, 4, 0)); relay.hello()
+        for (t in 1..40) { clock = t * 1_000L; if (t % 2 == 0) relay.keepAlive(); relay.offer(b(0, 4 + t, 0)); relay.onComplete(false) }
+        assertEquals(true, out.any { it["k"] == "r" })
     }
 }

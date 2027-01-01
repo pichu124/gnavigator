@@ -53,4 +53,11 @@ class HudTest {
         hud.apply(mapOf("k" to "s", "cam" to "x"))
         assertEquals(-1, hud.cameraM)
     }
+
+    @Test fun roundaboutExitDoesNotStickToTheNextStep() {
+        hud.apply(mapOf("k" to "g", "m" to "O", "d" to 250, "n" to "Phố A", "ra" to -90))
+        assertEquals(-90, hud.outDeg)
+        hud.apply(mapOf("k" to "g", "m" to "O", "d" to 250, "n" to "Phố B"))
+        assertEquals(null, hud.outDeg)
+    }
 }

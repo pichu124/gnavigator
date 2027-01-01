@@ -12,6 +12,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.view.View
 import io.github.pichu124.gnavigator.link.Hud
+import io.github.pichu124.gnavigator.link.Ring
 import io.github.pichu124.gnavigator.safety.RoadSign
 import io.github.pichu124.gnavigator.safety.SignAhead
 import io.github.pichu124.gnavigator.safety.SignKind
@@ -293,8 +294,11 @@ class HudView(context: Context, private val hud: Hud) : View(context) {
                 c.drawCircle(0f, -5f, 20f, stroke)
                 stroke.color = Color.WHITE
                 stroke.strokeWidth = 12f
-                val p = Path().apply { moveTo(0f, 45f); lineTo(0f, 15f); arcTo(-20f, -25f, 20f, 15f, 90f, -90f, false); lineTo(28f, -5f) }
-                c.drawPath(p, stroke)
+                val ring = Ring(hud.outDeg)
+                c.drawPath(Path().apply { moveTo(0f, 45f); lineTo(0f, 15f); arcTo(-20f, -25f, 20f, 15f, 90f, ring.sweepDeg, false) }, stroke)
+                // Nét ra và đầu mũi tên vẽ như khi ra bên phải, rồi xoay quanh tâm vòng.
+                c.rotate(ring.exitDeg, 0f, -5f)
+                c.drawLine(20f, -5f, 28f, -5f, stroke)
                 head(c, 50f, -5f, 1, 0)
             }
             "M" -> {

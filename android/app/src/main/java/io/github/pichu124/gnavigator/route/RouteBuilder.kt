@@ -3,6 +3,7 @@ package io.github.pichu124.gnavigator.route
 import io.github.pichu124.gnavigator.safety.Geo
 import io.github.pichu124.gnavigator.safety.Vehicle
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Đổi chuỗi điểm A* tìm được thành tuyến có hình và chỉ dẫn rẽ. */
 internal class RouteBuilder(
@@ -74,7 +75,7 @@ internal class RouteBuilder(
                 }
                 val leaves = e < lat.size - 1
                 val road = roadName(if (leaves) e else k)
-                out.add(Step("O", meters[k], if (leaves) "Lối ra $exits: $road" else road))
+                out.add(Step("O", meters[k], if (leaves) "Lối ra $exits: $road" else road, if (leaves) ringAngle(k, e) else null))
                 turns.add(0.0)
                 k = e + 1
                 continue
@@ -210,6 +211,45 @@ internal class RouteBuilder(
         return if (data.isLink(way[k])) "nhánh rẽ" else "đường nhỏ"
     }
 
+    /**
+     * Ra khỏi vòng xuyến về hướng nào so với hướng vào. Sát vòng thì đường thường toè ra hoặc uốn theo vòng, nên nhìn đoạn
+     * cách vòng [RING_NEAR_M] tới [RING_FAR_M], không vượt qua chỗ rẽ nào khác.
+     */
+    private fun ringAngle(k: Int, e: Int): Int {
+        var a = k - 1
+        while (a > 0 && meters[k] - meters[a] < RING_FAR_M && !(meters[k] - meters[a] > RING_NEAR_M && turnsAt(a))) a--
+        var b = e + 1
+        while (b < lat.size - 1 && meters[b] - meters[e] < RING_FAR_M && !(meters[b] - meters[e] > RING_NEAR_M && turnsAt(b))) b++
+        val inFrom = maxOf(meters[a], meters[k] - RING_FAR_M)
+        val outTo = minOf(meters[b], meters[e] + RING_FAR_M)
+        val inTo = if (meters[k] - inFrom > 1.5 * RING_NEAR_M) meters[k] - RING_NEAR_M else meters[k]
+        val outFrom = if (outTo - meters[e] > 1.5 * RING_NEAR_M) meters[e] + RING_NEAR_M else meters[e]
+        val angle = Router.signedAngle(bearingAlong(inFrom, inTo), bearingAlong(outFrom, outTo))
+        // Ngược hẳn lại: đi gần hết vòng là quay đầu (-180), mới chớm vào đã ra là ngoặt phải (180).
+        val swept = -(k + 1 until e).sumOf { Router.signedAngle(bearingAt(it - 1), bearingAt(it)) }
+        return when {
+            angle > RING_BACK_DEG && swept > 180 -> -180
+            angle < -RING_BACK_DEG && swept < 90 -> 180
+            else -> angle.roundToInt()
+        }
+    }
+
+    private fun turnsAt(i: Int) = data.isRoundabout(way[i]) || data.isRoundabout(way[i - 1]) ||
+        (graph.isJunction(node[i]) && abs(Router.signedAngle(bearingBefore(i), bearingAfter(i))) >= TURN_DEG)
+
+    private fun bearingAt(i: Int) = bearingAlong(meters[i], meters[i + 1])
+
+    /** Hướng từ mét [from] tới mét [to] của tuyến. */
+    private fun bearingAlong(from: Double, to: Double): Double {
+        fun at(m: Double): Pair<Double, Double> {
+            val i = meters.binarySearch(m).let { if (it < 0) -it - 2 else it }.coerceIn(0, lat.size - 2)
+            val t = (m - meters[i]) / (meters[i + 1] - meters[i]).coerceAtLeast(0.01)
+            return lat[i] + (lat[i + 1] - lat[i]) * t to lon[i] + (lon[i + 1] - lon[i]) * t
+        }
+        val (a, b) = at(from) to at(to)
+        return Geo.offset(a.first, a.second, b.first, b.second).let { (x, y) -> Geo.bearing(x, y) }
+    }
+
     private fun bearingBefore(k: Int): Double {
         var i = k - 1
         while (i > 0 && meters[k] - meters[i] < LOOK_M) i--
@@ -238,5 +278,8 @@ internal class RouteBuilder(
         const val STRAIGHT_DEG = 20.0
         val SIDES = setOf("L", "R", "U")
         const val NAME_AHEAD_M = 400.0
+        const val RING_NEAR_M = 20.0
+        const val RING_FAR_M = 60.0
+        const val RING_BACK_DEG = 120.0
     }
 }

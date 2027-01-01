@@ -2,8 +2,11 @@ package io.github.pichu124.gnavigator.route
 
 import io.github.pichu124.gnavigator.safety.Geo
 
-/** Một chỉ dẫn. [code] giống trường "m" của thông điệp g; [atM]: mét từ đầu tuyến. */
-data class Step(val code: String, val atM: Double, val name: String)
+/**
+ * Một chỉ dẫn. [code] giống trường "m" của thông điệp g; [atM]: mét từ đầu tuyến. [outDeg]: chỉ với vòng xuyến, hướng ra
+ * so với hướng vào (độ, dương là bên phải, -180 là quay đầu).
+ */
+data class Step(val code: String, val atM: Double, val name: String, val outDeg: Int? = null)
 
 /** Tuyến đã tính: đường gấp khúc, đường (way) của từng đoạn, thời gian ước tính và các chỉ dẫn. */
 class Route(

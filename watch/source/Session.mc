@@ -9,18 +9,27 @@ class RoadPiece {
     var lon as Number;
     var points as Array<Number>;
     var unit as Number; // toạ độ điểm tính bằng mấy mét
+    var radius as Number = 0; // mảnh trải ra mấy mét mỗi phía
 
     function initialize(la as Number, lo as Number, q as Array<Number>, u as Number) {
         lat = la;
         lon = lo;
         points = q;
         unit = u;
+        for (var i = 0; i < q.size(); i++) {
+            var e = ((q[i] & 0x1FFF) - 4096).abs();
+            var n = (((q[i] >> 13) & 0x1FFF) - 4096).abs();
+            radius = (e > radius) ? e : radius;
+            radius = (n > radius) ? n : radius;
+        }
+        radius *= u;
     }
 }
 
 // Gom các khối của một hình (tuyến, mảnh bản đồ); đủ khối cùng số hiệu mới dùng được.
 class ChunkBox {
     private var _id as Number = -1;
+    private var _of as Number = 0;
     private var _parts as Dictionary<Number, Array<Number>> = {} as Dictionary<Number, Array<Number>>;
 
     function initialize() {
@@ -39,8 +48,9 @@ class ChunkBox {
         if (!(id instanceof Number) || !(i instanceof Number) || !(of instanceof Number) || !(q instanceof Array)) {
             return null;
         }
-        if (id != _id) {
+        if (id != _id || of != _of) {
             _id = id;
+            _of = of;
             _parts = {} as Dictionary<Number, Array<Number>>;
         }
         _parts.put(i, q as Array<Number>);
@@ -60,7 +70,42 @@ class ChunkBox {
     }
 }
 
-// Lời chào không cần biết kết quả: chưa tới thì lần sau chào lại.
+// Kết quả gửi lời chào: hỏng thì phải chào lại, vì chưa nghe chào thì điện thoại không gửi lại từ đầu.
+class HelloResult extends Communications.ConnectionListener {
+    private var _session as Session;
+
+    function initialize(session as Session) {
+        ConnectionListener.initialize();
+        _session = session;
+    }
+
+    function onComplete() as Void {
+        _session.greeted = true;
+    }
+
+    function onError() as Void {
+        _session.greeted = false;
+    }
+}
+
+// Báo trang bản đồ mở hay đóng mà hỏng thì gửi lại, nếu không điện thoại dành đường truyền cho nhầm thứ.
+class PageResult extends Communications.ConnectionListener {
+    private var _session as Session;
+
+    function initialize(session as Session) {
+        ConnectionListener.initialize();
+        _session = session;
+    }
+
+    function onComplete() as Void {
+    }
+
+    function onError() as Void {
+        _session.pageTold = false;
+    }
+}
+
+// Tin không cần biết kết quả.
 class Quiet extends Communications.ConnectionListener {
     function initialize() {
         ConnectionListener.initialize();
@@ -77,10 +122,27 @@ class Quiet extends Communications.ConnectionListener {
 // (protocol/messages.md) và giữ trạng thái mới nhất, dù đang mở trang nào.
 class Session {
     const STALE_MS = 15000;
+    const MAILBOX_MS = 1500;      // tin chờ sẵn trong hộp thư lúc mở app đều là tin cũ
+    const HELLO_MIN_MS = 5000;
+    const HELLO_MAX_MS = 60000;
+    const STEP_AHEAD_MS = 12000;  // tự trừ số mét tới chỗ rẽ lâu nhất chừng này kể từ tin gần nhất
+    const NEAR_M = 50;            // mốc rung sát chỗ rẽ, như trên điện thoại (TurnAlerts.kt)
+    const NEAR_S = 4.5;
+    const SAME_BUZZ_MS = 10000;
+    const NEW_STEP_JUMP_M = 80;
+    const NEW_STEP_M = 40;
+    const LONG_SILENCE_MS = 25000; // im chừng này mới rung báo, vì đường truyền chậm có lúc im hơn 15 giây
+    const CUT_AGAIN_MS = 60000;
+    const PHONE_FIRST_MS = 5000;
+    const IDLE_EXIT_MS = 300000;
+    const DEAD_EXIT_MS = 2700000; // im 45 phút giữa chuyến: điện thoại hết pin hoặc đã để lại xe
 
     var state as NavState;
     var live as Boolean = false;     // đã nhận thông điệp thật từ điện thoại
-    var guiding as Boolean = true;   // đang có chỉ dẫn rẽ (dữ liệu mẫu cũng tính là có)
+    var demo as Boolean = false;     // đang xem dữ liệu mẫu, chỉ khi người dùng bấm nút
+    var greeted as Boolean = false;  // điện thoại đã nhận lời chào
+    var pageTold as Boolean = true;  // điện thoại đã biết trang bản đồ đang mở hay đóng
+    var guiding as Boolean = false;  // đang có chỉ dẫn rẽ (dữ liệu mẫu cũng tính là có)
     var driving as Boolean = false;  // điện thoại đang gửi tốc độ, kể cả khi không đặt điểm đến
     var cameras as Array<Number> = [] as Array<Number>; // lat, lon xen kẽ, độ x 100000
     var route as Array<Number> = [] as Array<Number>;   // hình tuyến: lat, lon xen kẽ, độ x 100000
@@ -99,20 +161,216 @@ class Session {
     var mapRxMs as Number = 0;       // lần cuối nhận camera, tuyến hoặc bản đồ
     var mapOpen as Boolean = false;  // trang bản đồ tự chọn lúc vẽ lại
     private var _lastRxMs as Number = 0;
+    private var _startMs as Number;
+    private var _helloMs as Number = 0;
+    private var _helloWait as Number = HELLO_MIN_MS;
+    private var _wasConnected as Boolean = false;
+
+    // Số mét tới chỗ rẽ giữa hai tin: trừ dần theo tốc độ, vì tin có khi vài giây mới tới một lần.
+    private var _stepRun as Float = 0.0; // đã đi thêm từ lúc nhận số mét
+    private var _stepMs as Number = 0;   // đã tính quãng đi tới lúc nào
+    private var _stepLeftMs as Number = 0;
+    private var _nearDone as Boolean = false; // đã rung sát cho bước này
+    private var _buzzCode as String = "";     // rung sát gần nhất, để tin rung của điện thoại tới sau không rung lại
+    private var _buzzMs as Number = 0;
+    private var _toldCut as Boolean = false;
+    private var _cutMs as Number?;
+    private var _byPhone as Boolean = false;  // rung gần nhất là theo lệnh điện thoại
+    private var _stepCode as String = "";     // bước thật gần nhất, không kể lúc lệch tuyến
+    private var _stepRoad as String = "";
 
     function initialize() {
         state = new NavState();
+        _startMs = System.getTimer();
+        _lastRxMs = _startMs;
         if (Communications has :registerForPhoneAppMessages) {
             Communications.registerForPhoneAppMessages(method(:onPhone));
             sayHello();
         }
     }
 
-    // Báo điện thoại rằng app đồng hồ đang mở, để điện thoại gửi lại mọi thứ từ đầu. l: vẽ được mấy lớp bản đồ.
+    // Báo điện thoại rằng app đồng hồ đang mở, để điện thoại gửi lại mọi thứ từ đầu.
+    // l: vẽ được mấy lớp bản đồ; x: vẽ được lối ra của vòng xuyến; m: trang bản đồ đang mở.
     function sayHello() as Void {
-        if (System.getDeviceSettings().phoneConnected) {
-            Communications.transmit({"k" => "hi", "l" => pieces.size()}, null, new Quiet());
+        _helloMs = System.getTimer();
+        if (connected()) {
+            Communications.transmit({"k" => "hi", "l" => pieces.size(), "x" => 1, "m" => mapOpen ? 1 : 0}, null, new HelloResult(self));
         }
+    }
+
+    // Còn thiếu gì đó: chào lại, mỗi lần thưa hơn, vì mỗi lời chào làm điện thoại gửi lại tất cả.
+    function askAgain() as Void {
+        if (System.getTimer() - _helloMs < _helloWait) {
+            return;
+        }
+        _helloWait = (_helloWait * 2 > HELLO_MAX_MS) ? HELLO_MAX_MS : _helloWait * 2;
+        sayHello();
+    }
+
+    // Trang bản đồ có đang mở không: đóng thì điện thoại nhường đường truyền cho chỉ dẫn rẽ.
+    function tellPage() as Void {
+        if (live && connected()) {
+            pageTold = true;
+            Communications.transmit({"k" => "pg", "m" => mapOpen ? 1 : 0}, null, new PageResult(self));
+        }
+    }
+
+    // App sắp thoát: từ đây không rung được nữa, để điện thoại nói ra.
+    function sayBye() as Void {
+        if (connected()) {
+            Communications.transmit({"k" => "bye"}, null, new Quiet());
+        }
+    }
+
+    function connected() as Boolean {
+        return System.getDeviceSettings().phoneConnected;
+    }
+
+    function travelling() as Boolean {
+        return live && (guiding || driving);
+    }
+
+    // Gọi đều từ trang đang mở.
+    function tick() as Void {
+        var now = System.getTimer();
+        var c = connected();
+        if (c && !_wasConnected) {
+            _helloWait = HELLO_MIN_MS;
+            if (now - _helloMs > 1000) {
+                sayHello();
+            }
+        } else if (c && (!live || !greeted)) {
+            askAgain();
+        }
+        _wasConnected = c;
+        if (!pageTold) {
+            tellPage();
+        }
+        buzzNear(now);
+        if (!stale()) {
+            _toldCut = false;
+        } else if (!_toldCut && (!c || now - _lastRxMs > LONG_SILENCE_MS)) {
+            _toldCut = true;
+            var cut = _cutMs;
+            if (cut == null || now - cut > CUT_AGAIN_MS) { // kết nối chập chờn thì đừng rung liên tục
+                _cutMs = now;
+                Alerts.enqueue("X");
+            }
+        }
+        // Mở từ danh sách hoạt động thì hệ thống không tự đóng app: xong chuyến mà quên thoát sẽ hao pin cả buổi.
+        var longest = (travelling() || demo) ? DEAD_EXIT_MS : IDLE_EXIT_MS;
+        if (now - _lastRxMs > longest && now - _startMs > longest) {
+            System.exit();
+        }
+    }
+
+    // Người dùng vừa bấm nút: chưa bỏ quên.
+    function touched() as Void {
+        _startMs = System.getTimer() - MAILBOX_MS;
+    }
+
+    // Số mét tới chỗ rẽ lúc này; -1: đang tới, hoặc chưa có bước nào.
+    function stepNow() as Number {
+        if (state.stepM < 0 || demo) {
+            return state.stepM;
+        }
+        var left = state.stepM - (_stepRun + runSince(System.getTimer())).toNumber();
+        return (left < 5) ? -1 : left;
+    }
+
+    private function runSince(now as Number) as Float {
+        var ms = now - _stepMs;
+        if (ms > _stepLeftMs) {
+            ms = _stepLeftMs;
+        }
+        return (ms > 0) ? runKmh * ms / 3600.0 : 0.0;
+    }
+
+    // Tốc độ sắp đổi: chốt quãng đã đi theo tốc độ cũ.
+    private function settleRun(now as Number) as Void {
+        _stepRun += runSince(now);
+        _stepLeftMs -= now - _stepMs;
+        if (_stepLeftMs < 0) {
+            _stepLeftMs = 0;
+        }
+        _stepMs = now;
+    }
+
+    // Rung sát chỗ rẽ do đồng hồ tự tính: tin rung từ điện thoại phải xếp hàng, hay tới sau khi đã qua chỗ rẽ.
+    private function buzzNear(now as Number) as Void {
+        if (now - _startMs < MAILBOX_MS || !live || !guiding || _nearDone || state.noStep() || !alerted(state.maneuver)) {
+            return;
+        }
+        var left = stepNow();
+        if (left > NEAR_M && left > runKmh / 3.6 * NEAR_S) {
+            return;
+        }
+        _nearDone = true;
+        if (_byPhone && state.maneuver.equals(_buzzCode) && now - _buzzMs < PHONE_FIRST_MS) {
+            return; // điện thoại đã báo trước cả khi chỉ dẫn của bước này tới
+        }
+        _byPhone = false;
+        _buzzCode = state.maneuver;
+        _buzzMs = now;
+        Alerts.enqueue(state.maneuver);
+    }
+
+    private function alerted(code as String) as Boolean {
+        return !(code.equals("S") || code.equals("M") || code.equals("C"));
+    }
+
+    // Lệnh rung từ điện thoại. t = 1: báo sát chỗ rẽ; 0: báo sớm; -1: camera, tốc độ, hoặc app điện thoại cũ.
+    private function onAlert(code as String, t as Number, now as Number) as Void {
+        if (now - _startMs < MAILBOX_MS) {
+            return;
+        }
+        var turn = Alerts.isTurn(code);
+        if (turn && code.equals(_buzzCode) && now - _buzzMs < SAME_BUZZ_MS) {
+            return; // đồng hồ vừa tự rung cho chỗ rẽ này
+        }
+        if (turn && t == 1) {
+            _buzzCode = code;
+            _buzzMs = now;
+            _byPhone = true;
+            // Tin rung có thể tới trước chỉ dẫn của bước mới: chỉ tính cho bước đang hiện khi đúng là nó.
+            if (code.equals(state.maneuver) && stepNow() <= NEAR_M * 3) {
+                _nearDone = true;
+            }
+        }
+        Alerts.enqueue(code);
+    }
+
+    private function onGuidance(data as Dictionary, now as Number) as Void {
+        var before = guiding ? stepNow() : -1;
+        var oldM = state.stepM;
+        guiding = true;
+        state.forgetRemaining();
+        state.apply(data);
+        var same = true;
+        if (!state.noStep()) {
+            var newKey = !_stepCode.equals(state.maneuver) || !_stepRoad.equals(state.road);
+            same = !newKey && state.stepM == oldM;
+            // Hai chỗ rẽ sát nhau cùng kiểu, cùng tên: vừa hết chỗ trước mà số mét lại tăng là chỗ mới.
+            if (newKey || (!same && state.stepM > ((before < 10) ? NEW_STEP_M : before + NEW_STEP_JUMP_M))) {
+                _nearDone = false;
+            }
+            _stepCode = state.maneuver;
+            _stepRoad = state.road;
+        }
+        // Mất GPS thì điện thoại nhắc lại đúng số cũ: không phải số mới đo, đừng đếm lại từ đầu.
+        var repeated = same && gpsLost() && data.get("kmh") == null;
+        if (data.get("kmh") != null) { // điện thoại gộp luôn tốc độ và vị trí vào đây
+            driving = true;
+            onPosition(data);
+        }
+        var w = data.get("w");
+        if (repeated) {
+            return;
+        }
+        _stepRun = 0.0;
+        _stepMs = now - ((w instanceof Number && w > 0) ? w : 0);
+        _stepLeftMs = STEP_AHEAD_MS;
+        buzzNear(now);
     }
 
     function onPhone(msg as Communications.PhoneAppMessage) as Void {
@@ -126,10 +384,13 @@ class Session {
         }
         if (!live) {
             live = true;
+            demo = false;
             guiding = false;
             state = new NavState();
+            tellPage();
         }
-        _lastRxMs = System.getTimer();
+        var now = System.getTimer();
+        _lastRxMs = now;
         if (k.equals("p") || k.equals("r") || k.equals("b")) {
             mapRxMs = _lastRxMs;
         }
@@ -137,6 +398,7 @@ class Session {
             var x = data.get("x");
             if (x instanceof String && x.equals("end")) {
                 guiding = false;
+                _stepCode = "";
                 state.clearGuidance();
                 _routeBox.forget();
                 route = [] as Array<Number>;
@@ -149,13 +411,7 @@ class Session {
                 state.clearSpeed();
             }
         } else if (k.equals("g")) {
-            guiding = true;
-            state.forgetRemaining();
-            state.apply(data);
-            if (data.get("kmh") != null) { // điện thoại gộp luôn tốc độ và vị trí vào đây
-                driving = true;
-                onPosition(data);
-            }
+            onGuidance(data, now);
         } else if (k.equals("s")) {
             driving = true;
             state.apply(data);
@@ -163,7 +419,8 @@ class Session {
         } else if (k.equals("a")) {
             var p = data.get("p");
             if (p instanceof String) {
-                Alerts.enqueue(p);
+                var t = data.get("t");
+                onAlert(p, (t instanceof Number) ? t : -1, now);
             }
         } else if (k.equals("p")) {
             var q = data.get("q");
@@ -178,12 +435,13 @@ class Session {
         } else if (k.equals("b")) {
             onPiece(data);
         }
-        if (!mapOpen) {
+        if (!mapOpen && Screen.on()) {
             WatchUi.requestUpdate();
         }
     }
 
     private function onPosition(data as Dictionary) as Void {
+        settleRun(System.getTimer());
         if (state.speedKmh >= 0) {
             runKmh = state.speedKmh;
         }
@@ -223,12 +481,20 @@ class Session {
         return live && driving && state.speedKmh < 0;
     }
 
-    // Số giây im lặng nếu đã coi là mất tín hiệu; 0 nếu vẫn ổn hoặc đang chạy dữ liệu mẫu.
-    function silentSeconds() as Number {
-        if (!live || !(guiding || driving)) {
-            return 0;
-        }
-        var ms = System.getTimer() - _lastRxMs;
-        return (ms > STALE_MS) ? ms / 1000 : 0;
+    // Đang đi mà không nghe được điện thoại: số mét, camera, tốc độ trên màn đều là số cũ.
+    function stale() as Boolean {
+        return travelling() && (!connected() || System.getTimer() - _lastRxMs > STALE_MS);
+    }
+
+    // Đang vượt tốc độ, theo số còn tin được.
+    function over() as Boolean {
+        return state.over && !stale();
+    }
+}
+
+// Màn hình tắt thì khỏi vẽ.
+module Screen {
+    function on() as Boolean {
+        return !(System has :getDisplayMode) || System.getDisplayMode() != System.DISPLAY_MODE_OFF;
     }
 }

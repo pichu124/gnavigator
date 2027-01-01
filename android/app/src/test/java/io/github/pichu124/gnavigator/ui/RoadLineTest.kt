@@ -17,7 +17,7 @@ class RoadLineTest {
     /** Tên dài mấy thì phần báo trước cũng phải còn nguyên. */
     @Test fun nextTurnIsNeverCut() {
         for (name in listOf("Đường Nguyễn Chí Thanh", "Phố Trần Hưng Đạo", "Ngách 23 Ngõ 445 Đường Lạc Long Quân kéo dài", "Phố A, rồi B"))
-            for (then in listOf("rẽ trái", "rẽ phải", "quay đầu", "vào vòng xuyến", "tới nơi")) for (room in listOf(221f, 273f)) {
+            for (then in listOf("rẽ trái", "rẽ phải", "quay đầu", "vòng xuyến", "tới nơi")) for (room in listOf(221f, 273f)) {
                 val l = lines("$name, rồi $then", room)
                 assertTrue("$l", l.last().endsWith("rồi $then"))
                 assertTrue("$l", l.size <= 2 && l.all { wide(it) <= room })

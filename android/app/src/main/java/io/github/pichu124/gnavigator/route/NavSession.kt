@@ -21,7 +21,6 @@ class NavSession(
     val lost get() = guide?.let { it.offRoute && !it.arrived } == true
     private var lostTold = false
     private val alerts = TurnAlerts()
-    private var routeId = 0
     private var shapeFrom = 0.0
     private var shapeTo = 0.0
     private var last: Map<String, Any>? = null
@@ -47,10 +46,9 @@ class NavSession(
      * thay vì cắt góc. Khúc sau gửi trước khi đi hết khúc này.
      */
     private fun sendShape(g: RouteGuide) {
-        routeId++
         shapeFrom = (g.progressM - SHAPE_BEHIND_M).coerceAtLeast(0.0)
         shapeTo = (g.progressM + SHAPE_AHEAD_M).coerceAtMost(g.route.lengthM)
-        RouteGuide.shapeMessages(g.route, routeId, shapeFrom, shapeTo).forEach(emit)
+        RouteGuide.shapeMessages(g.route, RouteIds.next(), shapeFrom, shapeTo).forEach(emit)
     }
 
     fun onFix(fix: Fix) {

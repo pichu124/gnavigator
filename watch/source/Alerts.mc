@@ -32,14 +32,14 @@ module Alerts {
             return;
         }
         var old = _waiting;
-        var turn = !code.equals("K") && !code.equals("V");
+        var turn = isTurn(code);
         var list = [] as Array<String>;
         if (turn) {
             list.add(code);
         }
         for (var i = 0; i < old.size(); i++) {
             // Báo rẽ mới thay báo rẽ cũ đang chờ.
-            if (!turn || old[i].equals("K") || old[i].equals("V")) {
+            if (!turn || !isTurn(old[i])) {
                 list.add(old[i]);
             }
         }
@@ -48,6 +48,10 @@ module Alerts {
         }
         _waiting = (list.size() > MAX_WAITING) ? list.slice(0, MAX_WAITING) as Array<String> : list;
         later(wait);
+    }
+
+    function isTurn(code as String) as Boolean {
+        return !(code.equals("K") || code.equals("V") || code.equals("X"));
     }
 
     // Còn bao lâu mới được rung tiếp. Đồng hồ đếm ms quay vòng thì số này lớn bất thường: coi như xong.
@@ -93,7 +97,11 @@ module Alerts {
                 total += pulses[i];
             }
             _busyUntil = System.getTimer() + total + REST_MS;
-            Attention.vibrate(profiles);
+            try {
+                Attention.vibrate(profiles);
+            } catch (e) {
+                // App đang bị app khác che thì hệ thống không cho rung.
+            }
         }
         if (Attention has :backlight) {
             try {
@@ -119,6 +127,8 @@ module Alerts {
             return [LONG_MS] as Array<Number>;          // camera phía trước
         } else if (code.equals("V")) {
             return [LONG_MS, LONG_MS] as Array<Number>; // đang vượt tốc độ
+        } else if (code.equals("X")) {
+            return [SHORT_MS, LONG_MS, SHORT_MS, LONG_MS] as Array<Number>; // mất liên lạc với điện thoại
         }
         return [SHORT_MS] as Array<Number>;             // mũi tên chưa nhận ra
     }

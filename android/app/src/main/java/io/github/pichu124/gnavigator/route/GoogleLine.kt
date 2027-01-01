@@ -45,7 +45,6 @@ class GoogleLine(
     private var drawnStep = ""
     private var passed = false
     private var guide: RouteGuide? = null
-    private var id = FIRST_ID
 
     /** Đường đang vẽ, nếu có. */
     val route: Route? get() = guide?.route
@@ -115,7 +114,7 @@ class GoogleLine(
         passed = false
         val line = finder.line(from, corner, AFTER_M, names)
         guide = RouteGuide(line).also { it.onFix(f) }
-        RouteGuide.shapeMessages(line, ++id).forEach(emit)
+        RouteGuide.shapeMessages(line, RouteIds.next()).forEach(emit)
     }
 
     /** Google đang tìm lại đường, hoặc đã đi qua góc: xoá đường đang vẽ. [counted]: false khi bấm Dừng giữa chừng. */
@@ -123,7 +122,7 @@ class GoogleLine(
         val had = guide != null
         if (had && counted && !passed) count(Event.LEFT)
         dropLine()
-        if (had) emit(mapOf("v" to Protocol.VERSION, "k" to "r", "id" to ++id, "i" to 0, "of" to 1, "q" to emptyList<Int>()))
+        if (had) emit(mapOf("v" to Protocol.VERSION, "k" to "r", "id" to RouteIds.next(), "i" to 0, "of" to 1, "q" to emptyList<Int>()))
     }
 
     /** Hết dẫn đường, hoặc app tự dẫn: đồng hồ đã được báo bằng thông điệp khác, chỉ cần quên. */
@@ -151,7 +150,6 @@ class GoogleLine(
         a != null && Geo.offset(a.lat, a.lon, b.lat, b.lon).let { (x, y) -> Geo.hypot(x, y) } < m
 
     private companion object {
-        const val FIRST_ID = 100_000 // không trùng số hiệu tuyến của NavSession
         const val MAX_ACCURACY_M = 35.0
         const val MIN_HEADING_MPS = 2.0
         const val MAX_AGE_MS = 3_000L

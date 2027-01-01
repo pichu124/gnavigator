@@ -4,6 +4,8 @@ package io.github.pichu124.gnavigator.link
 class Hud {
     var maneuver = "?"; private set
     var stepM = -1; private set
+    /** Vòng xuyến: hướng ra so với hướng vào (độ, dương là bên phải); null khi không rõ. */
+    var outDeg: Int? = null; private set
     var road = ""; private set
     var etaMin = -1; private set
     var remainM = -1; private set
@@ -26,6 +28,7 @@ class Hud {
                 guiding = true
                 maneuver = msg["m"] as? String ?: "?"
                 stepM = msg["d"] as? Int ?: -1
+                outDeg = msg["ra"] as? Int
                 road = msg["n"] as? String ?: ""
                 etaMin = msg["e"] as? Int ?: -1
                 remainM = msg["rm"] as? Int ?: -1

@@ -6,6 +6,7 @@ class NavState {
     var maneuver as String = "?";     // m
     var stepM as Number = -1;         // d: mét tới bước kế tiếp; -1 = đang tới
     var road as String = "";          // n
+    var exitTurn as Number = 90;      // ra: vòng xuyến ra hướng nào so với hướng vào, độ, dương là bên phải
     var etaMin as Number = -1;        // e: giờ đến, phút trong ngày
     var remainM as Number = -1;       // rm: quãng còn lại (m)
     var stepTotalM as Number = 0;     // khoảng cách lúc bắt đầu bước, để vẽ vành tiến độ
@@ -28,47 +29,42 @@ class NavState {
             return;
         }
         var m = msg.get("m");
-        if (m != null) {
-            var newManeuver = m as String;
-            var newRoad = (msg.get("n") != null) ? (msg.get("n") as String) : "";
-            var d = (msg.get("d") != null) ? (msg.get("d") as Number) : -1;
-            if (!newManeuver.equals(maneuver) || !newRoad.equals(road) || d > stepTotalM) {
+        if (m instanceof String) {
+            var n = msg.get("n");
+            var newRoad = (n instanceof String) ? n : "";
+            var d = number(msg, "d", -1);
+            if (!m.equals(maneuver) || !newRoad.equals(road) || d > stepTotalM) {
                 stepTotalM = d;
             }
-            maneuver = newManeuver;
+            maneuver = m;
             road = newRoad;
             stepM = d;
+            exitTurn = number(msg, "ra", 90);
         }
-        if (msg.get("e") != null) {
-            etaMin = msg.get("e") as Number;
-        }
-        if (msg.get("rm") != null) {
-            remainM = msg.get("rm") as Number;
-        }
+        etaMin = number(msg, "e", etaMin);
+        remainM = number(msg, "rm", remainM);
         applySpeed(msg);
     }
 
+    // Trường thiếu hoặc sai kiểu thì giữ giá trị cũ: một tin hỏng không được làm sập app giữa đường.
+    private function number(msg as Dictionary, key as String, old as Number) as Number {
+        var v = msg.get(key);
+        return (v instanceof Number) ? v : old;
+    }
+
     function applySpeed(msg as Dictionary) as Void {
-        if (msg.get("lim") != null) {
-            limit = msg.get("lim") as Number;
+        limit = number(msg, "lim", limit);
+        limitConfirmed = number(msg, "c", limitConfirmed ? 2 : 0) >= 2;
+        var o = msg.get("o");
+        if (o instanceof Boolean) {
+            over = o;
         }
-        if (msg.get("c") != null) {
-            limitConfirmed = (msg.get("c") as Number) >= 2;
-        }
-        if (msg.get("o") != null) {
-            over = msg.get("o") as Boolean;
-        }
-        if (msg.get("cam") != null) {
-            cameraM = msg.get("cam") as Number;
-        }
-        if (msg.get("cu") != null) {
-            maybeCameraM = msg.get("cu") as Number;
-        }
-        if (msg.get("kmh") != null) {
-            speedKmh = msg.get("kmh") as Number;
-        }
-        if (msg.get("rn") != null) {
-            hereRoad = msg.get("rn") as String;
+        cameraM = number(msg, "cam", cameraM);
+        maybeCameraM = number(msg, "cu", maybeCameraM);
+        speedKmh = number(msg, "kmh", speedKmh);
+        var rn = msg.get("rn");
+        if (rn instanceof String) {
+            hereRoad = rn;
         }
     }
 
@@ -102,15 +98,18 @@ class NavState {
         hereRoad = "";
     }
 
-    // 0..1: đã đi được bao nhiêu phần của bước hiện tại.
-    function progress() as Float {
+    // 0..1: đã đi được bao nhiêu phần của bước hiện tại, khi còn left mét.
+    function progress(left as Number) as Float {
         if (noStep()) {
             return 0.0;
         }
-        if (stepTotalM <= 0 || stepM < 0) {
-            return (stepM < 0) ? 1.0 : 0.0;
+        if (left < 0) {
+            return 1.0;
         }
-        var p = 1.0 - stepM.toFloat() / stepTotalM;
+        if (stepTotalM <= 0) {
+            return 0.0;
+        }
+        var p = 1.0 - left.toFloat() / stepTotalM;
         if (p < 0) {
             return 0.0;
         }

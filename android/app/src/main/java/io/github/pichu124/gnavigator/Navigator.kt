@@ -160,6 +160,7 @@ object Navigator {
         session = s
         ownsService = ownsService || demo || !DriveService.running
         WatchLink.start(app)
+        if (!demo) WatchLink.tripStarted()
         s.setRoute(route)
         if (!DriveService.running || demo || DriveService.isDemo) DriveService.start(app, demoRoute = if (demo) route else null)
     }
@@ -193,6 +194,7 @@ object Navigator {
     private fun ended(context: Context) {
         session = null
         reroutes.cancel()
+        WatchLink.tripEnded()
         if (ownsService) DriveService.release(context)
         ownsService = false
     }

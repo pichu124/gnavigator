@@ -159,4 +159,21 @@ class NearbyMapTest {
         assertEquals(7_000.0, east.last(), 15.0)
         q.forEach { assertEquals(100.0, ((it shr 13 and 0x1FFF) - 4096) * 2.0, 3.0) }
     }
+
+    /** App đồng hồ vừa mở: một khối nhỏ quanh xe trước, tới nơi rồi mới cắt mảnh đủ. */
+    @Test fun watchJustOpenedGetsASmallPieceFirst() {
+        var waiting = false
+        val ways = (0 until 400).map { TestWay("N$it", 0, 50, 2, it * 2.0 - 400 to -300.0, it * 2.0 - 400 to 300.0) }
+        val map = NearbyMap(TestRoads.data(ways), { waiting })
+        fun at(y: Double) = map.due(TestRoads.lat(y), TestRoads.lon(0.0), 0.0, 30)
+        at(0.0)
+        map.startOver()
+        val first = at(10.0).first { it.layer.id == 0 }
+        assertEquals("gọn trong một khối", 1, map.messages(first).size)
+        waiting = true
+        assertEquals(emptyList<Any>(), at(20.0))
+        waiting = false
+        assertEquals(listOf(NearbyMap.NEAR_SLOW), at(30.0).map { it.layer })
+        assertEquals(emptyList<Any>(), at(40.0))
+    }
 }
