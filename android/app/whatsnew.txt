@@ -1,4 +1,3 @@
-Bản đồ trên đồng hồ gửi theo tuyến sắp đi: chạy nhanh trong phố ít bị trống màn hơn
-Dấu camera lên bản đồ đồng hồ sớm hơn
-Đổi mức nhìn trên đồng hồ: đủ chi tiết nhanh hơn. Nên cài bản đồng hồ 0.7.2
-Google Maps dẫn: nhận ra chỗ rẽ thứ hai sớm hơn khi hai chỗ sát nhau
+Biển STOP ở đầu ngõ không còn hiện và báo nhầm cho xe chạy trên đường lớn
+Một biển chụp nhiều lần không còn hiện thành hai, ba biển
+Vành đai 2 đoạn Cầu Giấy - Bưởi: tốc độ tối đa 60 thay vì 80, vì chưa thấy biển 80 trong ảnh

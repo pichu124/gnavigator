@@ -78,8 +78,12 @@ enum class SignKind(val label: String, val shape: Shape, val only: Vehicle? = nu
     enum class Shape { SPEED, DANGER, STOP, BAN, GIVE_WAY, ORDER, INFO, END }
 }
 
-/** [travel]: chiều xe đi mà biển nhắm tới (độ, 0 = bắc). [conditional]: có biển phụ (giờ, loại xe) mà app không đọc được. */
-class RoadSign(val lat: Double, val lon: Double, val kind: SignKind, val kmh: Int, val travel: Double, val conditional: Boolean) {
+/** [travel]: chiều xe đi mà biển nhắm tới (độ, 0 = bắc). [conditional]: có biển phụ (giờ, loại xe) mà app không đọc được.
+ * [sideRoad]: biển dừng, nhường đường ở đầu ngõ, chỉ của xe từ ngõ ra. */
+class RoadSign(val lat: Double, val lon: Double, val kind: SignKind, val kmh: Int, val travel: Double, val conditional: Boolean,
+               val sideRoad: Boolean = false) {
+    /** Biển đầu ngõ không vẽ: nhìn từ đường lớn thì tưởng của mình. Xe từ ngõ ra vẫn được báo khi sắp tới. */
+    val onMap get() = kind.onMap && !sideRoad
     fun appliesTo(v: Vehicle) = kind.only == null || kind.only == v
     fun sameAs(o: RoadSign) = kind == o.kind && kmh == o.kmh
     fun metersTo(o: RoadSign) = Geo.offset(lat, lon, o.lat, o.lon).let { (x, y) -> Geo.hypot(x, y) }
@@ -124,7 +128,7 @@ class SignPack(val note: String, val signs: List<RoadSign>, val cameras: List<Pa
                 val kmh = b.get().toInt() and 0xFF
                 val travel = (b.short.toInt() and 0xFFFF).toDouble()
                 val flags = b.get().toInt()
-                if (kind != null) signs.add(RoadSign(lat, lon, kind, kmh, travel, flags and 1 != 0)) // gói mới có loại app chưa biết
+                if (kind != null) signs.add(RoadSign(lat, lon, kind, kmh, travel, flags and 1 != 0, flags and 2 != 0)) // gói mới có loại app chưa biết
             }
             val cameras = List(count(CAMERA_BYTES)) { b.int / 1e6 to b.int / 1e6 }
             // Gói từ trước 0.8.5 chưa có phần này.

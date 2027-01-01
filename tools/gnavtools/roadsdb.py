@@ -69,17 +69,23 @@ class Limits:
     confidence: int
 
 
-Published = dict[tuple[str, Vehicle], int]
+Published = dict[tuple[str, Vehicle], list[tuple[int, "BBox | None"]]]
 
 
 def read_published(path: Path, today: datetime.date) -> Published:
-    """Mức tối đa do cơ quan quản lý công bố sau khi OSM được sửa, còn hiệu lực vào ngày [today]."""
+    """Mức tối đa do cơ quan quản lý công bố hoặc đã soát lại sau khi OSM được sửa, còn hiệu lực vào ngày [today].
+
+    Cột bbox (minlon,minlat,maxlon,maxlat; có thể trống): chỉ lấy đoạn đường có giữa đường nằm trong khung."""
     out: Published = {}
     with path.open(encoding="utf-8", newline="") as f:
         for r in csv.DictReader(f):
             if r["since"] <= today.isoformat() and (not r["until"] or today.isoformat() <= r["until"]):
-                out[r["name"], Vehicle(r["vehicle"])] = int(r["kmh"])
+                out.setdefault((r["name"], Vehicle(r["vehicle"])), []).append((int(r["kmh"]), parse_bbox(r["bbox"]) if r.get("bbox") else None))
     return out
+
+
+def published_for(published: Published, name: str, vehicle: Vehicle, at: LonLat) -> int | None:
+    return min((kmh for kmh, box in published.get((name, vehicle), ()) if box is None or in_bbox(at, box)), default=None)
 
 
 def capped(own: Limits, kmh: int | None) -> Limits:
@@ -381,10 +387,11 @@ def build(data: osmload.OsmData, urban: BBox, cameras: list[tuple[LonLat, int, s
             if nid in signal_nodes:
                 lights[nid] = _e6(p)
         way_index[w.id] = n_ways
-        in_urban = in_bbox(w.coords[len(w.coords) // 2], urban)
+        middle = w.coords[len(w.coords) // 2]
+        in_urban = in_bbox(middle, urban)
         # Đường dẫn lên xuống hay mang tên của cầu, nhưng thông báo chỉ nói về đường chính.
         named = {} if tags.get("highway", "").endswith("_link") else published or {}
-        car, moto = (capped(limits(tags, v, in_urban), named.get((tags.get("name", ""), v))) for v in (Vehicle.CAR, Vehicle.MOTORCYCLE))
+        car, moto = (capped(limits(tags, v, in_urban), published_for(named, tags.get("name", ""), v, middle)) for v in (Vehicle.CAR, Vehicle.MOTORCYCLE))
         if reverse:
             car.forward, car.backward = car.backward, car.forward
             moto.forward, moto.backward = moto.backward, moto.forward

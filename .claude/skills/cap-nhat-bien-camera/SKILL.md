@@ -75,6 +75,10 @@ Gói điền số cho đường chưa có (`gnavtools/tocdo.py`): chỉ quãng n
 
 Xem ảnh từng biển trong `can-soat.csv`, ghi vào `<maps>/soat/toc-do.csv` là `dùng` hoặc `bỏ` (biển phụ xe tải, giá treo theo làn, cổng, công trường, không đọc được), chạy lại tới khi còn 0. `toc-do-de.csv` là các đường lấy số theo biển thay số bản đồ: chỉ thêm khi chắc bản đồ sai.
 
+## Gộp và gắn lại biển khi dựng gói
+
+`goi.py` gộp các điểm cùng loại, cùng số, lệch chiều dưới 60 độ, cách nhau tới 25 m (một cột chụp từ nhiều chuyến xe). Biển dừng lại, nhường đường ghi theo đường lớn mà cạnh đó có ngõ nối vào thì đổi về chiều từ ngõ ra (`sidesigns.py`), app không vẽ. Kho vẫn giữ đủ mọi điểm. Cột `truoc_gop` trong nhật ký là số điểm trước khi gộp, `chot.py` dùng nó để phát hiện gói hụt.
+
 ## Nhớ
 
 - Người dùng gửi chữ bắt đầu bằng `gnavigator-bao` là các chỗ họ bấm nút lá cờ trong app (0.8.8 trở lên, cột xem `ReportLog.kt`): xem ảnh quanh các chỗ đó trước khi nhìn tờ khác. Đó là vị trí thật của họ, chỉ để trong `<tạm>`.

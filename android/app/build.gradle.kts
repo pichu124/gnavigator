@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.pichu124.gnavigator"
         minSdk = 29
         targetSdk = 36
-        versionCode = 39
-        versionName = "0.8.14"
+        versionCode = 40
+        versionName = "0.8.15"
     }
 
     // Dữ liệu đường thật tốn vài trăm MB khi nhiều tuyến được tính cùng lúc.

@@ -27,13 +27,13 @@ class SignPackTest {
     private val SafetyEngine.signM get() = signs.firstOrNull()?.m ?: -1
     private fun kinds(e: SafetyEngine) = e.signs.map { it.sign.kind }
 
-    private fun bytes(kinds: List<Int>, cameras: Int = 1): ByteArray {
+    private fun bytes(kinds: List<Int>, cameras: Int = 1, flags: Int = 1): ByteArray {
         val out = ByteArrayOutputStream()
         val o = DataOutputStream(out)
         val note = "nguồn".toByteArray()
         o.writeBytes("GNSG"); o.writeShort(1); o.writeShort(note.size); o.write(note)
         o.writeInt(kinds.size)
-        for (k in kinds) { o.writeInt(21_000_000); o.writeInt(105_800_000); o.writeByte(k); o.writeByte(120); o.writeShort(359); o.writeByte(1) }
+        for (k in kinds) { o.writeInt(21_000_000); o.writeInt(105_800_000); o.writeByte(k); o.writeByte(120); o.writeShort(359); o.writeByte(flags) }
         o.writeInt(cameras)
         repeat(cameras) { o.writeInt(21_100_000); o.writeInt(105_900_000) }
         return out.toByteArray()
@@ -47,6 +47,13 @@ class SignPackTest {
         assertEquals(359.0, p.signs[0].travel, 0.0)
         assertTrue(p.signs[0].conditional)
         assertEquals(listOf(21.1 to 105.9), p.cameras)
+    }
+
+    @Test fun `biển STOP đầu ngõ không vẽ lên bản đồ, STOP của đường đang đi thì có`() {
+        val stop = listOf(SignKind.STOP.ordinal + 1)
+        assertTrue(SignPack.parse(bytes(stop, flags = 0)).signs[0].onMap)
+        val side = SignPack.parse(bytes(stop, flags = 2)).signs[0]
+        assertTrue(side.sideRoad && !side.onMap && !side.conditional)
     }
 
     private fun limited(kmh: Int, forward: Boolean = true, points: Int = 0): Pair<RoadData, SignLimit> {

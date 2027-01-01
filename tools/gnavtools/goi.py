@@ -8,7 +8,7 @@ quyết định dùng trên máy mình (31/12/2026). Repo và APK đều công k
 Định dạng (số nguyên big-endian; đọc bằng android/app/.../safety/SignPack.kt):
     "GNSG", u16 phiên bản, chuỗi ghi chú nguồn (u16 độ dài byte + UTF-8)
     u32 số biển, mỗi biển: i32 lat, i32 lon (độ x 1e6), u8 loại (KINDS), u8 km/h (0: không có số),
-        u16 chiều xe đi mà biển nhắm tới (độ, 0 = bắc), u8 cờ (1: có biển phụ kèm điều kiện)
+        u16 chiều xe đi mà biển nhắm tới (độ, 0 = bắc), u8 cờ (1: có biển phụ kèm điều kiện; 2: biển của đường nhánh, app không vẽ)
     u32 số camera, mỗi camera: i32 lat, i32 lon
     u32 số đường có giới hạn suy từ biển (tocdo.py), mỗi đường: i32 lat, lon điểm đầu, i32 lat, lon điểm cuối, u16 số điểm
         (để app nhận ra đường trong roads.bin), u8 km/h theo chiều vẽ, u8 km/h chiều ngược (0: không đổi). App trước 0.8.5 bỏ qua phần này.
@@ -25,7 +25,7 @@ import sqlite3
 import struct
 from pathlib import Path
 
-from . import tocdo
+from . import sidesigns, tocdo
 
 REPO = Path(__file__).resolve().parents[2]
 MAGIC = b"GNSG"
@@ -33,7 +33,9 @@ VERSION = 1
 SCHEMA = "2"  # schema_version của maps.sqlite
 MIN_LEVEL = 2
 MIN_KMH = 20  # biển 5, 10, 15 phần lớn ở cổng cơ quan, bãi xe, không phải của đường đang chạy
-PLATE = 1
+PLATE, SIDE = 1, 2
+SAME_M = 25.0  # cùng một cột chụp từ hai chuyến xe thì vị trí thường lệch 10-20 m
+SAME_TURN = 60
 
 # Mã loại, trùng với SignKind trong SignPack.kt; chỉ thêm vào cuối. Không lấy biển có ở khắp nơi (chỗ sang đường, giao nhau),
 # biển chỉ dành cho xe tải, và biển chiều cao, tải trọng vì kho không có số.
@@ -72,14 +74,36 @@ def is_gone(gone: Gone, kind: str, lat: float, lon: float, seen: str | None) -> 
                for a, o, day in gone.get(kind, ()))
 
 
-def signs(db: sqlite3.Connection, gone: Gone = {}) -> list[Sign]:
+def signs(db: sqlite3.Connection, gone: Gone = {}, net: sidesigns.Junctions | None = None, merge: bool = True) -> list[Sign]:
     marks = ",".join("?" * len(KINDS))
     rows = db.execute(
         f"SELECT lat, lon, kind, speed_kmh, travel_deg, plate, name_vi, observed_on FROM point_full WHERE kind IN ({marks}) "
-        "AND confidence_level >= ? AND travel_deg IS NOT NULL ORDER BY lat, lon, kind, travel_deg", [*KINDS, MIN_LEVEL])
-    return [(round(lat * 1e6), round(lon * 1e6), KINDS[kind], kmh or 0 if kind == "speed_limit" else 0, deg % 360, PLATE if plate else 0)
-            for lat, lon, kind, kmh, deg, plate, name, seen in rows
-            if (kind != "speed_limit" or (kmh or 0) >= MIN_KMH) and not is_gone(gone, name, lat, lon, seen)]
+        "AND confidence_level >= ? AND travel_deg IS NOT NULL ORDER BY observed_on DESC, lat, lon, kind, travel_deg", [*KINDS, MIN_LEVEL])
+    out = []
+    for lat, lon, kind, kmh, deg, plate, name, seen in rows:
+        if (kind == "speed_limit" and (kmh or 0) < MIN_KMH) or is_gone(gone, name, lat, lon, seen):
+            continue
+        at, flags = (round(lat * 1e6), round(lon * 1e6)), PLATE if plate else 0
+        if net and kind in ("stop", "give_way") and (own := net.side_road(at, deg)) is not None:
+            deg, flags = round(own), flags | SIDE
+        out.append((*at, KINDS[kind], kmh or 0 if kind == "speed_limit" else 0, deg % 360, flags))
+    return sorted(merged(out) if merge else out)
+
+
+def merged(found: list[Sign]) -> list[Sign]:
+    """Gộp các điểm cùng loại, cùng số, gần cùng chiều, sát nhau thành một, giữ điểm đứng trước trong danh sách."""
+    kept: list[Sign] = []
+    near: dict[tuple[int, int], list[int]] = {}
+    for s in found:
+        r, c = s[0] // 500, s[1] // 500  # ô khoảng 50 m
+        twin = next((i for a in (-1, 0, 1) for b in (-1, 0, 1) for i in near.get((r + a, c + b), ())
+                     if kept[i][2:4] == s[2:4] and tocdo._turn(kept[i][4], s[4]) <= SAME_TURN and tocdo.metres(kept[i][:2], s[:2]) <= SAME_M), None)
+        if twin is None:
+            near.setdefault((r, c), []).append(len(kept))
+            kept.append(s)
+        else:
+            kept[twin] = (*kept[twin][:5], kept[twin][5] | s[5])
+    return kept
 
 
 def cameras(db: sqlite3.Connection, gone: Gone = {}) -> list[tuple[int, int]]:
@@ -100,7 +124,8 @@ def pack(note: str, found: list[Sign], cams: list[tuple[int, int]], limits: list
     ])
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None) -> int:
+    """Ghi gói; trả về số biển và camera trước khi gộp các điểm trùng."""
     p = argparse.ArgumentParser(description="Dựng gói biển báo nạp riêng vào app")
     p.add_argument("kho", type=Path)
     p.add_argument("--out", type=Path, required=True)
@@ -115,14 +140,18 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(f"Kho có cấu trúc bản {meta.get('schema_version')}, công cụ này đọc bản {SCHEMA}.")
     seen = a.kho.resolve().parents[1] / "soat"
     gone = read_gone(seen / "da-go.csv")
-    found, cams = signs(db, gone), cameras(db, gone)
+    ways = tocdo.read_ways(a.duong.read_bytes()) if a.duong else []
+    junctions = sidesigns.Junctions(ways) if ways else None
+    every = len(signs(db, gone, merge=False))
+    found, cams = signs(db, gone, junctions), cameras(db, gone)
     if gone:
-        print("bỏ vì đã tháo:", len(signs(db)) - len(found), "biển,", len(cameras(db)) - len(cams), "camera")
+        print("bỏ vì đã tháo:", len(signs(db, merge=False)) - every, "biển,", len(cameras(db)) - len(cams), "camera")
+    print(f"gộp {every - len(found)} điểm trùng; {sum(bool(s[5] & SIDE) for s in found)} biển dừng, nhường đường là của đường nhánh")
     note = (f"Biển báo và camera, bản {meta['data_version']}, © Mapillary (CC BY-SA 4.0), "
             "những người đóng góp OpenStreetMap (ODbL). Dùng riêng, không phát hành.")
     limits = []
     if a.duong:
-        net = tocdo.Network(tocdo.read_ways(a.duong.read_bytes()))
+        net = tocdo.Network(ways)
         use, todo = tocdo.fills(net, tocdo.read_signs(db, seen / "toc-do.csv"), tocdo.read_override(seen / "toc-do-de.csv"))
         limits = tocdo.rows(net, use)
         km = sum(net.ways[w].length for w, _ in use) / 1000
@@ -131,6 +160,7 @@ def main(argv: list[str] | None = None) -> None:
             a.can_soat.write_text("lat,lon,kmh\n" + "".join(f"{s.lat},{s.lon},{s.kmh}\n" for s in todo), encoding="utf-8")
     a.out.write_bytes(pack(note, found, cams, limits))
     print(f"{len(found)} biển, {len(cams)} camera, {a.out.stat().st_size / 1024:.0f} KB")
+    return every + len(cams)
 
 
 if __name__ == "__main__":

@@ -177,8 +177,8 @@ def _published(tmp_path, today):
 
 
 def test_published_limits_count_only_while_in_force(tmp_path):
-    assert _published(tmp_path, "2026-12-30") == {("Cầu A", Vehicle.CAR): 80, ("Cầu A", Vehicle.MOTORCYCLE): 40}
-    assert _published(tmp_path, "2027-03-28") == {("Cầu A", Vehicle.MOTORCYCLE): 40}
+    assert _published(tmp_path, "2026-12-30") == {("Cầu A", Vehicle.CAR): [(80, None)], ("Cầu A", Vehicle.MOTORCYCLE): [(40, None)]}
+    assert _published(tmp_path, "2027-03-28") == {("Cầu A", Vehicle.MOTORCYCLE): [(40, None)]}
     assert _published(tmp_path, "2026-09-26") == {}
 
 
@@ -189,10 +189,19 @@ def test_published_limit_lowers_the_map_but_never_raises_it():
     assert roadsdb.capped(roadsdb.Limits(90, 60, 2), None) == roadsdb.Limits(90, 60, 2)
 
 
+def test_published_limit_can_cover_only_part_of_a_road(tmp_path):
+    f = tmp_path / "limits.csv"
+    f.write_text('name,vehicle,kmh,since,until,bbox\nVành đai,car,60,2026-01-01,,"105.79,21.02,105.81,21.05"\n', encoding="utf-8")
+    found = roadsdb.read_published(f, datetime.date(2027, 1, 1))
+    assert roadsdb.published_for(found, "Vành đai", Vehicle.CAR, (105.80, 21.03)) == 60
+    assert roadsdb.published_for(found, "Vành đai", Vehicle.CAR, (105.85, 20.99)) is None
+    assert roadsdb.published_for(found, "Vành đai", Vehicle.MOTORCYCLE, (105.80, 21.03)) is None
+
+
 def test_published_limit_reaches_only_roads_of_that_name():
     def limits_in(name, highway="trunk", **tags):
         way = Way(1, {"highway": highway, "name": name, **tags}, [1, 2], [(105.80, 21.00), (105.81, 21.00)])
-        blob = roadsdb.build(OsmData(ways=[way]), URBAN, [], "", published={("Cầu A", Vehicle.CAR): 80, ("Cầu A", Vehicle.MOTORCYCLE): 40})
+        blob = roadsdb.build(OsmData(ways=[way]), URBAN, [], "", published={("Cầu A", Vehicle.CAR): [(80, None)], ("Cầu A", Vehicle.MOTORCYCLE): [(40, None)]})
         at = blob.index(struct.pack(">ii", 21_000_000, 105_800_000)) - 8
         return struct.unpack(">6B", blob[at:at + 6])
     assert limits_in("Cầu A", maxspeed="90") == (80, 80, 40, 40, 2, 2)

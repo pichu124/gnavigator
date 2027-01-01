@@ -60,7 +60,7 @@ class Chot(unittest.TestCase):
             p = mock.patch.object(C.Q, ten, return_value=tra)
             setattr(self, ten, p.start())
             self.addCleanup(p.stop)
-        p = mock.patch.object(C, "dung_goi", return_value=(goi(5, 3), 0))
+        p = mock.patch.object(C, "dung_goi", return_value=(goi(5, 3), 0, 9))
         self.goi = p.start()
         self.addCleanup(p.stop)
 
@@ -130,15 +130,25 @@ class Chot(unittest.TestCase):
         self.thieu("chưa nhìn bằng mắt")
 
     def test_chua_xem_bien_toc_do(self):
-        self.goi.return_value = goi(5, 3), 2
+        self.goi.return_value = goi(5, 3), 2, 9
         self.thieu("giới hạn tốc độ")
 
     def test_goi_hut_ma_khong_go(self):
         (self.kho / C.GOI).parent.mkdir(parents=True)
-        (self.kho / C.GOI).write_bytes(goi(7, 3))
+        (self.kho / C.GOI).write_bytes(goi(8, 3))
         self.thieu("tìm nguyên nhân")
         (self.maps / "soat/da-go.csv").write_text("lat,lon,loai,den_ngay\n1\n2\n")
         self.assertEqual(C.chot(self.kho, self.tam, self.maps, Path("roads.bin")), [])
+
+    def test_gop_diem_trung_khong_phai_la_hut(self):
+        (self.kho / C.GOI).parent.mkdir(parents=True)
+        (self.kho / C.GOI).write_bytes(goi(6, 3))  # gói cũ chưa gộp có 9 điểm, gói mới 8 điểm gộp từ 9
+        (self.kho / C.NHAT_KY).write_text("ngay,cu_da_do,cu_dang_nghi,khong_hoi_duoc,bien_moi,go_tong,goi_bien,goi_camera\n2026-12-31,1,1,0,1,0,6,3\n")
+        self.assertEqual(C.chot(self.kho, self.tam, self.maps, Path("roads.bin")), [])
+        d = list(csv.DictReader((self.kho / C.NHAT_KY).read_text().splitlines()))
+        self.assertEqual([(r["goi_bien"], r["truoc_gop"]) for r in d], [("6", ""), ("5", "9")])
+        self.goi.return_value = goi(5, 3), 0, 7  # lần sau hụt thật
+        self.assertIn("tìm nguyên nhân", C.chot(self.kho, self.tam, self.maps, Path("roads.bin"))[0])
 
 
 if __name__ == "__main__":

@@ -90,3 +90,27 @@ def test_khong_ghi_vao_repo_cong_khai(kho):
     with pytest.raises(SystemExit):
         goi.main([str(kho), "--out", str(goi.REPO / "goi.bin")])
     assert not (goi.REPO / "goi.bin").exists()
+
+
+def test_mot_cot_chup_tu_hai_chuyen_la_mot_bien():
+    stop, kmh = goi.KINDS["stop"], goi.KINDS["speed_limit"]
+    a = (21_000_000, 105_800_000, stop, 0, 50, 0)
+    gan = (21_000_150, 105_800_000, stop, 0, 90, goi.PLATE)  # 17 m, lệch 40 độ
+    assert goi.merged([a, gan]) == [(*a[:5], goi.PLATE)]
+    for khac in ((21_000_300, 105_800_000, stop, 0, 50, 0), (21_000_100, 105_800_000, stop, 0, 230, 0), (21_000_100, 105_800_000, kmh, 50, 50, 0)):
+        assert goi.merged([a, khac]) == [a, khac], "xa hơn, ngược chiều, hoặc khác loại thì là biển khác"
+    assert len(goi.merged([(*a[:2], kmh, 50, 50, 0), (*a[:2], kmh, 60, 50, 0)])) == 2
+
+
+def test_bien_dung_lai_dau_ngo_la_cua_xe_tu_ngo_ra():
+    from gnavtools.sidesigns import Junctions
+    from gnavtools.tocdo import ONEWAY, Way
+    nut = (21_001_000, 105_800_000)
+    lon = Way("Đường Bưởi", ONEWAY, 0, 4, (60,) * 6, [(21_000_000, 105_800_000), nut, (21_002_000, 105_800_000)])
+    ngo = Way("Ngõ 1", 0, 0, 11, (0,) * 6, [nut, (21_001_000, 105_801_000)])
+    bien = (21_001_100, 105_800_050)
+    assert Junctions([lon, ngo]).side_road(bien, 20) == pytest.approx(270, abs=1)   # ghi theo đường lớn: sửa
+    assert Junctions([lon, ngo]).side_road(bien, 250) == 250                         # đã đúng ngõ: giữ
+    assert Junctions([lon]).side_road(bien, 20) is None                             # không có nút: không rõ
+    ngang = Way("Phố", 0, 0, 5, (0,) * 6, ngo.points)
+    assert Junctions([lon, ngang]).side_road(bien, 20) is None                      # hai đường ngang hàng

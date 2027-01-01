@@ -26,7 +26,7 @@ NHAT_KY = "ban-do-giao-thong/da-quet/nhat-ky.csv"
 CU_NHAT = 7 * 86400  # giây: lần quét cũ hơn thì không gọi là quét lần này
 HONG_CU = .02        # phần chỗ cũ được phép không hỏi được, vì Mapillary hay báo lỗi ở vài chỗ quá nhiều ảnh
 HONG_MOI = 20        # số vật mới được phép không tải được ảnh; không vào sổ nên lần sau tự xem lại
-COT = ["ngay", "cu_da_do", "cu_dang_nghi", "khong_hoi_duoc", "bien_moi", "go_tong", "goi_bien", "goi_camera"]
+COT = ["ngay", "cu_da_do", "cu_dang_nghi", "khong_hoi_duoc", "bien_moi", "go_tong", "goi_bien", "goi_camera", "truoc_gop"]
 
 
 def dem_goi(b):
@@ -94,12 +94,12 @@ def so_dong(f):
 
 
 def dung_goi(maps, duong):
-    """(gói, số biển tốc độ chưa xem ảnh)"""
+    """(gói, số biển tốc độ chưa xem ảnh, số điểm trước khi gộp các điểm trùng)"""
     from gnavtools import goi  # đường dẫn do T.loai_app thêm
     with tempfile.TemporaryDirectory() as d:
         ra, can = Path(d) / "goi.gnav", Path(d) / "can.csv"
-        goi.main([str(maps / "app/maps.sqlite"), "--out", str(ra), "--duong", str(duong), "--can-soat", str(can)])
-        return ra.read_bytes(), so_dong(can)
+        goc = goi.main([str(maps / "app/maps.sqlite"), "--out", str(ra), "--duong", str(duong), "--can-soat", str(can)])
+        return ra.read_bytes(), so_dong(can), goc
 
 
 def chot(kho, tam, maps, duong):
@@ -109,28 +109,28 @@ def chot(kho, tam, maps, duong):
     loi_cu, so = thieu_cu(kho, tam, maps)
     if loi := loi + loi_cu:
         return loi
-    goi, can = dung_goi(maps, duong)
+    goi, can, goc = dung_goi(maps, duong)
     if can:
         return [f"giới hạn tốc độ: còn {can} biển chưa xem ảnh -> goi.py --can-soat, ghi vào soat/toc-do.csv"]
     dich, go = kho / GOI, so_dong(maps / "soat/da-go.csv")
     bien, cam = dem_goi(goi)
     if dich.exists():
-        cu = sum(dem_goi(dich.read_bytes()))
         nhat_ky = kho / NHAT_KY
-        go_cu = int(list(csv.DictReader(nhat_ky.read_text(encoding="utf-8").splitlines()))[-1]["go_tong"]) if nhat_ky.exists() else 0
-        if (hut := cu - bien - cam) > go - go_cu + cu // 100:
+        truoc = list(csv.DictReader(nhat_ky.read_text(encoding="utf-8").splitlines()))[-1] if nhat_ky.exists() else {}
+        go_cu = int(truoc.get("go_tong") or 0)
+        cu = int(truoc.get("truoc_gop") or 0) or sum(dem_goi(dich.read_bytes()))  # gói trước 01/01/2027 chưa gộp
+        if (hut := cu - goc) > go - go_cu + cu // 100:
             return [f"gói ít đi {hut} điểm mà chỉ gỡ thêm {go - go_cu} -> tìm nguyên nhân, đừng đẩy"]
     dich.parent.mkdir(parents=True, exist_ok=True)
     dich.write_bytes(goi)
-    dong = {"ngay": date.today().isoformat(), **so, "bien_moi": moi, "go_tong": go, "goi_bien": bien, "goi_camera": cam}
+    dong = {"ngay": date.today().isoformat(), **so, "bien_moi": moi, "go_tong": go, "goi_bien": bien, "goi_camera": cam, "truoc_gop": goc}
     f = kho / NHAT_KY
     f.parent.mkdir(parents=True, exist_ok=True)
-    dau = not f.exists()
-    with f.open("a", encoding="utf-8", newline="") as t:
+    cac_dong = list(csv.DictReader(f.read_text(encoding="utf-8").splitlines())) if f.exists() else []
+    with f.open("w", encoding="utf-8", newline="") as t:
         w = csv.DictWriter(t, COT, lineterminator="\n")
-        if dau:
-            w.writeheader()
-        w.writerow(dong)
+        w.writeheader()
+        w.writerows([*cac_dong, dong])
     T.ghi_so(kho, tam)
     Q.ghi_moc(kho, ngay=dong["ngay"])
     print("ĐỦ. Đã ghi gói:", dong)

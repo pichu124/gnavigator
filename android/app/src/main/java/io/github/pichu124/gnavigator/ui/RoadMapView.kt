@@ -435,7 +435,7 @@ class RoadMapView(context: Context) : View(context) {
         }
         if (perDp <= SIGN_M_PER_DP) signSpots.near(cx, cy, reach) { i ->
             val s = signs[i]
-            if (!s.kind.onMap) return@near
+            if (!s.onMap) return@near
             val (x, y) = screen(signSpots.x[i], signSpots.y[i])
             if (!seen(x, y)) return@near
             val r = 8 * dp
