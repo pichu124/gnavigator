@@ -30,6 +30,12 @@ class NearbyMap(
     private val linkMs: () -> Long = { 0 },
     /** Đồng hồ có mức nhìn rộng 5 km (app đồng hồ từ 0.5.0) không. */
     private val far: () -> Boolean = { false },
+    /** Lớp mà mức nhìn đang mở trên đồng hồ dùng; null: không biết, hoặc không ai đang xem bản đồ. */
+    private val focus: () -> Int? = { null },
+    /** Đồng hồ vẽ được từng khối ngay khi tới (bản báo mức nhìn), không đợi đủ mảnh. */
+    private val partial: () -> Boolean = { false },
+    /** Khối đầu của mảnh trước còn chưa sang không; khối đầu đủ che màn khi [partial]. */
+    private val firstWaiting: (layer: Int) -> Boolean = waiting,
     private var id: Int = (System.nanoTime() / 1_000_000 % 1_000_000).toInt(),
 ) {
     /**
@@ -45,8 +51,8 @@ class NearbyMap(
         val behindM get() = 0.64 * screenM
     }
 
-    /** Một mảnh cần cắt: lớp nào, tâm ở đâu, xe ở đâu so với tâm (mét), và có phải gọn trong một khối không. */
-    class Cut(val layer: Layer, val lat: Double, val lon: Double, val carE: Double = 0.0, val carN: Double = 0.0, val tight: Boolean = false)
+    /** Một mảnh cần cắt: lớp nào, tâm ở đâu, xe ở đâu so với tâm (mét), và nhiều nhất mấy khối (0: theo đường truyền). */
+    class Cut(val layer: Layer, val lat: Double, val lon: Double, val carE: Double = 0.0, val carN: Double = 0.0, val chunks: Int = 0)
 
     private class Last(val cut: Cut, val carLat: Double, val carLon: Double)
 
@@ -73,21 +79,26 @@ class NearbyMap(
             .let { (x, y) -> max(abs(x), abs(y)) <= c.layer.radiusM }
         val near = if (first) (if (fast) FAST_FIRST else NEAR_FIRST) else if (fast) NEAR_FAST else NEAR_SLOW
         return listOfNotNull(near, WIDE, if (far()) FAR else null).mapNotNull { layer ->
-            val run = perMessage * layer.turns // xe còn chạy chừng này trước khi mảnh cắt bây giờ tới nơi
             val old = last[layer.id]
+            val watched = layer.id == focus()
+            val chunks = if (!rush) 0 else if (watched && !first) WATCHED_CHUNKS else 1
+            val run = perMessage * layer.turns // xe còn chạy chừng này trước khi mảnh cắt bây giờ tới nơi
             val now = when {
                 old == null || (first && layer === near) -> true
-                // Cắt mảnh mới là huỷ mảnh đang gửi dở: chỉ làm khi mảnh đó có tới cũng không còn che hết màn.
-                waiting(layer.id) -> !covers(old.cut, layer.aheadM)
+                // Cắt mảnh mới là huỷ mảnh đang gửi dở: chỉ làm khi mảnh đó có tới cũng không còn che hết màn, hoặc nó
+                // đã có khối đầu (vẽ được rồi) mà tới hạn cắt mảnh sau.
+                (if (partial()) firstWaiting else waiting)(layer.id) -> !covers(old.cut, layer.aheadM)
                 !covers(old.cut, layer.aheadM + run) -> true
-                rush -> false // mỗi lượt gửi đều quý: mảnh còn dùng được thì để nguyên
+                waiting(layer.id) -> false
+                // Mỗi lượt gửi đều quý: mảnh còn dùng được thì để nguyên, trừ mảnh thưa ở đúng lớp đang xem.
+                rush -> watched && old.cut.chunks == 1
                 else -> old.cut.layer !== layer || Geo.offset(old.carLat, old.carLon, lat, lon).let { (x, y) -> Geo.hypot(x, y) } >= layer.moveM
             }
             if (!now) return@mapNotNull null
             // Đẩy tâm tới trước thêm quãng đó, miễn là phía sau xe vẫn còn trong mảnh.
             val lead = if (heading == null) 0.0 else min(layer.leadM + run, max(layer.leadM, layer.radiusM - layer.behindM))
             val (y, x) = ahead(lead)
-            Cut(layer, y, x, -lead * sin(h), -lead * cos(h), rush).also { last[layer.id] = Last(it, lat, lon) }
+            Cut(layer, y, x, -lead * sin(h), -lead * cos(h), chunks).also { last[layer.id] = Last(it, lat, lon) }
         }
     }
 
@@ -97,11 +108,14 @@ class NearbyMap(
         val layer = cut.layer
         val y = (cut.lat * 1e5).roundToInt()
         val x = (cut.lon * 1e5).roundToInt()
-        val chunks = pack(cut, y / 1e5, x / 1e5).chunked(CHUNK).ifEmpty { listOf(emptyList()) }
+        val lines = choose(cut, y / 1e5, x / 1e5)
+        val whole = partial()
+        val chunks = (if (whole) groups(lines, points(cut) / CHUNK).map { encode(it, layer.unitM) } else encode(lines, layer.unitM).chunked(CHUNK)).ifEmpty { listOf(emptyList()) }
         id++
         return chunks.mapIndexed { i, q ->
             mapOf("v" to Protocol.VERSION, "k" to "b", "l" to layer.id, "id" to id, "i" to i, "of" to chunks.size,
-                "y" to y, "x" to x, "q" to q) + if (layer.unitM == 1) emptyMap() else mapOf("u" to layer.unitM)
+                "y" to y, "x" to x, "q" to q) + (if (layer.unitM == 1) emptyMap() else mapOf("u" to layer.unitM)) +
+                (if (whole) mapOf("r" to layer.radiusM.toInt()) else emptyMap())
         }
     }
 
@@ -110,21 +124,52 @@ class NearbyMap(
         val size get() = xs.size
     }
 
-    private fun pack(cut: Cut, lat: Double, lon: Double): List<Int> {
+    private fun points(cut: Cut) =
+        minOf(if (cut.chunks > 0) cut.chunks * CHUNK else if (linkMs() > SLOW_LINK_MS) SLOW_LINK_POINTS else cut.layer.maxPoints, cut.layer.maxPoints)
+
+    /** Những nét vừa số điểm cho phép, đáng giữ nhất đứng trước. */
+    private fun choose(cut: Cut, lat: Double, lon: Double): List<Line> {
         val layer = cut.layer
         val lines = join(clipped(layer, lat, lon)).map { simplify(it, layer.toleranceM) }
         val chosen = ArrayList<Line>()
-        val budget = minOf(if (cut.tight) CHUNK else if (linkMs() > SLOW_LINK_MS) SLOW_LINK_POINTS else layer.maxPoints, layer.maxPoints)
-        var left = budget
+        var left = points(cut)
         for (line in lines.sortedBy { distance(it, cut) * WEIGHT[it.kind] }) {
             if (line.size > left) continue
             left -= line.size
             chosen.add(line)
         }
-        chosen.sortByDescending { it.kind } // đường nhỏ vẽ trước, đường lớn đè lên
-        val out = ArrayList<Int>(budget - left)
-        for (line in chosen) for (i in 0 until line.size) {
-            out.add(((line.xs[i] / layer.unitM).roundToInt() + OFFSET) or (((line.ys[i] / layer.unitM).roundToInt() + OFFSET) shl 13) or
+        return chosen
+    }
+
+    /** Chia nét vào từng khối, khối đầu giữ những nét đáng nhất: khối nào tới cũng vẽ được ngay, không cần khối khác. */
+    private fun groups(lines: List<Line>, most: Int): List<List<Line>> {
+        val out = ArrayList<MutableList<Line>>()
+        val room = ArrayList<Int>()
+        for (line in lines.flatMap(::short)) {
+            var g = room.indexOfFirst { it >= line.size }
+            if (g < 0) {
+                if (out.size == most) continue // chỗ thừa lặt vặt ở các khối không đáng thêm một lượt gửi
+                g = out.size
+                out.add(ArrayList())
+                room.add(CHUNK)
+            }
+            out[g].add(line)
+            room[g] -= line.size
+        }
+        return out
+    }
+
+    /** Nét dài hơn một khối thì cắt ra, khúc sau bắt đầu ở điểm cuối của khúc trước. */
+    private fun short(l: Line): List<Line> = if (l.size <= CHUNK) listOf(l) else (0 until l.size - 1 step CHUNK - 1).map { a ->
+        val b = min(a + CHUNK, l.size)
+        Line(l.kind, l.xs.copyOfRange(a, b), l.ys.copyOfRange(a, b))
+    }
+
+    private fun encode(lines: List<Line>, unit: Int): List<Int> {
+        val out = ArrayList<Int>()
+        // Đường nhỏ vẽ trước, đường lớn đè lên.
+        for (line in lines.sortedByDescending { it.kind }) for (i in 0 until line.size) {
+            out.add(((line.xs[i] / unit).roundToInt() + OFFSET) or (((line.ys[i] / unit).roundToInt() + OFFSET) shl 13) or
                 (line.kind shl 26) or (if (i == 0) 1 shl 29 else 0))
         }
         return out
@@ -287,6 +332,9 @@ class NearbyMap(
     }
 
     companion object {
+        /** Mức nhìn của đồng hồ (LiveMap.mc: 250 m, 450 m, 1,5 km, 5 km) dùng lớp nào. */
+        fun layerFor(zoom: Int) = when (zoom) { 0, 1 -> 0; 2 -> 1; else -> 2 }
+
         // Đồng hồ nhìn được xa nhất 0,5 km phía trước ở lớp gần, 1,5 km ở lớp rộng, 6,8 km ở lớp xa.
         val NEAR_SLOW = Layer(0, radiusM = 900.0, moveM = 300.0, leadM = 250.0, toleranceM = 3.0, maxPoints = 600, lowest = 13, screenM = 450.0, turns = 10)
         val NEAR_FAST = Layer(0, radiusM = 1_700.0, moveM = 700.0, leadM = 800.0, toleranceM = 6.0, maxPoints = 480, lowest = 11, screenM = 450.0, turns = 10)
@@ -303,6 +351,7 @@ class NearbyMap(
         private const val SLOW_LINK_POINTS = 2 * CHUNK
         private const val RUSH_M = 40.0 // 80 km/h ở 1,8 giây một tin, 50 km/h ở 2,9 giây
         private const val RUSH_END_M = 30.0
+        private const val WATCHED_CHUNKS = 3
         private const val JOIN_TURN = 50.0
         private const val OFFSET = 4096
         private const val M_PER_DEG = 111_320.0

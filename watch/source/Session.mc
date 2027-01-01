@@ -11,11 +11,16 @@ class RoadPiece {
     var unit as Number; // toạ độ điểm tính bằng mấy mét
     var radius as Number = 0; // mảnh trải ra mấy mét mỗi phía
 
-    function initialize(la as Number, lo as Number, q as Array<Number>, u as Number) {
+    // half: điện thoại mới nói rõ mảnh trải ra mấy mét; tính theo điểm thì mảnh thưa bị tưởng là hẹp.
+    function initialize(la as Number, lo as Number, q as Array<Number>, u as Number, half as Number?) {
         lat = la;
         lon = lo;
         points = q;
         unit = u;
+        if (half != null) {
+            radius = half;
+            return;
+        }
         for (var i = 0; i < q.size(); i++) {
             var e = ((q[i] & 0x1FFF) - 4096).abs();
             var n = (((q[i] >> 13) & 0x1FFF) - 4096).abs();
@@ -28,6 +33,8 @@ class RoadPiece {
 
 // Gom các khối của một hình (tuyến, mảnh bản đồ); đủ khối cùng số hiệu mới dùng được.
 class ChunkBox {
+    const MAX_CHUNKS = 100; // nhiều hơn là tin hỏng
+
     private var _id as Number = -1;
     private var _of as Number = 0;
     private var _parts as Dictionary<Number, Array<Number>> = {} as Dictionary<Number, Array<Number>>;
@@ -39,14 +46,17 @@ class ChunkBox {
         _id = -1;
     }
 
-    // Trả về toàn bộ hình khi khối cuối cùng tới, còn lại trả về null.
-    function add(data as Dictionary) as Array<Number>? {
+    // Cất khối vừa tới; false: tin hỏng.
+    function put(data as Dictionary) as Boolean {
         var id = data.get("id");
         var i = data.get("i");
         var of = data.get("of");
         var q = data.get("q");
         if (!(id instanceof Number) || !(i instanceof Number) || !(of instanceof Number) || !(q instanceof Array)) {
-            return null;
+            return false;
+        }
+        if (i < 0 || i >= of || of > MAX_CHUNKS) {
+            return false;
         }
         if (id != _id || of != _of) {
             _id = id;
@@ -54,11 +64,36 @@ class ChunkBox {
             _parts = {} as Dictionary<Number, Array<Number>>;
         }
         _parts.put(i, q as Array<Number>);
-        if (_parts.size() < of) {
+        return true;
+    }
+
+    // Các khối đã tới, khối đầu đặt sau cùng: nó giữ đường lớn nên phải đè lên. Chỉ dùng khi khối nào cũng vẽ riêng được.
+    function soFar() as Array<Number> {
+        var all = [] as Array<Number>;
+        for (var n = _of - 1; n >= 0; n--) {
+            var part = _parts.get(n);
+            if (part != null) {
+                all.addAll(part);
+            }
+        }
+        return all;
+    }
+
+    function hasFirst() as Boolean {
+        return _parts.hasKey(0);
+    }
+
+    function full() as Boolean {
+        return _parts.size() >= _of;
+    }
+
+    // Trả về toàn bộ hình khi khối cuối cùng tới, còn lại trả về null.
+    function add(data as Dictionary) as Array<Number>? {
+        if (!put(data) || !full()) {
             return null;
         }
         var all = [] as Array<Number>;
-        for (var n = 0; n < of; n++) {
+        for (var n = 0; n < _of; n++) {
             var part = _parts.get(n);
             if (part == null) {
                 return null;
@@ -137,6 +172,7 @@ class Session {
     const LONG_SILENCE_MS = 25000; // im chừng này mới rung báo, vì đường truyền chậm có lúc im hơn 15 giây
     const CUT_AGAIN_MS = 60000;
     const PHONE_FIRST_MS = 5000;
+    const ZOOM_WAIT_MS = 1500;    // bấm đổi mức nhìn liên tục thì chỉ báo mức cuối
     const IDLE_EXIT_MS = 300000;
     const DEAD_EXIT_MS = 2700000; // im 45 phút giữa chuyến: điện thoại hết pin hoặc đã để lại xe
 
@@ -159,11 +195,14 @@ class Session {
     var runKmh as Number = 0;           // tốc độ biết gần nhất; mất GPS thì xe đứng ở chỗ đã đẩy tới, không giật lùi
     var positionMs as Number = 0;       // xe ở chỗ đó lúc nào, theo đồng hồ này
     var pieces as Array<RoadPiece?> = [null, null, null] as Array<RoadPiece?>; // 0: gần, mọi đường; 1: rộng; 2: xa, chỉ trục chính
+    var coming as Array<RoadPiece?> = [null, null, null] as Array<RoadPiece?>; // mảnh mới của mỗi lớp, mới có vài khối
     private var _pieceBoxes as Array<ChunkBox> = [new ChunkBox(), new ChunkBox(), new ChunkBox()] as Array<ChunkBox>;
 
     var mapRxMs as Number = 0;       // lần cuối nhận camera, tuyến hoặc bản đồ
     var speedTest as SpeedTest?;     // trang đo đang mở
     var mapOpen as Boolean = false;  // trang bản đồ tự chọn lúc vẽ lại
+    private var _zoom as Number = 0; // mức nhìn của trang bản đồ
+    private var _zoomMs as Number?;
     private var _lastRxMs as Number = 0;
     private var _startMs as Number;
     private var _helloMs as Number = 0;
@@ -198,11 +237,11 @@ class Session {
     }
 
     // Báo điện thoại rằng app đồng hồ đang mở, để điện thoại gửi lại mọi thứ từ đầu.
-    // l: vẽ được mấy lớp bản đồ; x: vẽ được lối ra của vòng xuyến; m: trang bản đồ đang mở.
+    // l: vẽ được mấy lớp bản đồ; x: vẽ được lối ra của vòng xuyến; m: trang bản đồ đang mở; z: mức nhìn.
     function sayHello() as Void {
         _helloMs = System.getTimer();
         if (connected()) {
-            Communications.transmit({"k" => "hi", "l" => pieces.size(), "x" => 1, "m" => mapOpen ? 1 : 0}, null, new HelloResult(self));
+            Communications.transmit({"k" => "hi", "l" => pieces.size(), "x" => 1, "m" => mapOpen ? 1 : 0, "z" => _zoom}, null, new HelloResult(self));
         }
     }
 
@@ -215,11 +254,18 @@ class Session {
         sayHello();
     }
 
-    // Trang bản đồ có đang mở không: đóng thì điện thoại nhường đường truyền cho chỉ dẫn rẽ.
+    // Mức nhìn vừa đổi: điện thoại dồn đường truyền cho lớp bản đồ của mức đó. tick sẽ báo.
+    function setZoom(zoom as Number) as Void {
+        _zoom = zoom;
+        _zoomMs = System.getTimer();
+        pageTold = false;
+    }
+
+    // Trang bản đồ có đang mở không, ở mức nhìn nào: đóng thì điện thoại nhường đường truyền cho chỉ dẫn rẽ.
     function tellPage() as Void {
         if (live && connected()) {
             pageTold = true;
-            Communications.transmit({"k" => "pg", "m" => mapOpen ? 1 : 0}, null, new PageResult(self));
+            Communications.transmit({"k" => "pg", "m" => mapOpen ? 1 : 0, "z" => _zoom}, null, new PageResult(self));
         }
     }
 
@@ -251,7 +297,9 @@ class Session {
             askAgain();
         }
         _wasConnected = c;
-        if (!pageTold) {
+        var zoomed = _zoomMs;
+        if (!pageTold && (zoomed == null || now - zoomed >= ZOOM_WAIT_MS)) {
+            _zoomMs = null;
             tellPage();
         }
         buzzNear(now);
@@ -476,6 +524,7 @@ class Session {
                 headingKnown = false;
                 runKmh = 0;
                 pieces = [null, null, null] as Array<RoadPiece?>;
+                coming = [null, null, null] as Array<RoadPiece?>;
                 state.clearSpeed();
             }
         } else if (k.equals("g")) {
@@ -538,10 +587,24 @@ class Session {
         if (!(l instanceof Number) || l < 0 || l >= pieces.size() || !(y instanceof Number) || !(x instanceof Number)) {
             return;
         }
-        var points = _pieceBoxes[l].add(data);
+        var u = data.get("u");
+        var unit = (u instanceof Number) ? u : 1;
+        var box = _pieceBoxes[l];
+        var r = data.get("r");
+        if (r instanceof Number) { // khối nào cũng vẽ riêng được, khối đầu đáng nhất: dùng ngay, không đợi đủ
+            if (box.put(data)) {
+                var piece = new RoadPiece(y, x, box.soFar(), unit, r);
+                coming[l] = (box.full() || !box.hasFirst()) ? null : piece; // thiếu khối đầu là thiếu đường lớn
+                if (box.full()) {
+                    pieces[l] = piece;
+                }
+            }
+            return;
+        }
+        var points = box.add(data);
         if (points != null) {
-            var u = data.get("u");
-            pieces[l] = new RoadPiece(y, x, points, (u instanceof Number) ? u : 1);
+            pieces[l] = new RoadPiece(y, x, points, unit, null);
+            coming[l] = null;
         }
     }
 

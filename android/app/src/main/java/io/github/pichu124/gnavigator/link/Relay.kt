@@ -33,6 +33,8 @@ class Relay(
     private var passedOver = 0
     /** Đồng hồ đang mở trang khác, không phải bản đồ: bản đồ, tuyến, camera chỉ còn 1 trên 4 lượt thay vì 1 trên 2. */
     @Volatile var mapHidden = false
+    /** Lớp bản đồ mà đồng hồ đang xem: đi trước các lớp khác. null: đồng hồ cũ, không báo mức nhìn. */
+    @Volatile var mapFocus: Int? = null
     private var firstUntil = Long.MIN_VALUE // tới lúc này thì mảnh gần đi trước camera và tuyến, xem hello
     private var lastSendAt = Long.MIN_VALUE / 2
     private var lastStateAt = Long.MIN_VALUE / 2 // lần gửi g hoặc s gần nhất
@@ -221,9 +223,16 @@ class Relay(
         resend()
     }
 
+    /** Lớp đang có người xem; trang bản đồ đóng thì không có. */
+    fun watchedLayer() = mapFocus.takeIf { !mapHidden }
+
     /** Mảnh bản đồ của lớp này còn khối nào chưa sang không. */
     @Synchronized
     fun mapWaiting(layer: Int) = mapKind(layer).let { k -> inFlight?.startsWith(k) == true || pending.keys.any { it.startsWith(k) } }
+
+    /** Riêng khối đầu của mảnh. */
+    @Synchronized
+    fun mapFirstWaiting(layer: Int) = (mapKind(layer) + 0).let { it == inFlight || it in pending }
 
     /** Thời gian gửi một thông điệp, trung bình vài lần gần đây. */
     fun linkMs() = linkMs
@@ -313,8 +322,9 @@ class Relay(
         // Camera gửi trong vòng 2 km quanh xe nên vừa gửi xong thì chưa vội; chạy nhanh mà nó cứ đi trước thì bản đồ không kịp.
         val freshCameras = delivered["p"]?.let { now() - it.at < CAMERAS_MS } == true
         val order = if (now() < firstUntil) listOf(NEAR) + LOW else if (freshCameras) LOW - "p" + "p" else LOW
+        val watched = watchedLayer()?.let(::mapKind)
         val low = order.firstNotNullOfOrNull { prefix ->
-            pending.entries.filter { it.key.startsWith(prefix) }.minWithOrNull(compareBy({ it.key.startsWith(FAR) && now() - it.value.at < FAR_WAIT_MS }, { it.value.at }, { it.key }))?.key
+            pending.entries.filter { it.key.startsWith(prefix) }.minWithOrNull(compareBy({ yields(it.key, now() - it.value.at, watched) }, { it.value.at }, { it.key }))?.key
         }
         val high = ORDER.firstOrNull { it in pending }
         val yields = high == null || (low != null && passedOver >= (if (mapHidden) 3 else 1) && (high == "g" || high == "s"))
@@ -324,6 +334,12 @@ class Relay(
         }
         if (low != null && (high == "g" || high == "s")) passedOver++ // rung không tính là lượt của g và s
         return high
+    }
+
+    /** Khối bản đồ này chờ thêm được không, để lớp đang xem (không biết thì hai lớp gần) đi trước. */
+    private fun yields(kind: String, waitedMs: Long, watched: String?) = when {
+        watched == null || !kind.startsWith("b") -> kind.startsWith(FAR) && waitedMs < FAR_WAIT_MS
+        else -> !kind.startsWith(watched) && waitedMs < (if (kind.startsWith(FAR)) FAR_WAIT_MS else OTHER_WAIT_MS)
     }
 
     private companion object {
@@ -338,6 +354,7 @@ class Relay(
         const val FIRST_MS = 30_000L
         const val FAR = "b2:"
         const val FAR_WAIT_MS = 120_000L
+        const val OTHER_WAIT_MS = 40_000L
         const val ALERT_TTL_MS = 4_000L
         const val EARLY_TTL_MS = 12_000L
         const val STUCK_MS = 10_000L

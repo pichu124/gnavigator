@@ -247,4 +247,67 @@ class NearbyMapTest {
         assertEquals("đường chậm: mảnh đầu dùng luôn tới khi gần hết", emptyList<Any>(),
             map.due(TestRoads.lat(50.0), TestRoads.lon(0.0), 0.0, 80).map { it.layer.id })
     }
+
+    private val crowd = TestRoads.data((0 until 600).map { TestWay("N$it", 0, 50, 2, it * 2.0 - 600 to 0.0, it * 2.0 - 600 to 2_000.0, roadClass = if (it % 100 == 0) 2 else 11) })
+
+    private fun crowded(focus: Int?, waiting: () -> Boolean = { false }, first: () -> Boolean = { false }) =
+        NearbyMap(crowd, { waiting() }, { 2_500 }, { true }, { focus }, { focus != null }, { first() })
+
+    /** Xe chạy nhanh hơn đường truyền: chỉ lớp đang xem được nhiều khối. */
+    @Test fun watchedLayerGetsMoreDetail() {
+        fun chunks(focus: Int?) = crowded(focus).let { m -> m.due(TestRoads.lat(0.0), TestRoads.lon(0.0), 0.0, 80).map { m.messages(it).size } }
+        assertEquals(listOf(1, 1, 1), chunks(null))
+        assertEquals(3, chunks(0)[0])
+        assertEquals(listOf(1, 1), chunks(0).drop(1))
+        assertEquals(1, chunks(1)[0])
+    }
+
+    /** Khối nào cũng vẽ riêng được, và khối đầu đã có đường lớn. */
+    @Test fun everyChunkStandsAlone() {
+        val m = crowded(0)
+        val chunks = m.messages(m.due(TestRoads.lat(0.0), TestRoads.lon(0.0), 0.0, 80).first())
+        for (c in chunks) {
+            val d = dots(listOf(c))
+            assertTrue("${d.size}", d.size in 1..120)
+            assertTrue(d.first().start)
+            d.indices.filter { d[it].start }.forEach { assertTrue("nét phải có ít nhất hai điểm", it + 1 < d.size && !d[it + 1].start) }
+            assertEquals(1_700, c["r"])
+        }
+        assertTrue(dots(chunks.take(1)).any { it.kind == 0 })
+        val old = crowded(null)
+        assertEquals("đồng hồ cũ không nhận khoá lạ", null, old.messages(old.due(TestRoads.lat(0.0), TestRoads.lon(0.0), 0.0, 80).first())[0]["r"])
+    }
+
+    /** Một nét dài hơn một khối thì khúc sau bắt đầu ở điểm cuối của khúc trước, không hở. */
+    @Test fun longLineIsSplitWithoutAGap() {
+        val zigzag = TestRoads.data(listOf(TestWay("A", 0, 50, 2, *(0..200).map { (if (it % 2 == 0) 0.0 else 60.0) to it * 8.0 - 800 }.toTypedArray())))
+        val m = NearbyMap(zigzag, focus = { 0 }, partial = { true })
+        val parts = m.messages(NearbyMap.Cut(near, TestRoads.lat(0.0), TestRoads.lon(0.0))).map { dots(listOf(it)) }
+        assertEquals(listOf(120, 82), parts.map { it.size })
+        assertEquals(parts[0].last().let { it.x to it.y }, parts[1].first().let { it.x to it.y })
+    }
+
+    /** Vừa chuyển sang xem lớp này: mảnh thưa đang có được thay bằng mảnh đủ, một lần. */
+    @Test fun sparsePieceIsReplacedOnceSomeoneLooksAtIt() {
+        var focus = 0
+        val m = NearbyMap(crowd, linkMs = { 2_500 }, focus = { focus }, partial = { true })
+        fun due() = m.due(TestRoads.lat(0.0), TestRoads.lon(0.0), 0.0, 80).map { it.layer.id }
+        assertEquals(listOf(0, 1), due())
+        assertEquals(emptyList<Int>(), due())
+        focus = 1
+        assertEquals(listOf(1), due())
+        assertEquals(emptyList<Int>(), due())
+    }
+
+    /** Khối đầu đã sang thì các khối thêm chi tiết không được giữ chân mảnh sau. */
+    @Test fun detailStillWaitingDoesNotHoldBackTheNextPiece() {
+        fun cutAt(y: Double, firstSent: Boolean) = crowded(0, { true }, { !firstSent }).let { m ->
+            m.due(TestRoads.lat(0.0), TestRoads.lon(0.0), 0.0, 80)
+            m.due(TestRoads.lat(y), TestRoads.lon(0.0), 0.0, 80).any { it.layer.id == 0 }
+        }
+        assertEquals(false, cutAt(1_000.0, false))
+        assertEquals("chưa tới hạn", false, cutAt(1_000.0, true))
+        assertEquals("khối đầu còn chờ: đừng huỷ", false, cutAt(2_200.0, false))
+        assertEquals(true, cutAt(2_200.0, true))
+    }
 }

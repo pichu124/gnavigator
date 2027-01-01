@@ -30,6 +30,9 @@ class LiveMap extends WatchUi.View {
     var meter as FrameMeter;                // cho trang đo
     var smooth as Boolean = true;           // tắt được ở trang đo, phòng khi đồng hồ vẽ sai
     var paint as MapPaint?;
+    const RUN_MS = 5000;                    // như Glide: không đoán chỗ xe xa hơn
+    const SOON_MS = 4000;
+
     private var _session as Session;
     private var _timer as Timer.Timer?;
     private var _zoom as Number = 0;
@@ -111,16 +114,17 @@ class LiveMap extends WatchUi.View {
 
     function cycleZoom() as Void {
         _zoom = (_zoom + 1) % HALF_SIZES_M.size();
+        _session.setZoom(_zoom);
         _piece = layer();
         WatchUi.requestUpdate();
     }
 
     private function waitingFar() as Boolean {
-        return _zoom == 3 && _session.pieces[2] == null;
+        return _zoom == 3 && _session.pieces[2] == null && _session.coming[2] == null;
     }
 
     // Mức càng xa dùng mảnh càng rộng, càng ít đường nhỏ. Mảnh cần dùng chưa tới, hoặc xe sắp chạy ra khỏi nó mà mảnh
-    // mới chưa tới, thì dùng tạm mảnh khác.
+    // mới chưa tới, thì dùng tạm mảnh khác. Mảnh mới tới được vài khối thì dùng khi mảnh cũ không còn phủ hết màn.
     private function layer() as RoadPiece? {
         var order = LAYERS[_zoom] as Array<Number>;
         var any = null;
@@ -129,17 +133,26 @@ class LiveMap extends WatchUi.View {
             if (p != null && covers(p)) {
                 return p;
             }
+            var q = _session.coming[order[i]];
+            if (q != null && covers(q)) {
+                return q;
+            }
             if (any == null) {
-                any = p;
+                any = (p != null) ? p : q;
             }
         }
         return any;
     }
 
-    // Xe nằm dưới giữa màn nên phía trước nhìn xa hơn phía sau: xét theo tâm màn, không theo chỗ xe.
+    // Xe nằm dưới giữa màn nên phía trước nhìn xa hơn phía sau: xét theo tâm màn, không theo chỗ xe. Vị trí có khi cả chục
+    // giây mới tới một lần, nên tính theo chỗ xe đang ở và vài giây tới: đổi mảnh trước khi hở, không phải sau.
     private function covers(p as RoadPiece) as Boolean {
         var half = HALF_SIZES_M[_zoom] as Number;
         var lead = (CAR_Y * 2 - 1) * half;
+        if (_session.headingKnown && _session.runKmh > 0) {
+            var ms = System.getTimer() - _session.positionMs;
+            lead += _session.runKmh * (((ms > RUN_MS) ? RUN_MS : ms) + SOON_MS) / 3600.0;
+        }
         var c = Math.toRadians(_session.heading);
         var n = ((_session.lat - p.lat) * Geometry.M_PER_UNIT + lead * Math.cos(c)).abs();
         var e = ((_session.lon - p.lon) * Geometry.perLon(_session.lat) + lead * Math.sin(c)).abs();

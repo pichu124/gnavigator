@@ -114,6 +114,8 @@ Biểu tượng app phải là 65×65 (SDK cảnh báo khi dùng 70×70).
 - **Đồng hồ 0.7.1 (kèm điện thoại 0.8.13), mô phỏng:** đứng yên thì không rung sát, xe chạy mới rung: đèn đỏ với Google Maps, chỗ rẽ sau 60 m, GPS nhiễu
   10 m: rung lặp 24 → 1 trên 64 chuyến. Ra khỏi hầm mà tin rung bị rơi: không rung đúng lúc 130 → 14 trên 480 chuyến (tính ngược lần rung đoán có sớm quá
   không). Xe chạy quá nhanh để kịp rẽ thì vẽ đi thẳng: sai chỗ ở mức 95% lúc đi thẳng qua chỗ rẽ (40–80 km/h, 2,5 giây một tin) 44–66 m → 6–15 m.
+- **Đồng hồ báo mức nhìn (0.7.1):** điện thoại dồn lượt cho lớp đang xem, mỗi khối vẽ được ngay khi tới. Mô phỏng 80 km/h, đường dài, mức 450 m: số km đường
+  trên màn 3,1 → 5,3 (2,5 giây một tin) và 2,9 → 4,4 (3,5 giây), phần trống gần như giữ nguyên.
 - **Trang đo (giữ Lên ở trang bản đồ):** số hình mỗi giây, thời gian vẽ, và so hai đường truyền: đồng hồ tự tải từ máy chủ nhỏ trên điện
   thoại (`127.0.0.1`, cách G Navigation dùng) với tin nhắn như hiện nay. Kết quả tự gửi sang phần kiểm tra của app điện thoại.
 - **Chưa đo trên đồng hồ thật:** tốc độ vẽ, pin, và màn hình tự tắt khi hạ tay.

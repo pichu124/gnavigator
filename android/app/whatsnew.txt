@@ -1,3 +1,4 @@
 Google Maps dẫn: hai chỗ rẽ giống nhau sát nhau vẫn rung riêng, dừng đèn đỏ không rung nhầm cho chỗ sau
 Ra khỏi hầm, đồng hồ rung lại đúng lúc hơn
 Đi thẳng qua chỗ tuyến bảo rẽ, xe trên đồng hồ không rẽ nhầm theo tuyến. Cần cài bản đồng hồ 0.7.1
+Chạy nhanh, bản đồ trên đồng hồ hiện lại đủ đường nhỏ hơn

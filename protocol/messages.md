@@ -110,11 +110,16 @@ lại khi sắp hết mảnh. Mảnh đang gửi dở không bị thay, trừ kh
 Chỉ gửi khi biết app đồng hồ đủ mới: đã nghe lời chào `hi`, hoặc Connect IQ báo
 từ bản 4 trở lên. Lớp `2` chỉ gửi khi lời chào gần nhất có `l` từ 3 trở lên, và nhường hai lớp kia đi trước, tối đa 2 phút.
 
+Đồng hồ báo mức nhìn (`z` trong `hi`, `pg`) thì lớp của mức đó (`0`, `1`: gần; `2`: rộng; `3`: xa) đi trước hai lớp kia (lớp rộng chờ tối đa 40 giây,
+lớp xa 2 phút), và khi đường truyền không kịp xe thì riêng nó được 3 khối thay vì 1. Với đồng hồ này, khối nào cũng vẽ riêng được (không nét nào vắt qua hai khối) và khối
+đầu giữ những đường đáng nhất, nên đồng hồ dùng ngay khối vừa tới khi mảnh cũ không còn phủ hết màn; khối đầu vẽ sau cùng để đường lớn đè lên.
+
 | Khoá | Kiểu | Ý nghĩa |
 |---|---|---|
 | `l` | số | lớp: `0` gần, `1` rộng, `2` xa |
 | `id`, `i`, `of` | số | số hiệu mảnh, khối thứ mấy (từ 0), tổng số khối |
 | `y`, `x` | số | gốc của mảnh: vĩ độ, kinh độ, đơn vị 1/100000 độ |
+| `r` | số | nửa cạnh của mảnh (m). Có khoá này nghĩa là khối nào cũng vẽ riêng được; không có thì phải đợi đủ khối |
 | `u` | số | một đơn vị trong `q` bằng mấy mét; không có thì là 1 |
 | `q` | mảng số | mỗi số là một điểm: bit 0–12 là số đơn vị về phía đông + 4096, bit 13–25 là số đơn vị về phía bắc + 4096, bit 26–28 là cấp đường (`0` cao tốc, quốc lộ … `5` ngõ), bit 29 bật ở điểm đầu của một nét |
 
@@ -126,11 +131,15 @@ thì trong 30 giây sau lời chào, lớp bản đồ gần đi trước camera
 
 Khoá `m`: trang bản đồ đang mở (`1`) hay không (`0`), cùng nghĩa với `pg`; không có thì giữ như trước.
 
+Khoá `z`: mức nhìn của trang bản đồ, như trong `pg`.
+
 Khoá `x` = 1: app đồng hồ vẽ được vòng xuyến theo góc ra (`ra`). Điện thoại nhớ `l` và `x` của lời chào gần nhất cho lần sau.
 
 ## `pg` trang đang mở (đồng hồ → điện thoại)
 
 Khoá `m`: `1` trang bản đồ đang mở, `0` trang khác. Khi là `0`, bản đồ, tuyến và camera chỉ còn 1 trên 4 lượt gửi (bình thường 1 trên 2), để chỉ dẫn và vị trí tới nhanh hơn.
+Khoá `z`: mức nhìn, `0` 250 m, `1` 450 m, `2` 1,5 km, `3` 5 km (từ tâm ra mép màn). Đổi mức thì đồng hồ báo sau 1,5 giây không bấm nữa. Không có (đồng hồ cũ) thì điện thoại chia lượt đều, và
+đồng hồ phải đợi đủ khối.
 Chưa từng nhận `pg` (đồng hồ cũ) thì coi như đang mở.
 
 ## `bye` thoát (đồng hồ → điện thoại)

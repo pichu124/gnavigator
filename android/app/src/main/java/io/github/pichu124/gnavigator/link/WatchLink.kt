@@ -200,6 +200,7 @@ object WatchLink {
                 canDrawFar((number("l") ?: 2) >= 3)
                 canDrawRing((number("x") ?: 0) >= 1)
                 number("m")?.let { relay.mapHidden = it == 0 }
+                relay.mapFocus = number("z")?.let(NearbyMap::layerFor)
                 // Đang mở mà chào lại là vì còn thiếu bản đồ: lại cắt mảnh nhỏ thì chỉ làm chậm mảnh đủ.
                 val now = SystemClock.elapsedRealtime()
                 if (!watchOpen.open && now - firstMapAt >= FIRST_MAP_EVERY_MS) {
@@ -208,7 +209,10 @@ object WatchLink {
                     relay.hello()
                 } else relay.resend()
             }
-            "pg" -> relay.mapHidden = number("m") == 0
+            "pg" -> {
+                relay.mapHidden = number("m") == 0
+                relay.mapFocus = number("z")?.let(NearbyMap::layerFor)
+            }
             "bye" -> {
                 watchOpen.bye()
                 handler.postDelayed({ if (watchOpen.leftForGood()) onLeft?.invoke() }, WatchApp.LEFT_MS)

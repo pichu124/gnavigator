@@ -224,6 +224,35 @@ class RelayTest {
         assertEquals("đã lâu thì camera đi trước", listOf(s(60), p(3), b(0, 5, 0)), out.toList())
     }
 
+    @Test fun watchedLayerGoesFirstButNotForever() {
+        relay.offer(s(50))
+        relay.offer(b(0, 4, 0)); relay.offer(b(2, 6, 0)); clock = 1_000
+        for (i in 0..1) relay.offer(b(1, 5, i))
+        relay.mapFocus = 1
+        finish()
+        assertEquals(listOf(s(50), b(1, 5, 0), b(1, 5, 1), b(0, 4, 0), b(2, 6, 0)), out.toList())
+        out.clear()
+        relay.offer(s(60)); relay.offer(b(0, 7, 0)); clock = 42_000
+        relay.offer(b(1, 8, 0)); finish()
+        assertEquals("chờ quá 40 giây thì được đi", listOf(s(60), b(0, 7, 0), b(1, 8, 0)), out.toList())
+    }
+
+    @Test fun nothingIsWatchedWhileTheMapIsClosed() {
+        relay.mapFocus = 2
+        assertEquals(2, relay.watchedLayer())
+        relay.mapHidden = true
+        assertEquals(null, relay.watchedLayer())
+    }
+
+    @Test fun firstChunkIsToldApartFromTheRest() {
+        relay.offer(s(50))
+        for (i in 0..1) relay.offer(b(0, 4, i))
+        assertEquals(true, relay.mapFirstWaiting(0))
+        relay.onComplete(true); relay.onComplete(true)
+        assertEquals(false, relay.mapFirstWaiting(0))
+        assertEquals(true, relay.mapWaiting(0))
+    }
+
     @Test fun newMapPieceReplacesOnlyItsOwnLayer() {
         relay.offer(s(50))
         for (i in 0..2) relay.offer(b(0, 1, i))

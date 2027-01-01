@@ -118,7 +118,8 @@ class DriveService : Service() {
         Roads.load(this, onFail = ::roadsFailed) { data ->
             if (!active) return@load
             prepare(data)
-            nearby = NearbyMap(data, WatchLink.relay::mapWaiting, WatchLink.relay::linkMs, far = { WatchLink.drawsFar })
+            nearby = NearbyMap(data, WatchLink.relay::mapWaiting, WatchLink.relay::linkMs, far = { WatchLink.drawsFar },
+                focus = WatchLink.relay::watchedLayer, partial = { WatchLink.relay.mapFocus != null }, firstWaiting = WatchLink.relay::mapFirstWaiting)
             useSource(isDemo)
         }
         return stickiness()
