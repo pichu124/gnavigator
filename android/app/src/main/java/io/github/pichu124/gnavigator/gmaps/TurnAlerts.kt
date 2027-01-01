@@ -3,6 +3,7 @@ package io.github.pichu124.gnavigator.gmaps
 import io.github.pichu124.gnavigator.Protocol
 import io.github.pichu124.gnavigator.route.RouteIds
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Rung trước mỗi lượt rẽ hai lần: báo trước (≤ 300 m) và tại chỗ (≤ 50 m); chạy nhanh thì cả hai đều sớm hơn.
@@ -19,17 +20,19 @@ class TurnAlerts(private val newNumber: () -> Int = RouteIds::next) {
     private var beforeStage = 0
     private var beforeNumber = -1
     private var lastD = Int.MAX_VALUE
+    private var nearest = Int.MAX_VALUE // tới gần chỗ rẽ này nhất là còn mấy mét
+    private var approach: Double? = null // hướng xe lúc đang tới chỗ rẽ
     private var stage = 0 // 0 chưa báo, 1 đã báo trước, 2 đã báo tại chỗ
 
-    /** [stopped]: biết chắc xe đang đứng yên. */
-    fun onGuidance(g: Map<String, Any>, speedMps: Double = 0.0, stopped: Boolean = false): Map<String, Any>? {
+    /** [stopped]: biết chắc xe đang đứng yên. [heading]: hướng xe đang chạy, null nếu chưa rõ. */
+    fun onGuidance(g: Map<String, Any>, speedMps: Double = 0.0, stopped: Boolean = false, heading: Double? = null): Map<String, Any>? {
         val code = g["m"] as String
         val d = (g["d"] as Int).let { if (it < 0) 0 else it }
         val given = g["st"] as? Int
         val key = given?.toString() ?: "$code|${g["n"]}"
         // Hai lượt rẽ liên tiếp có thể cùng kiểu và cùng tên đường: khoảng cách tăng vọt là bước mới. Vừa hết chỗ trước thì
         // tăng vài chục mét cũng là vậy; dưới mức đó có thể chỉ là GPS nhiễu lúc dừng sát chỗ rẽ.
-        if (key != step || (given == null && (d > lastD + NEW_STEP_JUMP_M || (lastD < DONE_M && d > NEXT_M)))) {
+        if (key != step || (given == null && (d > lastD + NEW_STEP_JUMP_M || (lastD < DONE_M && d > NEXT_M) || turned(code, d, heading)))) {
             // Dừng ngay trước chỗ rẽ, GPS nhiễu làm chỉ dẫn nhảy sang bước sau rồi quay lại: vẫn là chỗ rẽ cũ, đừng rung lại.
             val back = key == beforeStep && (given != null || stage < 2 || (stopped && d <= AT_M))
             val was = if (back) beforeStage else 0
@@ -40,9 +43,15 @@ class TurnAlerts(private val newNumber: () -> Int = RouteIds::next) {
             step = key
             stage = was
             number = no
+            nearest = Int.MAX_VALUE
+            approach = heading
         }
         lastD = d
+        nearest = min(nearest, d)
+        if (nearest > CLOSE_M || approach == null) approach = heading ?: approach
         if (code !in ALERTED) return null
+        // Đứng đèn đỏ, GPS nhiễu: chỉ dẫn có thể nhảy sang chỗ rẽ sau dù chưa qua chỗ này. Xe chạy rồi mới rung.
+        if (stopped && code != "D") return null
         val next = when {
             d <= max(AT_M, speedMps * AT_S) -> 2
             d <= max(BEFORE_M, speedMps * BEFORE_S) && code != "D" -> 1
@@ -53,7 +62,21 @@ class TurnAlerts(private val newNumber: () -> Int = RouteIds::next) {
         return mapOf("v" to Protocol.VERSION, "k" to "a", "p" to code, "t" to next - 1, "st" to number)
     }
 
+    /** Số mét tăng lại sau khi xe đã quay đúng kiểu rẽ này: đã qua chỗ trước, đây là chỗ rẽ thứ hai cùng kiểu, cùng tên ở ngay sau. */
+    private fun turned(code: String, d: Int, heading: Double?): Boolean {
+        val from = approach ?: return false
+        if (heading == null || nearest > CLOSE_M || d < nearest + AGAIN_M) return false
+        val turn = ((heading - from) % 360 + 540) % 360 - 180 // dương là bên phải
+        return when (code) {
+            "R" -> turn in 45.0..150.0
+            "L" -> turn in -150.0..-45.0
+            else -> false
+        }
+    }
+
     fun reset() {
+        nearest = Int.MAX_VALUE
+        approach = null
         step = ""
         stage = 0
         beforeStep = ""
@@ -71,5 +94,7 @@ class TurnAlerts(private val newNumber: () -> Int = RouteIds::next) {
         private const val NEW_STEP_JUMP_M = 80
         private const val DONE_M = 10
         private const val NEXT_M = 40
+        private const val CLOSE_M = 25
+        private const val AGAIN_M = 10
     }
 }

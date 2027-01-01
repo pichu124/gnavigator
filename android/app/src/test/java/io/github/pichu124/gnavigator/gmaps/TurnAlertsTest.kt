@@ -103,9 +103,39 @@ class TurnAlertsTest {
             t.onGuidance(g("R", "A", 10), 0.0, stopped = true)?.let { a -> extra.add(a["p"]) }
             org.junit.Assert.assertEquals(number, t.number)
         }
-        org.junit.Assert.assertEquals(listOf<Any?>("L"), extra)
+        assertEquals(emptyList<Any?>(), extra)
         // Đang chạy mà gặp lại đúng kiểu, đúng tên thì là chỗ mới.
         t.onGuidance(g("L", "B", 20), 8.0)
         org.junit.Assert.assertNotNull(t.onGuidance(g("R", "A", 40), 8.0))
+    }
+
+    /** Hai chỗ rẽ phải không tên cách 30 m: số mét chỉ tăng vài chục, nhưng xe đã quay phải nên biết là chỗ thứ hai. */
+    @Test fun afterTurningTheSameStepAgainIsTheNextTurn() {
+        fun at(d: Int, h: Double) = alerts.onGuidance(mapOf("m" to "R", "d" to d, "n" to ""), 5.0, heading = h)
+        at(100, 350.0); at(40, 352.0)
+        val first = alerts.number
+        assertNull(at(10, 355.0))
+        val again = at(20, 80.0)
+        assertEquals(listOf<Any?>("R", 1), listOf(again?.get("p"), again?.get("t")))
+        org.junit.Assert.assertNotEquals(first, alerts.number)
+        assertNull(at(10, 82.0))
+    }
+
+    /** Chưa quay, hoặc quay ngược chiều (đường cong), thì số mét tăng chỉ là nhiễu. */
+    @Test fun noiseWithoutTheRightTurnIsStillTheSameStep() {
+        for (h in listOf(355.0, 20.0, 280.0)) {
+            alerts.reset()
+            fun at(d: Int, h: Double?) = alerts.onGuidance(mapOf("m" to "R", "d" to d, "n" to ""), 5.0, heading = h)
+            at(100, 350.0); at(40, 350.0); at(10, 350.0)
+            assertNull("$h", at(30, h))
+        }
+    }
+
+    /** Chỉ dẫn mới hiện ra lúc đứng đèn đỏ: đợi xe chạy mới rung; tới nơi thì không cần đợi. */
+    @Test fun waitsUntilTheCarMovesBeforeBuzzing() {
+        fun at(m: String, v: Double) = alerts.onGuidance(mapOf("m" to m, "d" to 40, "n" to "A"), v, stopped = v == 0.0)?.get("p")
+        assertNull(at("L", 0.0))
+        assertEquals("L", at("L", 4.0))
+        assertEquals("D", at("D", 0.0))
     }
 }

@@ -133,6 +133,7 @@ class Session {
     const NEW_STEP_M = 40;
     const OLD_NUMBER_MS = 6000;   // số mét cũ hơn thế thì lần rung chỉ là đoán
     const WRONG_BY_M = 20;
+    const STOPPED_KMH = 2;
     const LONG_SILENCE_MS = 25000; // im chừng này mới rung báo, vì đường truyền chậm có lúc im hơn 15 giây
     const CUT_AGAIN_MS = 60000;
     const PHONE_FIRST_MS = 5000;
@@ -308,6 +309,10 @@ class Session {
         if (now - _startMs < MAILBOX_MS || !live || !guiding || _nearDone || state.noStep() || !alerted(state.maneuver)) {
             return;
         }
+        // Đứng đèn đỏ, GPS nhiễu: chỉ dẫn có thể nhảy sang chỗ rẽ sau dù chưa qua chỗ này. Xe chạy rồi mới rung.
+        if (state.speedKmh >= 0 && state.speedKmh <= STOPPED_KMH && !state.maneuver.equals("D")) {
+            return;
+        }
         var left = stepNow();
         if (left > NEAR_M && left > runKmh / 3.6 * NEAR_S) {
             return;
@@ -330,6 +335,19 @@ class Session {
             _doneNo2 = _doneNo;
             _doneNo = no;
         }
+    }
+
+    // Lần rung theo số đoán có sớm quá không: tính ngược từ số mét mới đo, theo tốc độ thật.
+    private function buzzedEarly(data as Dictionary, before as Number, now as Number) as Boolean {
+        var kmh = data.get("kmh");
+        if (!(kmh instanceof Number) || kmh < 0) {
+            return state.stepM > before + WRONG_BY_M;
+        }
+        var w = data.get("w");
+        var ms = now - _buzzMs - ((w instanceof Number && w > 0) ? w : 0);
+        var then = state.stepM + ((ms > 0) ? kmh * ms / 3600.0 : 0.0);
+        var near = kmh / 3.6 * NEAR_S;
+        return state.stepM >= 10 && then > ((near > NEAR_M) ? near : NEAR_M) + WRONG_BY_M;
     }
 
     private function alerted(code as String) as Boolean {
@@ -383,10 +401,13 @@ class Session {
             var newKey = (no >= 0) ? no != _stepNo : !_stepCode.equals(state.maneuver) || !_stepRoad.equals(state.road);
             same = !newKey && state.stepM == oldM;
             if (no >= 0) {
-                // Rung theo số đoán mà số mới đo cho thấy còn xa hơn hẳn: tới nơi phải rung lại.
-                if (no == _doneNo && _guessed && !same && state.stepM > before + WRONG_BY_M) {
-                    _doneNo = -1;
+                // Rung theo số đoán mà số mới đo cho thấy lúc đó còn xa hơn hẳn: tới nơi phải rung lại.
+                // Còn không sớm quá thì coi như đã rung đúng, tin rung của điện thoại tới sau không rung lại.
+                if (no == _doneNo && _guessed && !same && data.get("kmh") != -1) {
                     _guessed = false;
+                    if (buzzedEarly(data, before, now)) {
+                        _doneNo = -1;
+                    }
                 }
                 _nearDone = no == _doneNo || no == _doneNo2;
             } else if (newKey || (!same && state.stepM > ((before < 10) ? NEW_STEP_M : before + NEW_STEP_JUMP_M))) {

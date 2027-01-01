@@ -104,13 +104,16 @@ Biểu tượng app phải là 65×65 (SDK cảnh báo khi dùng 70×70).
   làm số hiện xa hơn thật khoảng 95 m ở 50 km/h. Lúc mở app hiện màn chờ, dữ liệu mẫu chỉ chạy khi bấm nút. Đứt kết nối thì báo ngay,
   rung một lần, làm mờ chỉ dẫn cũ. Giữa chuyến phải bấm Back hai lần mới thoát. Vượt tốc độ: cả vành đỏ và hiện tốc độ. Vòng xuyến vẽ
   đúng lối ra. Đã thử bằng trình thông dịch chạy thẳng mã `.mc` (793 kiểu tin hỏng, 12.000 tin ngẫu nhiên), chưa thử trên đồng hồ thật.
-  Hai chỗ rẽ cùng kiểu, cùng tên sát nhau: từ bản 0.7.0 mỗi chỗ rẽ có số riêng (`st`) nên chỗ thứ hai cũng rung; riêng khi Google Maps dẫn thì dưới khoảng 50 m vẫn có thể không tách được.
+  Hai chỗ rẽ cùng kiểu, cùng tên sát nhau: từ bản 0.7.0 mỗi chỗ rẽ có số riêng (`st`) nên chỗ thứ hai cũng rung. Google Maps dẫn thì từ bản 0.8.13 nhận ra chỗ thứ hai nhờ hướng xe đã quay (cách từ khoảng 20 m, chạy chậm).
 - **Đồng hồ 0.7.0, bản đồ mượt hơn:** trước đó trang bản đồ vẽ lại mọi con đường hai lần mỗi giây và hướng chỉ đổi khi có tin. Nay
   `MapPaint.mc` vẽ sẵn bản đồ vào tấm ảnh lớn hơn màn (800, 720 hoặc 640 điểm, tuỳ bộ nhớ), mỗi khung hình chỉ xoay và trượt tấm ảnh;
   `Glide.mc` đẩy xe dọc theo tuyến giữa hai tin và trượt dần về chỗ đúng khi tin tới. Mô phỏng (tin 2,5 giây, 80 km/h, có tuyến): sai chỗ
   ở mức 95% giảm từ 38 m xuống 6 m, sai hướng từ 90 độ xuống 6 độ. Số hình mỗi giây thật phải đo trên đồng hồ.
 - **Bản đồ trống khi chạy nhanh (điện thoại 0.8.12):** mảnh cắt sớm và lệch tới trước theo quãng xe chạy trong lúc gửi một tin. Mô phỏng 80 km/h, mức
   250 m: đường dài 4,8 → 0,3% thời gian có phần trống (2,5 giây một tin), 22 → 2,6% (3,5 giây); trong phố 15 → 2,4% và 45 → 11%.
+- **Đồng hồ 0.7.1 (kèm điện thoại 0.8.13), mô phỏng:** đứng yên thì không rung sát, xe chạy mới rung: đèn đỏ với Google Maps, chỗ rẽ sau 60 m, GPS nhiễu
+  10 m: rung lặp 24 → 1 trên 64 chuyến. Ra khỏi hầm mà tin rung bị rơi: không rung đúng lúc 130 → 14 trên 480 chuyến (tính ngược lần rung đoán có sớm quá
+  không). Xe chạy quá nhanh để kịp rẽ thì vẽ đi thẳng: sai chỗ ở mức 95% lúc đi thẳng qua chỗ rẽ (40–80 km/h, 2,5 giây một tin) 44–66 m → 6–15 m.
 - **Trang đo (giữ Lên ở trang bản đồ):** số hình mỗi giây, thời gian vẽ, và so hai đường truyền: đồng hồ tự tải từ máy chủ nhỏ trên điện
   thoại (`127.0.0.1`, cách G Navigation dùng) với tin nhắn như hiện nay. Kết quả tự gửi sang phần kiểm tra của app điện thoại.
 - **Chưa đo trên đồng hồ thật:** tốc độ vẽ, pin, và màn hình tự tắt khi hạ tay.

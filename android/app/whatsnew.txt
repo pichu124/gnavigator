@@ -1,4 +1,3 @@
-Bản đồ trên đồng hồ Garmin trượt và xoay mượt hơn, vào cua không giật. Cần cài bản đồng hồ 0.7.0
-Chạy nhanh trên đường dài, bản đồ trên đồng hồ ít bị trống hơn
-Hai chỗ rẽ sát nhau: đồng hồ rung riêng từng chỗ; dừng đèn đỏ bớt rung thừa
-Đồng hồ có trang đo: ở trang bản đồ, giữ nút Lên
+Google Maps dẫn: hai chỗ rẽ giống nhau sát nhau vẫn rung riêng, dừng đèn đỏ không rung nhầm cho chỗ sau
+Ra khỏi hầm, đồng hồ rung lại đúng lúc hơn
+Đi thẳng qua chỗ tuyến bảo rẽ, xe trên đồng hồ không rẽ nhầm theo tuyến. Cần cài bản đồng hồ 0.7.1

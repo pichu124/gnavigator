@@ -77,7 +77,7 @@ class NavListener : NotificationListenerService() {
         WatchLink.start(this)
         val g = GuidanceMessage.build(update, maneuver)
         val kmh = DriveService.engine?.speedKmh
-        turnAlerts.onGuidance(g, (kmh ?: 0) / 3.6, stopped = kmh != null && kmh in 0..STOPPED_KMH)?.let(WatchLink::offer)
+        turnAlerts.onGuidance(g, (kmh ?: 0) / 3.6, stopped = kmh != null && kmh <= STOPPED_KMH, heading = DriveService.engine?.heading)?.let(WatchLink::offer)
         WatchLink.offer(g + ("st" to turnAlerts.number))
         DriveService.line?.onGuidance(GuidanceMessage.code(maneuver), update.stepDistanceM,
             CornerFinder.keys(update.road, update.toward), SystemClock.elapsedRealtime())
@@ -139,7 +139,7 @@ class NavListener : NotificationListenerService() {
     }
 
     companion object {
-        private const val STOPPED_KMH = 4
+        private const val STOPPED_KMH = 2
 
         @Volatile var connected = false; private set
 

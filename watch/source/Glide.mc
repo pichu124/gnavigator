@@ -12,6 +12,9 @@ class Glide {
     const JUMP_M = 80;                 // lệch quá chừng này thì về luôn
     const ON_ROUTE_M = 25;
     const SAME_WAY_DEG = 60;
+    const CORNER_DEG = 40;
+    const CORNER_MPS = 8.5;            // vào cua gắt nhanh nhất chừng này (30 km/h)
+    const BRAKE = 3.5;                 // phanh gấp nhất chừng này, m/s²
 
     var east as Float = 0.0;           // xe cách vị trí vừa nhận bao nhiêu mét
     var north as Float = 0.0;
@@ -30,6 +33,7 @@ class Glide {
     private var _segRoute as Array<Number>?;
     private var _segE as Float = 0.0;  // hình chiếu của vị trí vừa nhận lên tuyến
     private var _segN as Float = 0.0;
+    private var _segWay as Float = 0.0;
     private var _way as Float = 0.0;   // hướng của tuyến, hoặc hướng xe, ở chỗ đang vẽ
     private var _aimE as Float = 0.0;
     private var _aimN as Float = 0.0;
@@ -118,11 +122,13 @@ class Glide {
                     var pe = ae + t * de;
                     var pn = an + t * dn;
                     var d2 = pe * pe + pn * pn;
-                    if (d2 < best && Geometry.turn(_session.heading, bearing(de, dn)).abs() < SAME_WAY_DEG) {
+                    var along = bearing(de, dn);
+                    if (d2 < best && Geometry.turn(_session.heading, along).abs() < SAME_WAY_DEG) {
                         best = d2;
                         _seg = i - 2;
                         _segE = pe.toFloat();
                         _segN = pn.toFloat();
+                        _segWay = along;
                     }
                 }
             }
@@ -137,8 +143,8 @@ class Glide {
         var ahead = now - s.positionMs;
         ahead = (ahead > MAX_AHEAD_MS) ? MAX_AHEAD_MS : ((ahead < 0) ? 0 : ahead);
         var run = (s.headingKnown && s.runKmh > 0) ? s.runKmh * ahead / 3600.0 : 0.0;
-        _way = s.heading.toFloat();
         var r = _segRoute;
+        _way = (_seg < 0) ? s.heading.toFloat() : _segWay;
         if (_seg < 0 || r == null) {
             var c = Math.toRadians(s.heading);
             _aimE = (run * Math.sin(c)).toFloat();
@@ -150,13 +156,19 @@ class Glide {
         // Xe không nằm đúng giữa nét tuyến: giữ độ lệch đó, chỉ đi theo hướng của tuyến.
         var sideE = -_segE;
         var sideN = -_segN;
+        var gone = 0.0;
         for (var i = _seg + 2; i + 1 < r.size(); i += 2) {
             var de = (r[i + 1] - _lon) * _perLon - e;
             var dn = (r[i] - _lat) * Geometry.M_PER_UNIT - n;
             var len = Math.sqrt(de * de + dn * dn).toFloat();
             if (len > 0) {
-                var way = bearing(de, dn);
-                if (i == _seg + 2 || Geometry.turn(_way, way).abs() < 150) { // tuyến quay đầu thì đợi xe quay thật
+                // Sát cuối đoạn thì phần còn lại quá ngắn để tính hướng: dùng hướng của cả đoạn.
+                var way = (i == _seg + 2) ? _segWay : bearing(de, dn);
+                var bend = Geometry.turn(_way, way).abs();
+                if (i != _seg + 2 && bend > CORNER_DEG && tooFast(gone)) {
+                    break; // nhanh thế này không kịp rẽ: xe đang đi thẳng, không theo tuyến
+                }
+                if (i == _seg + 2 || bend < 150) { // tuyến quay đầu thì đợi xe quay thật
                     _way = way;
                 } else {
                     run = 0.0;
@@ -169,6 +181,7 @@ class Glide {
                     break;
                 }
                 run -= len;
+                gone += len;
                 e += de;
                 n += dn;
             }
@@ -177,6 +190,12 @@ class Glide {
         var w = Math.toRadians(_way);
         _aimE = (e + sideE + run * Math.sin(w)).toFloat();
         _aimN = (n + sideN + run * Math.cos(w)).toFloat();
+    }
+
+    // Còn [m] mét tới khúc cua mà tốc độ này thì có phanh gấp cũng không kịp.
+    private function tooFast(m as Float) as Boolean {
+        var v = _session.runKmh / 3.6;
+        return v * v > CORNER_MPS * CORNER_MPS + 2 * BRAKE * m;
     }
 
     private function bearing(e as Numeric, n as Numeric) as Float {
