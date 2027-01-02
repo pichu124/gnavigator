@@ -54,6 +54,11 @@ def de_rieng(ma):
     return int(hashlib.md5(ma.encode()).hexdigest(), 16) % 100 < 12
 
 
+def nguon(bo):
+    """Bộ giữ nhãn và ảnh: `ten2` dùng chung của `ten`."""
+    return doan.BO[bo].nguon or bo
+
+
 def ten_nhan(bo, v):
     """Giá trị trong file nhãn đổi ra tên lớp; None nếu nhãn không dùng để dạy (ví dụ "không rõ")."""
     b = doan.BO[bo]
@@ -67,9 +72,9 @@ def ten_nhan(bo, v):
 def mau(goi, bo):
     """(mã, tên lớp, ảnh đã chuẩn bị) của mọi nhãn có ảnh."""
     ra = []
-    for ma, v in sorted(doc(goi / f"nhan/{bo}.json", {}).items()):
+    for ma, v in sorted(doc(goi / f"nhan/{nguon(bo)}.json", {}).items()):
         t = ten_nhan(bo, v)
-        p = goi / f"anh-hoc/{bo}/{ma}.jpg"
+        p = goi / f"anh-hoc/{nguon(bo)}/{ma}.jpg"
         a = cv2.imread(str(p)) if t and p.exists() else None
         if a is not None and min(a.shape[:2]) > 3:
             ra.append((ma, t, doan.chuan_bi(bo, a)))
@@ -120,16 +125,29 @@ def day(goi, bo, giay, thay=False):
     cl = doc(goi / "chat-luong.json", {})
     co_cu, sach_cu = (goi / f"mo-hinh/{bo}.pt").exists(), bool(cl.get(bo, {}).get("sach"))
     hoc_tiep = co_cu and doan.BO[bo].hoc_tiep
-    mang = doan.nap(bo, goi / "mo-hinh")[1] if hoc_tiep else doan.BO[bo].tao(len(lop))
-    toc_do = 4e-4 if hoc_tiep else 2.5e-3
+    mang = doan.BO[bo].tao(len(lop))
+    if hoc_tiep:
+        lop_cu, cu = doan.nap(bo, goi / "mo-hinh")
+        if lop_cu == lop:
+            mang = cu
+        else:  # thêm, bớt loại: giữ nguyên phần thân, chép hàng của từng loại đã biết trong lớp cuối
+            moi, cu = mang.state_dict(), cu.state_dict()
+            for k in moi:
+                if moi[k].shape == cu[k].shape and not k.startswith("dau."):
+                    moi[k].copy_(cu[k])
+                else:
+                    for i, t in enumerate(lop):
+                        if t in lop_cu:
+                            moi[k][i] = cu[k][lop_cu.index(t)]
+    toc_do, n = doan.BO[bo].toc_do if hoc_tiep else 2.5e-3, doan.BO[bo].lo
     toi_uu = torch.optim.AdamW(mang.parameters(), toc_do, weight_decay=.03)
     bat_dau, luot = time.time(), 0
     while (qua := time.time() - bat_dau) < giay:
         for g in toi_uu.param_groups:
             g["lr"] = toc_do * max(.02, 1 - qua / giay)
-        chon = rng.integers(0, len(lop), 96)
+        chon = rng.integers(0, len(lop), n)
         if lop[0] == "khác":  # một phần tư lô là thứ không phải biển, để máy biết từ chối
-            chon[:24] = 0
+            chon[:n // 4] = 0
         chon = chon.tolist()
         lo = [bien_dang(theo[k][rng.integers(len(theo[k]))], rng, doan.BO[bo].guong) for k in chon]
         mang.train()
@@ -150,7 +168,7 @@ def day(goi, bo, giay, thay=False):
     kq["thieu_luot"] = luot < DU_LUOT
     kq["thay"] = thay or not co_cu or (dung_cu is not None and kq["dung_moi"] >= dung_cu - KEM)
     if kq["thay"]:
-        torch.save(mang.state_dict(), goi / f"mo-hinh/{bo}.pt")
+        torch.save({k: v.half() if doan.BO[bo].mau_goc else v for k, v in mang.state_dict().items()}, goi / f"mo-hinh/{bo}.pt")
         if doan.BO[bo].lop is None:
             ghi(goi / f"mo-hinh/{bo}-lop.json", lop)
         cl[bo] = {"dung": round(kq["dung"], 3), "do_tren": len(thu), "anh": len(A), "lop": len(lop), "ngay": str(datetime.date.today()), "sach": sach_cu or not hoc_tiep}
@@ -160,6 +178,8 @@ def day(goi, bo, giay, thay=False):
 
 def sua_nhan(goi, bo, sua, anh=None):
     goi = ngoai_repo(goi)
+    if nguon(bo) != bo:
+        sys.exit(f"Dừng: {bo} dùng chung nhãn, sửa ở bộ {nguon(bo)}.")
     nhan, dem = doc(goi / f"nhan/{bo}.json", {}), collections.Counter()
     kho = goi / f"anh-hoc/{bo}"
     thieu = [m for m, v in sua.items() if v is not None and not (kho / f"{m}.jpg").exists() and not (anh and (Path(anh) / f"{m}.jpg").exists())]
@@ -185,15 +205,15 @@ def sua_nhan(goi, bo, sua, anh=None):
             nhan[m] = v
     ghi(goi / f"nhan/{bo}.json", nhan)
     cl = doc(goi / "chat-luong.json", {})
-    if bo in cl:
+    for bo in [b for b in cl if nguon(b) == bo]:
         cl[bo]["nhan_doi_sau_do"] = cl[bo].get("nhan_doi_sau_do", 0) + dem["thêm"] + dem["đổi"] + dem["bỏ"]
-        ghi(goi / "chat-luong.json", cl)
+    ghi(goi / "chat-luong.json", cl)
     return {k: dem[k] for k in ("thêm", "đổi", "bỏ", "không thấy mã")}
 
 
 def to_anh(goi, bo, ra, moi_hang=14, hang_moi_trang=16):
     """Mỗi nhãn một hàng ảnh lấy ngẫu nhiên; trả ({số hàng: nhãn}, các file ảnh)."""
-    goi, ra, theo = Path(goi), ngoai_repo(ra), collections.defaultdict(list)
+    goi, ra, theo, bo = Path(goi), ngoai_repo(ra), collections.defaultdict(list), nguon(bo)
     for m, v in doc(goi / f"nhan/{bo}.json", {}).items():
         if (goi / f"anh-hoc/{bo}/{m}.jpg").exists():
             theo[str(v)].append(m)
@@ -222,11 +242,12 @@ def ghi_trang(ra, dai, hang_moi_trang):
 def soat(goi, bo, ra, chon=None, toi_da=160):
     """Ảnh máy gọi khác nhãn, chắc nhất trước (hoặc các mã trong `chon`): ([(mã, nhãn, máy gọi, độ chắc)], các file ảnh)."""
     goi, ra = Path(goi), ngoai_repo(ra)
-    lop, mang = doan.nap(bo, goi / "mo-hinh")
+    bo = nguon(bo)
+    lop, ham = doan.nap_doc(bo, goi / "mo-hinh")
     A = [m for m in mau(goi, bo) if not chon or m[0] in chon]
     if not A:
         return [], []
-    p = doan.cham(bo, mang, [a for _, _, a in A])
+    p = ham([cv2.imread(str(goi / f"anh-hoc/{bo}/{m[0]}.jpg")) for m in A])
     ds = [(ma, t, lop[q.argmax()], round(float(q.max()), 2)) for (ma, t, _), q in zip(A, p)]
     if not chon:
         ds = sorted((d for d in ds if d[1] != d[2] and d[1] in lop), key=lambda d: -d[3])
@@ -247,7 +268,7 @@ def soat(goi, bo, ra, chon=None, toi_da=160):
 def dong_goi(goi, ra, ghi_chu, ngay=None):
     """Ghi phiên bản mới và mã chạy vào gói. `ra` là thư mục để đóng thêm file zip, None nếu không cần."""
     goi, ra = ngoai_repo(goi), ra and ngoai_repo(ra)
-    co = [b for b in doan.BO if (goi / f"nhan/{b}.json").exists()]
+    co = [b for b in doan.BO if (goi / f"nhan/{nguon(b)}.json").exists() and (nguon(b) == b or (goi / f"mo-hinh/{b}.pt").exists())]
     for b in co:  # mọi bộ phải nạp được và chấm được một tấm trước khi đóng
         try:
             lop, mang = doan.nap(b, goi / "mo-hinh")
@@ -291,9 +312,9 @@ def xem(goi):
     nk = doc(goi / "nhat-ky.json", [])
     print("Phiên bản:", nk[-1]["phien_ban"] if nk else "chưa đánh số")
     for b in doan.BO:
-        nhan = doc(goi / f"nhan/{b}.json")
+        nhan = doc(goi / f"nhan/{nguon(b)}.json")
         if nhan is not None:
-            co = sum((goi / f"anh-hoc/{b}/{m}.jpg").exists() for m in nhan)
+            co = sum((goi / f"anh-hoc/{nguon(b)}/{m}.jpg").exists() for m in nhan)
             print(f"{b}: {doan.BO[b].viec}; {len(nhan)} nhãn, {co} có ảnh; {doc(goi / 'chat-luong.json', {}).get(b, 'chưa đo')}")
             if doan.BO[b].lop:
                 print("   nhãn:", dict(collections.Counter(nhan.values())), "| nghĩa:", doan.BO[b].lop)

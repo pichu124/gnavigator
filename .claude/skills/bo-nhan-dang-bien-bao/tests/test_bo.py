@@ -150,6 +150,58 @@ class Bo(unittest.TestCase):
         self.assertIsNone(bo.ten_nhan("ten", "không rõ"))
         self.assertEqual(bo.ten_nhan("ten", "ngã ba"), "ngã ba")
 
+    def goi_ten(self, lop1, lop2):
+        """Gói có hai bộ đọc tên `ten` và `ten2`, chưa dạy gì."""
+        torch.manual_seed(5)
+        for b, lop in (("ten", lop1), ("ten2", lop2)):
+            torch.save(bo.doan.BO[b].tao(len(lop)).state_dict(), self.goi / f"mo-hinh/{b}.pt")
+            (self.goi / f"mo-hinh/{b}-lop.json").write_text(json.dumps(lop, ensure_ascii=False))
+        rng = np.random.default_rng(4)
+        (self.goi / "anh-hoc/ten").mkdir()
+        (self.goi / "nhan/ten.json").write_text(json.dumps({str(k): lop1[k % 2] for k in range(60)}, ensure_ascii=False))
+        for k in range(60):
+            cv2.imwrite(str(self.goi / f"anh-hoc/ten/{k}.jpg"), ve(NHAN[k % 2], rng))
+        return [ve(n, rng) for n in NHAN]
+
+    def rieng(self, b, x):
+        lop, mang = bo.doan.nap(b, self.goi / "mo-hinh")
+        return lop, bo.doan.cham(b, mang, [bo.doan.chuan_bi(b, a) for a in x])
+
+    def test_doc_ten_lay_trung_binh_hai_bo_theo_ten_lop(self):
+        x = self.goi_ten(["khác", "a", "b"], ["khác", "b", "a"])
+        (_, p), (_, q) = self.rieng("ten", x), self.rieng("ten2", x)
+        lop, ham = bo.doan.nap_doc("ten", self.goi / "mo-hinh")
+        self.assertEqual(lop, ["khác", "a", "b"])
+        np.testing.assert_allclose(ham(x), (p + q[:, [0, 2, 1]]) / 2, atol=1e-5)
+
+    def test_bo_kem_chua_biet_loai_moi_thi_khong_keo_diem_xuong(self):
+        x = self.goi_ten(["khác", "a", "mới"], ["khác", "a"])
+        p = self.rieng("ten", x)[1]
+        with mock.patch.object(bo.doan, "cham", side_effect=lambda b, *_: np.array([[.1, .1, .8]]) if b == "ten" else np.array([[.3, .7]])):
+            np.testing.assert_allclose(bo.doan.nap_doc("ten", self.goi / "mo-hinh")[1](x[:1]), [[.1, .1, .8]])
+        self.assertEqual(p.shape[1], 3)
+
+    def test_khong_co_bo_kem_thi_doc_bang_mot_bo(self):
+        x = self.goi_ten(["khác", "a"], ["khác", "a"])
+        (self.goi / "mo-hinh/ten2.pt").unlink()
+        np.testing.assert_allclose(bo.doan.nap_doc("ten", self.goi / "mo-hinh")[1](x), self.rieng("ten", x)[1], atol=1e-6)
+
+    def test_bo_kem_hoc_tiep_giu_phan_da_biet_khi_them_loai(self):
+        self.goi_ten(["a", "b"], ["b"])
+        truoc = torch.load(self.goi / "mo-hinh/ten2.pt", weights_only=True)
+        bo.day(self.goi, "ten2", 0, thay=True)
+        sau = torch.load(self.goi / "mo-hinh/ten2.pt", weights_only=True)
+        self.assertEqual(json.loads((self.goi / "mo-hinh/ten2-lop.json").read_text()), ["a", "b"])
+        torch.testing.assert_close(sau["dau.weight"][1].float(), truoc["dau.weight"][0], atol=1e-3, rtol=1e-3)
+        torch.testing.assert_close(sau["vi_tri"].float(), truoc["vi_tri"], atol=1e-3, rtol=1e-3)
+
+    def test_bo_kem_di_cung_nhan_cua_bo_ten(self):
+        self.goi_ten(["a", "b"], ["a", "b"])
+        with self.assertRaisesRegex(SystemExit, "ten"):
+            bo.sua_nhan(self.goi, "ten2", {"0": "b"})
+        bo.dong_goi(self.goi, None, "có bộ kèm", "2026-12-30")
+        self.assertIn("ten2", json.loads((self.goi / "nhat-ky.json").read_text())[-1]["bo"])
+
     def test_nhan_la_thi_noi_ro_nhan_nao_duoc_dung(self):
         with self.assertRaisesRegex(SystemExit, "tải trọng"):
             bo.sua_nhan(self.goi, "tocdo", {"1000": "taxi"})

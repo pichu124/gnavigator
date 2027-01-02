@@ -389,7 +389,7 @@ def doc(kho, tam, maps):
         else:
             theo_anh[z[1]["id"]].append((i, z))
     print("ảnh cần tải", len(theo_anh), dict(dem), flush=True)
-    nap = {t: doan.nap(t) for t in ("ten", "camera", "kdc", "bangcamera")}
+    nap = {t: doan.nap_doc(t) for t in ("ten", "camera", "kdc", "bangcamera")}
 
     def tai(im):
         ds = theo_anh[im]
@@ -415,8 +415,8 @@ def doc(kho, tam, maps):
         return o
 
     def goi(ten, x):
-        lop, mang = nap[ten]
-        return [(lop[p.argmax()], float(p.max()), p) for p in doan.cham(ten, mang, [doan.chuan_bi(ten, c) for c in x])] if x else []
+        lop, ham = nap[ten]
+        return [(lop[p.argmax()], float(p.max()), p) for p in ham(x)] if x else []
 
     def cham(b):
         for i, *_ in [z for z in b if z[4] is None]:
