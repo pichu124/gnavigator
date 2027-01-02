@@ -4,7 +4,7 @@
     python bo.py to   <gói> <bộ> <ra.png>            ảnh mẫu, mỗi nhãn một hàng, để thấy nhãn đặt sai hàng loạt
     python bo.py soat <gói> <bộ> <ra.png> [--ma a,b] ảnh có mã mà máy gọi khác nhãn, hoặc đúng những mã đã cho
     python bo.py nhan <gói> <bộ> <sửa.json> [--anh <thư mục>]   {"mã": "nhãn mới" hoặc null để bỏ}
-    python bo.py day  <gói> <bộ> <giây> [--thay]     dạy, đo trên ảnh để riêng, chỉ thay khi không kém bộ cũ
+    python bo.py day  <gói> <bộ> <giây> [--thay | --khong-kem]   dạy, đo trên ảnh để riêng, chỉ thay khi không kém bộ cũ
     python bo.py goi  <gói> [<thư mục ra>] --ghi-chu "đã đổi gì"   ghi phiên bản mới; có thư mục ra thì đóng thêm file zip
 
 <gói> là thư mục đã giải nén, có mo-hinh/, nhan/, anh-hoc/.
@@ -28,7 +28,7 @@ import torch
 import doan
 
 TEN_GOI = "bo-nhan-dang-bien-bao"
-KEM = .01  # bộ mới được kém bộ cũ tối đa từng này mà vẫn thay
+KEM = .01  # bộ mới được kém bộ cũ tối đa từng này mà vẫn thay; dạy đều đặn thì dùng --khong-kem, kẻo mỗi lần tụt một chút
 DU_LUOT = 500  # ít lượt hơn thì bộ mới thường kém chỉ vì chưa học xong
 
 
@@ -104,7 +104,7 @@ def do_dung(bo, lop, mang, thu, chung):
     return float(np.mean([lop[q] == t for q, (_, t, _) in zip(p, chon)]))
 
 
-def day(goi, bo, giay, thay=False):
+def day(goi, bo, giay, thay=False, kem=KEM):
     goi = ngoai_repo(goi)
     torch.manual_seed(1)
     rng = np.random.default_rng(1)
@@ -166,7 +166,7 @@ def day(goi, bo, giay, thay=False):
     kq = {"anh": len(A), "de_rieng": len(thu), "lop": len(lop), "luot": luot, "dung_moi": do_dung(bo, lop, mang, thu, chung), "dung_cu": dung_cu}
     kq["dung"] = do_dung(bo, lop, mang, thu, set(lop))
     kq["thieu_luot"] = luot < DU_LUOT
-    kq["thay"] = thay or not co_cu or (dung_cu is not None and kq["dung_moi"] >= dung_cu - KEM)
+    kq["thay"] = thay or not co_cu or (dung_cu is not None and kq["dung_moi"] >= dung_cu - kem)
     if kq["thay"]:
         torch.save({k: v.half() if doan.BO[bo].mau_goc else v for k, v in mang.state_dict().items()}, goi / f"mo-hinh/{bo}.pt")
         if doan.BO[bo].lop is None:
@@ -265,6 +265,14 @@ def soat(goi, bo, ra, chon=None, toi_da=160):
     return ds, ghi_trang(ra, [np.hstack(o_anh[k:k + 8]) for k in range(0, len(o_anh), 8)], 8)
 
 
+def van_tay(goi):
+    """Đổi khi có mô hình đổi; chỉ sửa nhãn thì giữ nguyên, để lần quét biển biết có phải đọc lại ảnh cũ không."""
+    h = hashlib.sha256()
+    for f in sorted((Path(goi) / "mo-hinh").glob("*")):
+        h.update(f.name.encode() + b"\0" + hashlib.sha256(f.read_bytes()).digest())
+    return h.hexdigest()[:16]
+
+
 def dong_goi(goi, ra, ghi_chu, ngay=None):
     """Ghi phiên bản mới và mã chạy vào gói. `ra` là thư mục để đóng thêm file zip, None nếu không cần."""
     goi, ra = ngoai_repo(goi), ra and ngoai_repo(ra)
@@ -278,7 +286,7 @@ def dong_goi(goi, ra, ghi_chu, ngay=None):
     cl, nk = doc(goi / "chat-luong.json", {}), doc(goi / "nhat-ky.json", [])
     ngay = ngay or str(datetime.date.today())
     so = f"{ngay}.{1 + sum(x['ngay'] == ngay for x in nk)}"
-    nk.append({"phien_ban": so, "ngay": ngay, "ghi_chu": ghi_chu, "bo": {b: cl.get(b, {}) for b in co}})
+    nk.append({"phien_ban": so, "ngay": ngay, "ghi_chu": ghi_chu, "mo_hinh": van_tay(goi), "bo": {b: cl.get(b, {}) for b in co}})
     dong = ["# Các phiên bản", ""]
     for x in reversed(nk):
         dong += [f"## {x['phien_ban']}", "", x["ghi_chu"], "", "| Bộ | Đúng trên ảnh chưa học | Số ảnh |", "|---|---|---|"]
@@ -328,6 +336,7 @@ def main():
     p.add_argument("--anh", type=Path)
     p.add_argument("--ma", type=lambda t: t.split(","))
     p.add_argument("--thay", action="store_true")
+    p.add_argument("--khong-kem", action="store_true", help="day: chỉ thay khi bộ mới đúng bằng hoặc hơn bộ cũ")
     p.add_argument("--ghi-chu")
     a = p.parse_args()
     if a.viec == "xem":
@@ -345,7 +354,7 @@ def main():
     elif a.viec == "nhan":
         print(sua_nhan(a.goi, a.them[0], doc(a.them[1]), a.anh))
     elif a.viec == "day":
-        kq = day(a.goi, a.them[0], float(a.them[1]), a.thay)
+        kq = day(a.goi, a.them[0], float(a.them[1]), a.thay, 0 if a.khong_kem else KEM)
         print(json.dumps(kq, ensure_ascii=False))
         if kq["thieu_luot"]:
             print(f"CHƯA ĐỦ: mới {kq['luot']} lượt, cần ít nhất {DU_LUOT}. Dạy lại với số giây lớn hơn.")

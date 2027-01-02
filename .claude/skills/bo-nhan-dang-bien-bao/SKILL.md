@@ -60,7 +60,9 @@ Chỉ sửa nhãn thì bỏ bước 4, vẫn làm bước 5 và 6.
 
 Không đẩy được thì đóng zip bằng `bo.py goi <gói> <scratchpad>/ra --ghi-chu "…"`, gửi file cho người dùng (SendUserFile) và nói rõ là **chưa lưu lên repo**.
 
-Đổi nhãn của `ten` thì dạy `ten`, chưa bắt buộc dạy `ten2`: loại mới mà `ten2` chưa học thì máy chỉ nghe `ten`. Dạy `ten2` khi dồn được vài trăm nhãn mới hoặc đổi cách đặt tên.
+Đổi nhãn của `ten` thì dạy `ten`, chưa bắt buộc dạy `ten2`: loại mới mà `ten2` chưa học thì máy chỉ nghe `ten`. Dạy `ten2` (khoảng một giờ) khi `hoc.py ghi` bảo đủ nhãn hoặc đổi cách đặt tên.
+
+Dạy đều đặn trong lần quét hằng tuần thì thêm `--khong-kem`: bình thường `day` cho bộ mới kém tới 1%, tuần nào cũng vậy thì bộ nhận dạng tụt dần. Ảnh máy đọc sai do `hoc.py` của skill `cap-nhat-bien-camera` gom.
 
 Sau bước 4:
 - `CHƯA ĐỦ`: máy đang bận nên học được ít lượt. Tăng số giây, dạy lại.

@@ -34,6 +34,7 @@ API = "https://graph.mapillary.com/"
 KHONG_TEN = ("object--traffic-sign--front", "general--traffic-sign--g1")
 GAN_M = 25
 NGUONG = .8
+NHO_1024 = 60       # biển nhỏ hơn mức này trên ảnh 1024 thì cắt từ ảnh gốc. Đo 02/01/2027, ảnh chưa học: dưới 30 điểm ảnh đúng 76% -> 95%
 CHAC = .9           # biển đang có trong kho mà máy gọi tên khác: chắc tới mức này mới đưa ra xem
 # Loại app không báo, có ở khắp nơi: nhận theo máy, không xếp vào tờ.
 KHOI_SOAT = ("biển chữ", "bảng mũi tên", "bảng phụ", "đi về bên", "cầu vượt hoặc hầm", "chỗ người đi bộ", "cấm đỗ", "cấm dừng", "đường một chiều",
@@ -125,7 +126,12 @@ def ghi_moc(kho, **k):
 
 
 def phien_ban(kho):
-    return json.loads((Path(kho) / "nhat-ky.json").read_text(encoding="utf-8"))[-1]["phien_ban"]
+    """Phiên bản đầu tiên mang đúng các mô hình đang dùng. Phiên bản chỉ sửa nhãn không tính là bộ nhận dạng mới."""
+    nk = json.loads((Path(kho) / "nhat-ky.json").read_text(encoding="utf-8"))
+    k = len(nk) - 1
+    while k and nk[k].get("mo_hinh") and nk[k - 1].get("mo_hinh") == nk[k]["mo_hinh"]:
+        k -= 1
+    return nk[k]["phien_ban"]
 
 
 def dong(p):
@@ -323,6 +329,11 @@ def can_lai(kho, tam, maps):
     return ra
 
 
+def anh_net(moi, lai):
+    """Những vật đáng tải ảnh gốc: vật mới và biển đang có trong kho. Vài trăm nghìn vật từng bị loại thì không, ảnh gốc nặng gấp nhiều lần."""
+    return set(moi) | {i for i, v in lai.items() if "cu" in v}
+
+
 def doc(kho, tam, maps):
     import cv2
     import numpy as np
@@ -335,6 +346,7 @@ def doc(kho, tam, maps):
     anh.mkdir(exist_ok=True)
     moi, lai = can_xem(kho, tam), can_lai(kho, tam, maps)
     print("mới", len(moi), "| đọc lại ảnh cũ", len(lai), flush=True)
+    net = anh_net(moi, lai)
     moi |= lai
     xong = {r["id"] for r in dong(tam / "doc.jsonl")}
     vi_tri = {r["id"]: r["z"] for r in dong(tam / "khung.jsonl") if r["id"] in moi and r["id"] not in xong}
@@ -344,7 +356,7 @@ def doc(kho, tam, maps):
 
     def lo(q, k=0):
         try:
-            r = lay(API, ids=",".join(q), fields="id,detections{image{id,thumb_1024_url,thumb_2048_url},geometry}")
+            r = lay(API, ids=",".join(q), fields="id,detections{image{id,thumb_1024_url,thumb_2048_url,thumb_original_url},geometry}")
             if r.status_code == 403:
                 time.sleep(60)
                 return lo(q, k)
@@ -393,10 +405,11 @@ def doc(kho, tam, maps):
 
     def tai(im):
         ds = theo_anh[im]
-        nho = min(z[0] for _, z in ds) * 1024 < 30
+        be, goc = min(z[0] for _, z in ds) * 1024, any(i in net and z[0] * 1024 < NHO_1024 for i, z in ds)
         for k in range(4):
             try:
-                r = lay(ds[0][1][1]["thumb_2048_url" if nho else "thumb_1024_url"])
+                u = ds[0][1][1]
+                r = lay((goc and k < 2 and u.get("thumb_original_url")) or u["thumb_2048_url" if goc or be < 30 else "thumb_1024_url"])
                 a = cv2.imdecode(np.frombuffer(r.content, np.uint8), 1) if r.ok else None
                 if a is not None:
                     break
@@ -649,6 +662,11 @@ def ghi_nham(tam, bien, tocdo, chon):
     if not ds:
         return [], [], set()
     doi = ap_soat([(i, cu) for i, cu, _ in ds], json.loads((tam / "soat-nham.json").read_text(encoding="utf-8")))
+    return doi_ten(bien, tocdo, doi)
+
+
+def doi_ten(bien, tocdo, doi):
+    """doi: {mã: tên đúng, None là không phải biển} -> (dòng cho bien.csv, dòng cho tocdo.csv, các mã phải xoá)."""
     nhom, a, b, xoa = {r["loai"]: r["nhom"] for r in bien}, [], [], set()
     g = gan_tu_nguon([r for r in bien if r["ma"] not in doi], [r for r in tocdo if r["ma"] not in doi])
     cot_bien, cot_tocdo = list(bien[0] if bien else {}), list(tocdo[0] if tocdo else {})
@@ -663,7 +681,7 @@ def ghi_nham(tam, bien, tocdo, chon):
         elif t in nhom:
             a.append({**{c: r.get(c, "") for c in cot_bien}, "nhom": nhom[t], "loai": t, "tin": "mắt"})
         else:
-            sys.exit(f"Dừng: kho chưa có loại {t!r}, xem lại soat-nham.json.")
+            sys.exit(f"Dừng: kho chưa có loại {t!r}, xem lại tên đã soát.")
         if t != cu and cu.startswith("tốc độ ") != bool(t and t.startswith("tốc độ ")):
             xoa.add(r["ma"])  # chuyển sang file kia: xoá chỗ cũ trước khi thêm
     return a, b, xoa

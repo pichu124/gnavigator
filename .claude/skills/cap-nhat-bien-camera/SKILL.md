@@ -33,7 +33,11 @@ Lệnh nào bị ngắt hay báo còn chỗ hỏng thì chạy lại đúng lệ
    - `<tạm>/to-*.png`, biển sẽ thêm: ô xanh là tên loại, các ô sau là biển máy cho là loại đó. Sai hoặc không nhìn ra thì bỏ, sai tên thì đổi. Ghi `<tạm>/soat.json`: `{"da_soat": tổng số mục, "bo": "3 7-9", "doi": {"tên đúng": "12"}}`.
    - `<tạm>/nham-*.png`, biển đã có mà máy gọi tên khác: ô xanh là `tên đang ghi → máy gọi?`. Ghi `<tạm>/soat-nham.json` cùng kiểu: `bo` là chắc chắn không phải biển đang ghi mà cũng không biết là biển gì, `doi` là tên đúng. Không nhắc tới nghĩa là tên đang ghi đúng. Nhìn không ra thì để nguyên.
    - Hay sai: "hết khu đông dân cư" (có gạch chéo đỏ) máy đọc thành "khu đông dân cư"; "hầm", "đi chậm" lẫn với giao đường sắt. Số trên biển tốc độ phải đọc rõ.
-6. `quet_moi.py ghi <kho> <tạm> <maps>`. Có gì thay đổi thì:
+6. `quet_moi.py ghi <kho> <tạm> <maps>`, rồi gom ảnh máy đọc sai để dạy lại:
+   - `hoc.py gom <kho> <tạm> [<tạm>/bao.tsv]` (khoảng một phút; `bao.tsv` là chữ `gnavigator-bao` nếu người dùng có gửi). Nhìn **từng** tờ `<tạm>/hoc-*.png`, ghi `<tạm>/hoc.json` cùng kiểu `soat.json`: không nhắc tới là tên đề nghị đúng. Ô viền xanh mà mắt không đọc ra thì `bo`. Hai mục cùng một tấm ảnh thì giữ một.
+   - `hoc.py ghi <kho> <tạm>`: thêm nhãn, in thứ `kho ghi sai`. Có thì sửa kho bằng `hoc-xoa.txt`, `hoc-bien.csv`, `hoc-tocdo.csv` cùng lúc với bước dưới. Lệnh in `ĐỦ ĐỂ DẠY` thì để tới bước 14.
+
+   Có gì thay đổi thì:
    - `python ../ban-do-giao-thong/scripts/them.py --xoa <tạm>/xoa.txt <kho>/ban-do-giao-thong/nguon` **trước**, rồi `them.py` cho `bien.csv`, `tocdo.csv`. Commit, đẩy `<kho>`, đợi Release `ban-do-…` mới (skill `ban-do-giao-thong`, mục "Dựng bản mới").
    - Làm bản gọn từ Release đó (`bo_link.py`), giải nén vào thư mục có tên là ngày của bản, rồi trong `<maps>`: `python3 tools/build.py <thư mục>`, `python3 tools/check.py <thư mục>` phải đạt hết, sửa số liệu trong README.
 
@@ -55,7 +59,9 @@ Biển ghi là đã tháo nằm ở `<maps>/soat/da-go.csv`: gói bỏ nó, kho 
 
 11. `chot.py <kho> <tạm> <maps> <roads.bin>`: kiểm tra đủ các phần, dựng gói, dời mốc, ghi `goi-app/bien-bao.gnav` và một dòng nhật ký `da-quet/nhat-ky.csv`. Lần nào không có gì mới cũng chạy, để nhật ký ghi là đã dò.
 12. Commit, đẩy `<maps>` rồi `<kho>`. Máy của `<kho>` đưa `main` lên sau khi dựng xong; app chỉ đọc `main`, nên kiểm tra: `gh api repos/pichu124/traffic-sign-detector/contents/ban-do-giao-thong/goi-app/bien-bao.gnav --jq .size` khớp file vừa ghi. App (từ 0.8.7) tự tải trong vòng 12 giờ.
-13. Báo người dùng: đã dò bao nhiêu biển cũ, bao nhiêu chỗ đáng nghi, thêm gì, bỏ gì theo loại, chỗ nào không hỏi được. Có thay đổi thì gửi kèm file gói. Chỉ thấy được chỗ có người chụp ảnh mới, nói rõ điều đó.
+13. Lưu nhãn mới: `bo.py goi <kho> --ghi-chu "…"`, commit, đẩy `<kho>` (skill `bo-nhan-dang-bien-bao`, mục "Lưu lên repo riêng tư"). Phiên bản chỉ thêm nhãn không bắt đọc lại ảnh cũ.
+14. Bước 6 in `ĐỦ ĐỂ DẠY` (từ 50 nhãn mới) thì giờ mới dạy, chạy đúng các lệnh nó in, lần lượt từng lệnh, chạy nền. `--khong-kem` chỉ thay khi bộ mới bằng hoặc hơn bộ cũ trên ảnh để riêng; bị giữ bộ cũ thì thôi, không hạ điều kiện, không dùng `--thay`. Có bộ được thay thì làm lại bước 13. Dạy sau khi gói đã lên, vì bộ mới bắt `doc` đọc lại hết ảnh cũ: việc đó để lần quét sau tự làm.
+15. Báo người dùng thêm: bao nhiêu nhãn mới, có dạy lại không, độ đúng trước và sau. Và: đã dò bao nhiêu biển cũ, bao nhiêu chỗ đáng nghi, thêm gì, bỏ gì theo loại, chỗ nào không hỏi được. Có thay đổi thì gửi kèm file gói. Chỉ thấy được chỗ có người chụp ảnh mới, nói rõ điều đó.
 
 ## Sổ trong `<kho>/ban-do-giao-thong/da-quet/`
 
@@ -85,4 +91,4 @@ Xem ảnh từng biển trong `can-soat.csv`, ghi vào `<maps>/soat/toc-do.csv` 
 - Gói, ảnh, dữ liệu quét không vào repo gnavigator hay APK (đều công khai). Các lệnh tự từ chối ghi vào đây.
 - Thêm loại biển: thêm vào **cuối** `KINDS` trong `goi.py` và `SignKind` trong `SignPack.kt`.
 - Sửa mã: viết test trước, chạy `python -m unittest discover -s tests` ở skill này và skill `ban-do-giao-thong`.
-- Đổi tên máy đọc sai ở bước 5 không tự dạy lại bộ nhận dạng; có dạy lại thì theo skill `bo-nhan-dang-bien-bao`.
+- Nhãn để dạy phải do mắt xem ảnh, không lấy thẳng tên máy đọc: máy tự dạy bằng lời của nó thì sai càng thêm chắc.

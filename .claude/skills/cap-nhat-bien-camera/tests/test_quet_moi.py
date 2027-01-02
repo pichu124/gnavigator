@@ -134,6 +134,17 @@ class AnhMoiAnhCu(unittest.TestCase):
         lai = q.can_lai(self.kho, self.tam, None)
         self.assertEqual({i: v.get("cu") for i, v in lai.items()}, {"1": "cấm rẽ trái", "3": None, "5": "tốc độ 50"})
 
+    def test_phien_ban_chi_sua_nhan_thi_khong_doc_lai(self):
+        nk = [{"phien_ban": "m0"}, {"phien_ban": "m1", "mo_hinh": "a"}, {"phien_ban": "m2", "mo_hinh": "a"}]
+        (self.kho / "nhat-ky.json").write_text(json.dumps(nk))
+        self.assertEqual(q.phien_ban(self.kho), "m1")
+        self.assertEqual(q.can_lai(self.kho, self.tam, None), {})
+        (self.kho / "nhat-ky.json").write_text(json.dumps([*nk, {"phien_ban": "m3", "mo_hinh": "b"}]))
+        self.assertEqual(q.phien_ban(self.kho), "m3")
+
+    def test_anh_goc_chi_cho_vat_moi_va_bien_dang_co(self):
+        self.assertEqual(q.anh_net({"4": {}}, {"1": {"cu": "dốc"}, "3": {}}), {"1", "4"})
+
     def doc_lai(self, **ten):
         self.may("m2")
         (self.tam / "doc.jsonl").write_text("".join(json.dumps(dict(id=i[1:], ten=t, diem=.95, anh="a")) + "\n" for i, t in ten.items()))

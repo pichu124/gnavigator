@@ -119,6 +119,22 @@ class Bo(unittest.TestCase):
         cl.write_text(json.dumps({"tocdo": {"dung": .1, "do_tren": 9, "anh": 9}}))
         self.assertEqual(bo.day(self.goi, "tocdo", 0)["dung_cu"], .1)  # điểm đo chéo ghi sẵn
 
+    def test_khong_kem_thi_kem_mot_chut_cung_giu_bo_cu(self):
+        diem = iter([.9, .895, .895, .9, .895, .895])  # bộ cũ, bộ mới, bộ mới trên mọi loại
+        with mock.patch.object(bo, "do_dung", side_effect=lambda *a: next(diem)):
+            self.assertTrue(bo.day(self.goi, "tocdo", 0)["thay"])
+            self.assertFalse(bo.day(self.goi, "tocdo", 0, kem=0)["thay"])
+
+    def test_van_tay_chi_doi_khi_mo_hinh_doi(self):
+        bo.dong_goi(self.goi, None, "a", "2026-12-30")
+        bo.sua_nhan(self.goi, "tocdo", {"1000": "biển khác"})
+        bo.dong_goi(self.goi, None, "sửa nhãn", "2026-12-30")
+        bo.day(self.goi, "tocdo", 0, thay=True)
+        bo.dong_goi(self.goi, None, "dạy lại", "2026-12-30")
+        a, b, c = [x["mo_hinh"] for x in json.loads((self.goi / "nhat-ky.json").read_text())]
+        self.assertEqual(a, b)
+        self.assertNotEqual(b, c)
+
     def test_bao_khi_day_chua_du_luot(self):
         self.assertTrue(bo.day(self.goi, "tocdo", 0)["thieu_luot"])
 
